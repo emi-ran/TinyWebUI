@@ -1,0 +1,14 @@
+node_modules
+.env
+.env.*
+.git
+test
+test-fixtures
+evals
+docs
+*.db
+*.db-*
+tinywebui.config.*
+mcp.json
+models
+dist
