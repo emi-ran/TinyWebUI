@@ -154,7 +154,7 @@ export function planEpoch(rows: MessageRow[], { threshold, keepTurns, promptToke
   // every turn, and unlike text nothing ever shrinks them otherwise.
   const targets = rows.filter((r) => r.seq < boundarySeq && (
     (r.role === 'tool' && r.artifact_id && !r.stub_text)
-    || (r.images_json && !r.images_dropped)
+    || (r.role === 'user' && r.images_json && !r.images_dropped)
   ));
   // No candidates means bumping the epoch would cost a cache miss for nothing.
   if (!targets.length) return null;

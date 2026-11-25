@@ -60,17 +60,17 @@ export function mcpRoutes({ auditMcp, config, hub, source, swapHub, toolsView }:
       if (!await saveAndReconnect(res, JSON.stringify({ mcpServers: servers }, null, 2), auth)) return undefined;
       // The whole tools payload, as the other tool routes answer: the page puts it
       // in place of what it had, so a part left out (approvals) would go blank.
-      return json(res, 200, toolsView());
+      return json(res, 200, toolsView(auth.features));
     } },
 
     // Tries a server that failed to connect again, now, rather than at its
     // next automatic attempt. It changes no configuration, so it is the tools
     // panel's to offer, and it works where mcp.json is set in code.
-    { method: 'POST', path: /^\/api\/mcp\/servers\/([^/]+)\/retry$/, feature: FEATURE.TOOLS, handle: async ({ res, params: [rawName] }) => {
+    { method: 'POST', path: /^\/api\/mcp\/servers\/([^/]+)\/retry$/, feature: FEATURE.TOOLS, handle: async ({ res, auth, params: [rawName] }) => {
       const name = decodeURIComponent(rawName);
       if (!hub().servers[name]) return json(res, 404, { error: `no such server "${name}"` });
       await hub().retry(name);
-      return json(res, 200, toolsView());
+      return json(res, 200, toolsView(auth.features));
     } }
   ];
 }

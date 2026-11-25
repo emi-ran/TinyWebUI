@@ -114,7 +114,7 @@ export function settingsRoutes({ config, configFor, hub, saveConfig, toolsView }
 
     // The grouped view behind the tools panel: built-ins, and every MCP
     // server's tools under it with that server's connection health.
-    { method: 'GET', path: /^\/api\/tools$/, feature: FEATURE.TOOLS, handle: ({ res }) => json(res, 200, toolsView()) },
+    { method: 'GET', path: /^\/api\/tools$/, feature: FEATURE.TOOLS, handle: ({ res, auth }) => json(res, 200, toolsView(auth.features)) },
 
     // Per-tool approval override from the settings panel: 'ask', 'auto', or
     // 'default' to fall back to the global toolApproval mode.
@@ -124,7 +124,7 @@ export function settingsRoutes({ config, configFor, hub, saveConfig, toolsView }
         return json(res, 400, { error: 'name and policy (ask | auto | default) are required' });
       }
       saveConfig(setOverride(config(), name, policy), actor(auth));
-      return json(res, 200, toolsView());
+      return json(res, 200, toolsView(auth.features));
     } },
 
     { method: 'POST', path: /^\/api\/tools\/toggle$/, feature: FEATURE.TOOLS, handle: async ({ req, res, auth }) => {
@@ -133,7 +133,7 @@ export function settingsRoutes({ config, configFor, hub, saveConfig, toolsView }
       const set = new Set(config().disabledTools || []);
       if (disabled) set.add(name); else set.delete(name);
       saveConfig({ disabledTools: [...set] }, actor(auth));
-      return json(res, 200, toolsView());
+      return json(res, 200, toolsView(auth.features));
     } }
   ];
 }

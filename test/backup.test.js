@@ -33,7 +33,7 @@ async function seedAlice() {
     store.messages.add('c-tools', { role: 'user', content: `Summarise this${NOTE}`, images: [{ mime: 'image/png', data: 'AAAA' }] });
     store.messages.add('c-tools', { role: 'assistant', content: null, tool_calls: [{ id: 'call-1', type: 'function', function: { name: 'search', arguments: '{"q":"revenue"}' } }] });
     const artifact = store.messages.addArtifact('c-tools', { toolName: 'search', args: { q: 'revenue' }, content: 'Revenue rose 12%.' });
-    store.messages.add('c-tools', { role: 'tool', tool_call_id: 'call-1', content: 'Revenue rose 12%.', artifact_id: artifact });
+    store.messages.add('c-tools', { role: 'tool', tool_call_id: 'call-1', content: 'Revenue rose 12%.', artifact_id: artifact, images: [{ mime: 'image/png', data: 'BBBB' }] });
     store.messages.add('c-tools', { role: 'assistant', content: 'Revenue rose 12% this quarter.', model: 'm', usage: { prompt_tokens: 50, completion_tokens: 8 } });
     store.chats.addTask('c-tools', 'Check the figures');
     store.chats.create({ id: 'c-fork', title: 'Quarterly report (fork)' }, userId);
@@ -57,6 +57,8 @@ test('a full export carries chats, tool output, folders, automations and prefere
   assert.equal(question.content, 'Summarise this', 'the note pointing at the file goes with the file');
   assert.deepEqual(question.attachments, ['report.pdf']);
   assert.equal(question.images, 1);
+  assert.equal(result.images, 1, 'generated images are counted but not backed up');
+  assert.ok(!JSON.stringify(backup).includes('BBBB'));
   assert.ok(!JSON.stringify(backup).includes('AAAA'), 'image bytes are not in the file');
   assert.equal(call.toolCalls[0].function.name, 'search');
   assert.equal(result.artifact.content, 'Revenue rose 12%.');
@@ -77,7 +79,7 @@ test('one chat exports as a backup file or as a readable Markdown transcript', a
   assert.match(md, /^# Quarterly report/);
   assert.match(md, /## You · /);
   assert.match(md, /\*Attached: report\.pdf, 1 image\*/);
-  assert.match(md, /## Assistant \(m\)\n\n\*Used `search`\*\n\nRevenue rose 12% this quarter\./);
+  assert.match(md, /## Assistant \(m\)\n\n\*Used `search`\*\n\n\*Generated: 1 image \(not included in export\)\*\n\nRevenue rose 12% this quarter\./);
   assert.ok(!md.includes('read_document'));
   assert.equal((await bob('/api/chats/c-tools/export')).status, 404, 'only the owner exports a chat');
 });

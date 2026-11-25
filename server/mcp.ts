@@ -30,7 +30,7 @@ const MAX_NAME = 64;
 
 // Built-in tools registered after connect(). An MCP tool that flattened onto
 // one of these would be shadowed by the local handler without a word.
-const RESERVED = new Set(['expand_context', 'read_document', 'manage_automation', 'ask_user', 'manage_tasks', 'search_chats', 'manage_mcp']);
+const RESERVED = new Set(['expand_context', 'read_document', 'manage_automation', 'ask_user', 'manage_tasks', 'search_chats', 'manage_mcp', 'generate_image']);
 
 const expandAll = (obj: Record<string, string> | undefined, env: NodeJS.ProcessEnv = process.env): Record<string, string> | undefined =>
   obj && Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, expandRefs(v, env)]));

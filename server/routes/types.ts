@@ -70,6 +70,6 @@ export interface RouteDeps {
   modelFor(userId: string | null | undefined, role: UserRole | null | undefined): string;
   instructionsFor(userId: string | null | undefined): string | null;
   toolsFor(features: Set<string>): ToolDef[];
-  toolsView(): ToolsView;
+  toolsView(features: Set<string>): ToolsView;
   configFor(auth: Auth): ConfigReply;
 }

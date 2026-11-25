@@ -6,6 +6,7 @@ import { runHooks, type Delivered, type Hook } from '../harness/agent.ts';
 import type { ChatMessage, Emit, ToolCall } from '../harness/types.ts';
 import type { McpHub } from '../mcp.ts';
 import type { AskOutcome, AskRequest, ToolArgs } from '../tools/types.ts';
+import type { MessageImage } from '../store/messages.ts';
 import { digest } from './compact.ts';
 import { EVENT } from '../../shared/events.ts';
 import { declinedResult } from '../../shared/declined.ts';
@@ -27,7 +28,7 @@ export type Approve = (call: { id: string; name: string; args: ToolArgs }) => Pr
 export type StoredToolMessage = NewMessage & { compacted?: true };
 
 /** A call that will not run (`result`), or one that will (`run`). */
-interface Prepared { args: ToolArgs; result?: unknown; run?: CallContext }
+interface Prepared { args: ToolArgs; result?: unknown; run?: CallContext; images?: MessageImage[] }
 
 /**
  * Key for spotting a repeated call. Keys are sorted at every depth: a flat
@@ -49,12 +50,12 @@ function stableKey(value: unknown): string {
  * stubbing. State that spans the turn (seen calls, "always allow") lives in
  * the closure, so one executor serves exactly one turn.
  */
-export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, unattended, approve, askUser, footer: roundFooter, hooks, signal }: {
-  cfg: Config; chatId: string; userId?: string | null; store: Store; hub: McpHub; emit: Emit; unattended: boolean;
+export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, unattended, approve, askUser, footer: roundFooter, hooks, signal, historyFromSeq = null }: {
+  cfg: Config; chatId: string; userId?: string | null; store: Store; hub: McpHub; emit: Emit; unattended: boolean; historyFromSeq?: number | null;
   approve: Approve | null; askUser: ((request: AskRequest) => Promise<AskOutcome>) | null;
   footer: (round: number) => string; hooks: Hooks; signal?: AbortSignal;
 }) {
-  const toolCtx = { store, chatId, userId, budget: cfg.expandCharBudget || 8000, unattended, askUser: unattended ? null : askUser };
+  const toolCtx = { store, chatId, userId, historyFromSeq, budget: cfg.expandCharBudget || 8000, unattended, askUser: unattended ? null : askUser };
   // Same tool name + same args, seen earlier in this turn, on a tool that has
   // declared its result depends only on its arguments: re-running it only burns
   // a round. Tracked by round so the model can be told exactly when it already
@@ -176,7 +177,7 @@ export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, una
    * rather than waiting on a tool that may never answer; the call still gets
    * a result, so the transcript stays valid.
    */
-  const run = async (ctx: CallContext) => {
+  const run = async (ctx: CallContext, images: MessageImage[]) => {
     if (signal?.aborted) return STOPPED;
     let onAbort: (() => void) | undefined;
     const stopped = new Promise<typeof STOPPED>((r) => {
@@ -184,7 +185,11 @@ export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, una
       signal?.addEventListener('abort', onAbort, { once: true });
     });
     try {
-      const result = await Promise.race([hub.call(ctx.name, ctx.args, toolCtx), stopped]);
+      const result = await Promise.race([hub.call(ctx.name, ctx.args, {
+        ...toolCtx, signal, attachImage: (image) => {
+          if (!signal?.aborted) images.push({ ...image, ...(typeof ctx.args.prompt === 'string' ? { alt: ctx.args.prompt } : {}) });
+        }
+      }), stopped]);
       if (result === STOPPED) return result;
       return await after({ ...ctx, result });
     } catch (err) {
@@ -214,15 +219,16 @@ export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, una
     // no guessing at which calls could safely overlap it.
     const parallel = prepared.every((p) => !p.run || hub.executionMode?.(p.run.name) === 'parallel');
     const finish = async (p: Prepared, call: ToolCall) => {
-      if (p.run) p.result = await run(p.run);
-      emit({ type: EVENT.TOOL_RESULT, id: call.id, name: call.function.name, result: p.result });
+      if (p.run) {
+        const images: MessageImage[] = [];
+        p.result = await run(p.run, images);
+        if (p.result !== STOPPED && images.length) p.images = images;
+      }
+      emit({ type: EVENT.TOOL_RESULT, id: call.id, name: call.function.name, result: p.result, ...(p.images?.length ? { images: p.images } : {}) });
     };
-    if (parallel) await Promise.all(prepared.map((p, i) => finish(p, calls[i])));
-    else for (const [i, p] of prepared.entries()) await finish(p, calls[i]);
-
-    // Persisted in the order the model made the calls, whatever order they finished in.
     const out: Delivered<StoredToolMessage>[] = [];
-    for (const [i, call] of calls.entries()) {
+    const persist = (i: number) => {
+      const call = calls[i];
       const name = call.function.name;
       const { args, result } = prepared[i];
 
@@ -233,7 +239,7 @@ export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, una
       // artifact keeps the raw output; the budget footer is harness chatter.
       const artifactId = store.messages.addArtifact(chatId, { toolName: name, args, content: text });
       const footer = i === calls.length - 1 ? roundFooter(round) : '';
-      const msg: NewMessage & { content: string } = { role: 'tool', tool_call_id: call.id, content: text + footer, artifact_id: artifactId };
+      const msg: NewMessage & { content: string } = { role: 'tool', tool_call_id: call.id, content: text + footer, artifact_id: artifactId, ...(prepared[i].images ? { images: prepared[i].images } : {}) };
 
       // Two caps. Past `maxInlineChars` a result is stubbed for every LATER
       // turn: the round that asked for it still reads it whole, since a head and
@@ -257,6 +263,16 @@ export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, una
         wire: toWire(overTurn ? msg : { ...msg, stub_text: null }),
         message: msg.stub_text ? { ...msg, compacted: true as const } : msg
       });
+    };
+    if (parallel) {
+      await Promise.all(prepared.map((p, i) => finish(p, calls[i])));
+      for (const i of calls.keys()) persist(i);
+    } else {
+      // Later sequential calls must see the preceding results in the transcript.
+      for (const [i, p] of prepared.entries()) {
+        await finish(p, calls[i]);
+        persist(i);
+      }
     }
     return out;
   };

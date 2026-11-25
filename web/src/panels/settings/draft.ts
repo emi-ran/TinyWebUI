@@ -28,6 +28,11 @@ export const REASONING_REPLAY = options(SETTING.REASONING_REPLAYS, {
 });
 export const LEVELS = options(SETTING.THINKING_CHOICES, LEVEL_NAMES);
 export const TOOL_APPROVALS = options(SETTING.TOOL_APPROVALS, { writes: 'MCP tools that write', all: 'Every MCP tool call', off: 'Never ask' });
+export const IMAGE_SIZES = options(SETTING.IMAGE_SIZES, { auto: 'Automatic', '1024x1024': '1024 × 1024', '1536x1024': '1536 × 1024', '1024x1536': '1024 × 1536' });
+export const IMAGE_QUALITIES = options(SETTING.IMAGE_QUALITIES, { auto: 'Automatic', low: 'Low', medium: 'Medium', high: 'High', standard: 'Standard', hd: 'HD' });
+export const IMAGE_BACKGROUNDS = options(SETTING.IMAGE_BACKGROUNDS, { auto: 'Automatic', transparent: 'Transparent', opaque: 'Opaque' });
+export const IMAGE_DETAILS = options(SETTING.IMAGE_DETAILS, { auto: 'Automatic', low: 'Low', high: 'High' });
+export const IMAGE_FORMATS = options(SETTING.IMAGE_FORMATS, { png: 'PNG', jpeg: 'JPEG', webp: 'WebP' });
 // How the level reaches the provider; 'auto' guesses from the endpoint (thinkingStyle in harness/provider.ts).
 export const SENDS = options(SETTING.THINKING_SENDS, {
   auto: 'Auto: guess from the endpoint',
@@ -108,6 +113,15 @@ export function fromConfig(cfg: ConfigReply): Draft {
   const form: Form = {
     systemPrompt: str(cfg.systemPrompt),
     model: str(cfg.model),
+    imageModel: str(cfg.imageModel),
+    imageBaseUrl: str(cfg.imageBaseUrl),
+    imageApiKey: '',
+    clearImageApiKey: 'false',
+    imageSize: str(cfg.imageSize, 'auto'),
+    imageQuality: str(cfg.imageQuality, 'auto'),
+    imageBackground: str(cfg.imageBackground, 'auto'),
+    imageDetail: str(cfg.imageDetail, 'high'),
+    imageFormat: str(cfg.imageFormat, 'png'),
     temperature: str(cfg.temperature),
     maxTokens: str(cfg.maxTokens),
     maxToolRounds: str(cfg.maxToolRounds),
@@ -198,6 +212,12 @@ export function buildPatch(d: Draft, { admin, lockedKeys }: { admin: boolean, lo
   const patch: ConfigPatch = {
     systemPrompt: f.systemPrompt,
     model: (f.model || '').trim(),
+    imageModel: (f.imageModel || '').trim(),
+    imageSize: f.imageSize,
+    imageQuality: f.imageQuality,
+    imageBackground: f.imageBackground,
+    imageDetail: f.imageDetail,
+    imageFormat: f.imageFormat,
     temperature: num(f.temperature),
     maxTokens: num(f.maxTokens),
     maxToolRounds: Number(f.maxToolRounds) || 12,
@@ -222,6 +242,8 @@ export function buildPatch(d: Draft, { admin, lockedKeys }: { admin: boolean, lo
     const first = on[0];
     if (first && !on.some((m) => m.id === patch.model || (m.model || m.id) === patch.model)) patch.model = first.id;
     Object.assign(patch, {
+      imageBaseUrl: (f.imageBaseUrl || '').trim(),
+      ...(f.clearImageApiKey === 'true' ? { imageApiKey: null } : f.imageApiKey ? { imageApiKey: f.imageApiKey } : {}),
       // The top-level endpoint only while it is shown; saving it otherwise
       // would bring the card back with nothing on it.
       ...(d.defaultEndpoint ? { baseUrl: (f.baseUrl || '').trim(), ...(f.apiKey ? { apiKey: f.apiKey } : {}) } : {}),

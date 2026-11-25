@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { buildBody, buildMessages } from '../server/harness/provider.ts';
 import { budgetFooter, harnessBlock } from '../server/harness/prompt.ts';
 import { Store, toWire } from '../server/store/index.ts';
+import { toolExecutor } from '../server/chat/tool_executor.ts';
+import { EVENT } from '../shared/events.ts';
 
 const CLAUDE = { cache: true, model: 'anthropic/claude-sonnet-5', systemPrompt: 'sys', cacheTtl: '5m' };
 const OPENROUTER_CLAUDE = { ...CLAUDE, baseUrl: 'https://openrouter.ai/api/v1' };
@@ -45,6 +47,54 @@ test('a just-appended message and one rebuilt from the store serialise identical
     JSON.stringify(buildMessages(DEEPSEEK, stored)),
     'identical bytes, or the prefix misses on the next turn'
   );
+});
+test('tool-result images stay in the transcript but never reach the model', () => {
+  const store = new Store(':memory:');
+  const chat = store.chats.create({ title: 'images' });
+  store.messages.add(chat.id, { role: 'tool', tool_call_id: 'image', content: 'Generated', images: [{ mime: 'image/png', data: 'AAAA' }] });
+  const row = store.messages.list(chat.id)[0];
+  assert.equal(toWire(row).content, 'Generated');
+  assert.ok(!JSON.stringify(toWire(row)).includes('AAAA'));
+  assert.equal(store.messages.imageLibrary(null)[0].messageId, row.id);
+  store.close();
+});
+test('forks copy generated images only when files are included', () => {
+  const store = new Store(':memory:');
+  const chat = store.chats.create({ title: 'images' });
+  store.messages.add(chat.id, { role: 'user', content: 'draw' });
+  store.messages.add(chat.id, { role: 'tool', tool_call_id: 'image', content: 'Generated', images: [{ mime: 'image/png', data: 'AAAA' }] });
+  const withFiles = store.chats.fork(chat.id, 1, { userId: null, withFiles: true });
+  const without = store.chats.fork(chat.id, 1, { userId: null, withFiles: false });
+  assert.ok(store.messages.list(withFiles.chat.id)[1].images_json);
+  assert.equal(store.messages.list(without.chat.id)[1].images_json, null);
+  store.chats.delete(chat.id, null);
+  assert.ok(store.messages.list(withFiles.chat.id)[1].images_json);
+  store.close();
+});
+test('parallel tool calls persist and stream only their own images', async () => {
+  const store = new Store(':memory:');
+  const chat = store.chats.create({ title: 'images' });
+  const events = [];
+  const controller = new AbortController();
+  const hub = {
+    executionMode: () => 'parallel',
+    async call(name, args, ctx) {
+      assert.equal(ctx.signal, controller.signal);
+      await Promise.resolve();
+      ctx.attachImage({ mime: 'image/png', data: args.data });
+      return 'Generated';
+    }
+  };
+  const executor = toolExecutor({ cfg: {}, chatId: chat.id, store, hub, emit: (event) => events.push(event), unattended: false, approve: null, askUser: null, footer: () => '', hooks: {}, signal: controller.signal });
+  const calls = ['one', 'two'].map((id) => ({ id, type: 'function', function: { name: 'generate_image', arguments: JSON.stringify({ prompt: id, data: id }) } }));
+  const result = await executor.execute(calls, { round: 0 });
+  for (const [i, id] of ['one', 'two'].entries()) {
+    const expected = [{ mime: 'image/png', data: id, alt: id }];
+    assert.deepEqual(events.find((e) => e.type === EVENT.TOOL_RESULT && e.id === id).images, expected);
+    assert.deepEqual(JSON.parse(store.messages.list(chat.id)[i].images_json), expected);
+    assert.equal(result[i].wire.content, 'Generated');
+  }
+  store.close();
 });
 
 test('reasoning text never reaches the wire; reasoning_details only where required', () => {

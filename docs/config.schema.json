@@ -15,6 +15,14 @@
       "type": "string",
       "x-change": "editable (UI writes it back here)"
     },
+    "imageModel": { "type": "string", "x-change": "editable (UI writes it back here)" },
+    "imageBaseUrl": { "type": "string", "x-change": "editable (UI writes it back here)" },
+    "imageApiKey": { "type": "string", "x-change": "editable (UI writes it back here)" },
+    "imageSize": { "enum": ["auto", "1024x1024", "1536x1024", "1024x1536"], "x-change": "editable (UI writes it back here)" },
+    "imageQuality": { "enum": ["auto", "low", "medium", "high", "standard", "hd"], "x-change": "editable (UI writes it back here)" },
+    "imageBackground": { "enum": ["auto", "transparent", "opaque"], "x-change": "editable (UI writes it back here)" },
+    "imageDetail": { "enum": ["auto", "low", "high"], "x-change": "editable (UI writes it back here)" },
+    "imageFormat": { "enum": ["png", "jpeg", "webp"], "x-change": "editable (UI writes it back here)" },
     "models": {
       "type": "array",
       "x-change": "editable (UI writes it back here)",

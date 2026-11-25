@@ -119,6 +119,15 @@ export interface ConfigReply {
   baseUrl?: string;
   hasApiKey?: boolean;
   keyHint?: string | null;
+  imageModel?: string;
+  imageBaseUrl?: string;
+  hasImageApiKey?: boolean;
+  imageKeyHint?: string | null;
+  imageSize?: string;
+  imageQuality?: string;
+  imageBackground?: string;
+  imageDetail?: string;
+  imageFormat?: string;
   /** Whether the default model's turns have an endpoint to go to. */
   ready?: boolean;
   usesDefaultEndpoint?: boolean;

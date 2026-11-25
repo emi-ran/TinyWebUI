@@ -93,10 +93,10 @@ export const FILE_ONLY = new Set([
  * sees (the default theme): in a multi-user deployment only an admin may send
  * these, whatever features a role has.
  */
-export const SECRET_PATCH_KEYS = new Set(['baseUrl', 'apiKey', 'models', 'connectors', 'theme']);
+export const SECRET_PATCH_KEYS = new Set(['baseUrl', 'apiKey', 'imageBaseUrl', 'imageApiKey', 'models', 'connectors', 'theme']);
 
 // Never logged, never fingerprinted as values, never sent to a browser.
-export const SECRET_KEYS = new Set(['apiKey', 'authPassword', 'sessionSecret', 'googleClientSecret']);
+export const SECRET_KEYS = new Set(['apiKey', 'imageApiKey', 'authPassword', 'sessionSecret', 'googleClientSecret']);
 
 /**
  * Merges the file's and the code's `access` blocks. Code wins per field;

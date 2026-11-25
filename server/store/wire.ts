@@ -58,6 +58,7 @@ function base(row: WireRow): ChatMessage & { images?: MessageImage[] } {
  */
 export function toWire(row: WireRow): ChatMessage {
   const msg = base(row);
+  if (row.role === 'tool') delete msg.images;
   if (row.reasoning) msg.reasoning = row.reasoning;
   msg.content = row.role === 'tool' ? (row.stub_text ?? row.content) : (row.content ?? null);
   // An epoch took these images off the wire. The note is a pure function of
