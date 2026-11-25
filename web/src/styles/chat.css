@@ -169,6 +169,9 @@ button.quiet:hover { color: var(--fg); background: var(--accent-soft); border-co
 .msg-tools .icon-btn { width: 1.75rem; height: 1.75rem; }
 .msg-attachments { justify-content: flex-end; }
 .msg-images { justify-content: flex-end; }
+.generated-images { justify-content: flex-start; }
+.generated-images .msg-image-btn { max-width: 100%; }
+.generated-images .msg-image-thumb { display: block; max-width: 100%; max-height: 420px; }
 .attachment-chip .ic { width: 1.0625rem; height: 1.0625rem; color: var(--muted); }
 button.attachment-chip { min-height: 0; font: inherit; font-size: var(--fs-small); color: var(--fg); }
 .msg.automation-run .ic { color: var(--tool); width: 1.125rem; height: 1.125rem; align-self: center; }

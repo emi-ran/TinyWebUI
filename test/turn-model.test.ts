@@ -33,6 +33,7 @@ function drawn(m: Model) {
     }
     return {
       answer: item.answer,
+      images: item.images,
       notices: item.notices,
       errors: item.errors,
       usage: item.usage,
@@ -59,6 +60,21 @@ const CASES: { name: string, events: StreamEvent[], messages: StoredMessage[] }[
     messages: [
       { role: 'user', content: 'hi', seq: 1 },
       { role: 'assistant', content: 'Hello', usage }
+    ]
+  },
+  {
+    name: 'generated images survive replay',
+    events: [
+      { type: EVENT.USER, content: 'draw', seq: 1, docs: [], images: [] },
+      { type: EVENT.TOOL_CALL, id: 'img', name: 'generate_image', args: { prompt: 'a cat' } },
+      { type: EVENT.TOOL_RESULT, id: 'img', result: 'Generated', images: [{ mime: 'image/png', data: 'AAAA', alt: 'a cat' }] },
+      { type: EVENT.TEXT, delta: 'Here it is.' }
+    ],
+    messages: [
+      { role: 'user', content: 'draw', seq: 1 },
+      { role: 'assistant', tool_calls: [{ id: 'img', function: { name: 'generate_image', arguments: '{"prompt":"a cat"}' } }] },
+      { role: 'tool', tool_call_id: 'img', content: 'Generated', images: [{ mime: 'image/png', data: 'AAAA', alt: 'a cat' }] },
+      { role: 'assistant', content: 'Here it is.' }
     ]
   },
   {
@@ -160,7 +176,7 @@ for (const c of CASES) {
 }
 
 test('the answer is only the prose still standing at the end', () => {
-  const m = live(CASES[2]!.events);
+  const m = live(CASES.find((c) => c.name === 'narration before a tool is demoted into the activity')!.events);
   const turn = m.items[1];
   assert.equal(turn?.kind, 'turn');
   if (turn?.kind !== 'turn') return;

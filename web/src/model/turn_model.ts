@@ -20,7 +20,7 @@ import { isDeclined } from '../../../shared/declined.ts';
 
 export type Doc = { id: string, filename: string, char_len: number };
 /** Freshly staged images carry `dataBase64`; replayed ones the stored `data`. */
-export type Img = { filename?: string, mime: string, data?: string, dataBase64?: string };
+export type Img = { filename?: string, alt?: string, mime: string, data?: string, dataBase64?: string };
 export type QueueItem = { id: string, kind: string, content: string };
 export type Task = { id?: string, title: string, status: string };
 export type AutomationOrigin = { type: string, name?: string, trigger?: string, cron?: string, timezone?: string, prompt?: string };
@@ -57,6 +57,7 @@ export type Turn = {
   activity: Entry[],
   /** The candidate answer: the newest prose, until more work follows it. */
   answer: string,
+  images: Img[],
   /** Where in the activity the candidate began, so a demoted one goes back where it was spoken. */
   answerAt: number,
   pending: Pending[],
@@ -123,7 +124,7 @@ export function statusOf(name: string, args?: unknown): string {
 
 function startTurn(m: Model, now: number): Turn {
   const turn: Turn = {
-    kind: 'turn', id: nextId(m, 't'), status: 'Thinking…', activity: [], answer: '', answerAt: 0, pending: [],
+    kind: 'turn', id: nextId(m, 't'), status: 'Thinking…', activity: [], answer: '', images: [], answerAt: 0, pending: [],
     notices: [], errors: [], usage: [], startedAt: m.replaying ? null : now, finishedAt: null, done: false
   };
   m.items.push(turn);
@@ -248,6 +249,7 @@ const HANDLERS: Record<EventType, Handler> = {
     s.result = String(ev.result ?? '');
     s.error = /^Error/.test(s.result);
     s.compacted = Boolean(ev.compacted);
+    if (m.cur && Array.isArray(ev.images)) m.cur.images.push(...ev.images);
     // A declined call is recognised by the result the server writes for it, so
     // a reopened chat (which keeps no approval events) says so too.
     if (isDeclined(s.result)) s.state = 'denied';
@@ -362,7 +364,7 @@ export function historyToEvents(messages: StoredMessage[], documents: Doc[] = []
       // shows what each round cost.
       if (msg.usage) out.push({ type: EVENT.USAGE, usage: msg.usage });
     } else if (msg.role === 'tool') {
-      out.push({ type: EVENT.TOOL_RESULT, id: msg.tool_call_id, result: msg.content ?? '', compacted: Boolean(msg.compacted) });
+      out.push({ type: EVENT.TOOL_RESULT, id: msg.tool_call_id, result: msg.content ?? '', compacted: Boolean(msg.compacted), images: msg.images || [] });
     }
   }
   return out;
@@ -392,6 +394,7 @@ export function tally(items: readonly Item[]): Tally {
     } else if (it.kind === 'automation') out.questions++;
     else if (it.kind === 'turn') {
       if (it.answer) out.answers++;
+      out.images += it.images.length;
       out.toolCalls += it.activity.filter((e) => e.kind === 'tool').length;
     }
   }

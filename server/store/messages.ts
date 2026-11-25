@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChatMessage, Role } from '../harness/types.ts';
 import { scope, type Scope } from './scope.ts';
+import { parseColumn } from './wire.ts';
+import { splitAttachmentNotes } from '../../shared/attachment_note.ts';
 
 /** An image as a message carries it: base64 bytes, already normalised for the wire. */
 export interface MessageImage { mime: string; data: string; [key: string]: unknown }
@@ -231,8 +233,53 @@ export class MessageStore {
     this.db.prepare('UPDATE messages SET images_dropped = 1 WHERE id = ?').run(messageId);
   }
 
+  /** Reads surviving transcript rows even when images have left the model window. */
+  imageReferences(chatId: string, userId: Scope, reference: 'attached' | 'generated', fromSeq = 0): unknown[] | null {
+    const s = scope(userId, 'c.user_id');
+    const row = this.db.prepare(`
+      SELECT CASE WHEN length(m.images_json) <= ? THEN m.images_json END AS images_json,
+             length(m.images_json) AS size
+      FROM messages m JOIN chats c ON c.id = m.chat_id
+      LEFT JOIN artifacts a ON a.id = m.artifact_id AND a.chat_id = m.chat_id
+      WHERE m.chat_id = ? AND ${s.sql} AND m.seq >= ? AND m.images_json IS NOT NULL
+        AND ${reference === 'attached' ? "m.role = 'user'" : "m.role = 'tool' AND a.tool_name = 'generate_image'"}
+      ORDER BY m.seq DESC LIMIT 1
+    `).get(28 * 1024 * 1024, chatId, ...s.params, fromSeq) as { images_json: string | null; size: number } | undefined;
+    if (row && row.images_json === null) throw new Error('Reference images exceed the 20 MiB total limit.');
+    const images = row ? parseColumn(row.images_json, 'array') ?? null : null;
+    return reference === 'generated' && images?.length ? [images[images.length - 1]] : images;
+  }
+
+  /** Generated attachment notes and automation prompts cannot authorize a URL. */
+  userMessageHasUrl(chatId: string, userId: Scope, url: string, fromSeq = 0): boolean {
+    const s = scope(userId, 'c.user_id');
+    const rows = this.db.prepare(`
+      SELECT m.content FROM messages m JOIN chats c ON c.id = m.chat_id
+      WHERE m.chat_id = ? AND ${s.sql} AND m.seq >= ? AND m.role = 'user'
+        AND m.origin_json IS NULL AND instr(m.content, ?) > 0
+    `).all(chatId, ...s.params, fromSeq, url) as unknown as { content: string | null }[];
+    return rows.some((row) => {
+      const text = splitAttachmentNotes(row.content).text;
+      const tokens = text.matchAll(/(?:^|[\s([{<"'`:\u2018\u2019\u201c\u201d])(https?:\/\/[^\s<>"'`\u2018\u2019\u201c\u201d]+)/gi);
+      for (const match of tokens) {
+        let token = match[1];
+        let opens = 0;
+        let closes = 0;
+        for (const char of token) { if (char === '(') opens++; else if (char === ')') closes++; }
+        while (token) {
+          const last = token.at(-1);
+          if (last === ')' && closes > opens) closes--;
+          else if (!last || !/[.,!?;:}\]]/.test(last)) break;
+          token = token.slice(0, -1);
+        }
+        if (token === url) return true;
+      }
+      return false;
+    });
+  }
+
   /**
-   * Every image the user attached, newest first, for the Files page. json_each
+   * Every image attached to a message, newest first, for the Files page. json_each
    * reads the metadata inside SQLite, so the base64 bytes never leave it here.
    */
   imageLibrary(userId: Scope, limit = 300): ImageSummary[] {
@@ -241,7 +288,7 @@ export class MessageStore {
       SELECT m.id AS messageId, CAST(j.key AS INTEGER) AS "index", m.chat_id AS chatId, c.title AS chatTitle,
              json_extract(j.value, '$.filename') AS filename, json_extract(j.value, '$.mime') AS mime, m.created_at
       FROM messages m JOIN chats c ON c.id = m.chat_id, json_each(m.images_json) j
-      WHERE m.images_json IS NOT NULL AND m.role = 'user' AND ${s.sql}
+      WHERE m.images_json IS NOT NULL AND m.role IN ('user', 'tool') AND ${s.sql}
       ORDER BY m.created_at DESC, m.id DESC, j.key ASC
       LIMIT ?
     `).all(...s.params, limit) as unknown as ImageSummary[];

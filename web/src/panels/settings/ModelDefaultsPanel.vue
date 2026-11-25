@@ -5,7 +5,7 @@ import { useChat } from '../../stores/chat.ts';
 import { useSession } from '../../stores/session.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
-import { CACHE_MODES, CACHE_TTLS, REASONING_REPLAY } from './draft.ts';
+import { CACHE_MODES, CACHE_TTLS, REASONING_REPLAY, IMAGE_SIZES, IMAGE_QUALITIES, IMAGE_BACKGROUNDS, IMAGE_DETAILS, IMAGE_FORMATS } from './draft.ts';
 import { useSettingsDraft } from './draft_store.ts';
 import SettingsHead from './SettingsHead.vue';
 import SaveBar from './SaveBar.vue';
@@ -37,6 +37,20 @@ const { isOpen } = usePanel(PANEL.MODEL_DEFAULTS, {
           <div><label for="temperature">Temperature</label><input id="temperature" v-model="draft.form.temperature" type="number" step="0.1" min="0" max="2" placeholder="Provider default" :disabled="locked('temperature')"><small>0 to 2. Blank leaves it to the provider.</small></div>
           <div><label for="maxTokens">Max output tokens</label><input id="maxTokens" v-model="draft.form.maxTokens" type="number" min="1" placeholder="No limit" :disabled="locked('maxTokens')"><small>Per model request. Blank: no limit.</small></div>
           <div><label for="maxToolRounds">Max tool turns</label><input id="maxToolRounds" v-model="draft.form.maxToolRounds" type="number" min="1" max="50" :disabled="locked('maxToolRounds')"><small>Tool calls allowed per reply.</small></div>
+        </div>
+      </section>
+      <section class="set-group">
+        <header><h3>Image generation</h3><p>The image model and defaults used by the generate image tool.</p></header>
+        <div class="set-grid">
+          <div><label for="imageModel">Image model</label><input id="imageModel" v-model="draft.form.imageModel" :disabled="locked('imageModel')" placeholder="Off"><small>Provider model ID. Blank disables image generation.</small></div>
+          <div v-if="store.admin"><label for="imageBaseUrl">Image endpoint</label><input id="imageBaseUrl" v-model="draft.form.imageBaseUrl" :disabled="locked('imageBaseUrl')" placeholder="Default model connection"><small>Blank uses the default model connection.</small></div>
+          <div v-if="store.admin"><label for="imageApiKey">Image API key</label><input id="imageApiKey" v-model="draft.form.imageApiKey" type="password" autocomplete="new-password" spellcheck="false" :disabled="locked('imageApiKey') || draft.form.clearImageApiKey === 'true'" :placeholder="store.cfg?.hasImageApiKey ? 'Set; blank keeps it' : 'Optional'"><small>Write-only. A separate endpoint never receives the chat connection's key.</small></div>
+          <div v-if="store.admin && store.cfg?.hasImageApiKey"><label for="clearImageApiKey">Remove image API key</label><input id="clearImageApiKey" v-model="draft.form.clearImageApiKey" type="checkbox" true-value="true" false-value="false" :disabled="locked('imageApiKey')"><small>Remove the saved image key when changes are saved.</small></div>
+          <div><label for="imageSize">Image size</label><select id="imageSize" v-model="draft.form.imageSize" :disabled="locked('imageSize')"><option v-for="[v, l] in IMAGE_SIZES" :key="v" :value="v">{{ l }}</option></select><small>Available sizes depend on the provider.</small></div>
+          <div><label for="imageQuality">Image quality</label><select id="imageQuality" v-model="draft.form.imageQuality" :disabled="locked('imageQuality')"><option v-for="[v, l] in IMAGE_QUALITIES" :key="v" :value="v">{{ l }}</option></select></div>
+          <div><label for="imageBackground">Image background</label><select id="imageBackground" v-model="draft.form.imageBackground" :disabled="locked('imageBackground')"><option v-for="[v, l] in IMAGE_BACKGROUNDS" :key="v" :value="v">{{ l }}</option></select></div>
+          <div><label for="imageDetail">Image detail</label><select id="imageDetail" v-model="draft.form.imageDetail" :disabled="locked('imageDetail')"><option v-for="[v, l] in IMAGE_DETAILS" :key="v" :value="v">{{ l }}</option></select></div>
+          <div><label for="imageFormat">Image format</label><select id="imageFormat" v-model="draft.form.imageFormat" :disabled="locked('imageFormat')"><option v-for="[v, l] in IMAGE_FORMATS" :key="v" :value="v">{{ l }}</option></select></div>
         </div>
       </section>
       <section class="set-group">

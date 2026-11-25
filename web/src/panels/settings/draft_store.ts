@@ -106,5 +106,5 @@ export const useSettingsDraft = defineStore('settingsDraft', () => {
   // A "saved" from before reads wrong once something is edited again.
   watch(dirty, (d) => { if (d) saveMsg.value = ''; });
 
-  return { draft, saveMsg, baseMsg, readOnly, admin, frozen, catalogLocked, saveDisabled, dirty, locked, why, reset, open, save, canClose };
+  return { cfg, draft, saveMsg, baseMsg, readOnly, admin, frozen, catalogLocked, saveDisabled, dirty, locked, why, reset, open, save, canClose };
 });

@@ -18,6 +18,12 @@ export const THINKING_SENDS = Object.freeze(['auto', 'effort', 'openrouter', 'an
 /** When a tool call waits for the person's allow / deny; see server/config/approval.ts. */
 export const TOOL_APPROVALS = Object.freeze(['writes', 'all', 'off'] as const);
 
+export const IMAGE_SIZES = Object.freeze(['auto', '1024x1024', '1536x1024', '1024x1536'] as const);
+export const IMAGE_QUALITIES = Object.freeze(['auto', 'low', 'medium', 'high', 'standard', 'hd'] as const);
+export const IMAGE_BACKGROUNDS = Object.freeze(['auto', 'transparent', 'opaque'] as const);
+export const IMAGE_DETAILS = Object.freeze(['auto', 'low', 'high'] as const);
+export const IMAGE_FORMATS = Object.freeze(['png', 'jpeg', 'webp'] as const);
+
 /**
  * What a role may set for its own people (access.roles.<name>.settings), over
  * the global value and a model's own. Blank inherits. The server validates

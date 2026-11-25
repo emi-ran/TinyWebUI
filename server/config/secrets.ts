@@ -18,6 +18,7 @@ import { fillRefs, hasRef, missingRefs } from './refs.ts';
 /** What tinywebui.secrets.json holds. Connector keys go by connector id. */
 export interface Secrets {
   apiKey?: string;
+  imageApiKey?: string;
   sessionSecret?: string;
   googleClientSecret?: string;
   authPassword?: string;
@@ -113,14 +114,15 @@ export function takeSecrets(patch: Record<string, any>, current: FileConfig, sto
   const secrets: Secrets = { ...stored, connectors: { ...(stored.connectors || {}) } };
   const refused: string[] = [];
 
-  if ('apiKey' in out) {
-    const v = out.apiKey;
-    delete out.apiKey;
+  for (const key of ['apiKey', 'imageApiKey'] as const) {
+    if (!(key in out)) continue;
+    const v = out[key];
+    delete out[key];
     if (v === undefined || v === '') { /* unchanged */ }
-    else if (hasRef(current.apiKey) && !hasRef(v)) refused.push(`apiKey (comes from ${current.apiKey})`);
-    else if (v === null) { delete secrets.apiKey; out.apiKey = undefined; }
-    else if (hasRef(v)) { delete secrets.apiKey; out.apiKey = v; }
-    else { secrets.apiKey = String(v); out.apiKey = undefined; }
+    else if (hasRef(current[key]) && !hasRef(v)) refused.push(`${key} (comes from ${current[key]})`);
+    else if (v === null) { delete secrets[key]; out[key] = undefined; }
+    else if (hasRef(v)) { delete secrets[key]; out[key] = v; }
+    else { secrets[key] = String(v); out[key] = undefined; }
   }
 
   if (Array.isArray(out.connectors)) {

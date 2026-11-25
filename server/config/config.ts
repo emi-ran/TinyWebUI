@@ -5,7 +5,7 @@ import { FILE_ONLY, mergeAccess, keyClass, validateConfig, type AccessConfig } f
 import { modelProblems, connectorProblems, labelFor, flattenCatalog, nestCatalog, hasEndpoint, defaultModel, REASONING_REPLAY, type Connector, type ModelEntry } from './models.ts';
 import { logger } from '../log.ts';
 import type { CacheMode, ExtraBody, ReasoningReplay, ThinkingLevel, ThinkingSend } from '../harness/types.ts';
-import { CACHE_MODES, CACHE_TTLS, TOOL_APPROVALS, type CacheTtl, type ToolApproval } from '../../shared/settings.ts';
+import { CACHE_MODES, CACHE_TTLS, TOOL_APPROVALS, IMAGE_SIZES, IMAGE_QUALITIES, IMAGE_BACKGROUNDS, IMAGE_DETAILS, IMAGE_FORMATS, type CacheTtl, type ToolApproval } from '../../shared/settings.ts';
 import { applySecrets, extractSecrets, mergeSecrets, refProblems, takeSecrets, type Secrets } from './secrets.ts';
 import { serversIdentityProblems, type IdentitySpec } from '../access/mcp_identity.ts';
 import { serveProblems, type ServeSpec } from '../mcp_serve.ts';
@@ -39,6 +39,14 @@ export interface Config {
   baseUrl: string;
   apiKey: string;
   model: string;
+  imageModel: string;
+  imageBaseUrl: string;
+  imageApiKey: string;
+  imageSize: typeof IMAGE_SIZES[number];
+  imageQuality: typeof IMAGE_QUALITIES[number];
+  imageBackground: typeof IMAGE_BACKGROUNDS[number];
+  imageDetail: typeof IMAGE_DETAILS[number];
+  imageFormat: typeof IMAGE_FORMATS[number];
   models: ModelEntry[];
   connectors: Connector[];
   systemPrompt: string;
@@ -165,6 +173,15 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   apiKey: '',
   // The default model: a catalog id, or with an empty catalog any model id.
   model: '',
+  // An empty image model disables generation; empty endpoint and key inherit the default model's connection.
+  imageModel: '',
+  imageBaseUrl: '',
+  imageApiKey: '',
+  imageSize: 'auto',
+  imageQuality: 'auto',
+  imageBackground: 'auto',
+  imageDetail: 'high',
+  imageFormat: 'png',
   // The model catalog (see server/config/models.js). Empty everywhere: any model
   // id goes. Listed: only these can be picked, `model` names one by id, and
   // people see each entry's label. An entry may set its own prompt, sampling
@@ -655,6 +672,11 @@ const ENUMS: Record<string, readonly unknown[]> = {
   cacheMode: CACHE_MODES,
   reasoningReplay: REASONING_REPLAY,
   toolApproval: TOOL_APPROVALS,
+  imageSize: IMAGE_SIZES,
+  imageQuality: IMAGE_QUALITIES,
+  imageBackground: IMAGE_BACKGROUNDS,
+  imageDetail: IMAGE_DETAILS,
+  imageFormat: IMAGE_FORMATS,
 };
 const kind = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
 
@@ -729,6 +751,7 @@ export function configProblems(raw: Record<string, any>): string[] {
 // Only the knobs the UI is allowed to change. Secrets stay server-side.
 export const WRITABLE = new Set([
   'model', 'systemPrompt', 'temperature', 'maxTokens', 'maxToolRounds', 'askUserTimeoutSeconds',
+  'imageModel', 'imageBaseUrl', 'imageApiKey', 'imageSize', 'imageQuality', 'imageBackground', 'imageDetail', 'imageFormat',
   'cacheTtl', 'cacheMode', 'compactThreshold', 'keepTurns', 'maxInlineChars',
   'compactMinSaved', 'maxTurnChars', 'maxHistoryTokens', 'timezone', 'theme',
   'toolApproval', 'confirmTools', 'autoApproveTools', 'disabledTools',
@@ -751,6 +774,7 @@ const keyHint = (key: string | undefined) => (key && key.length >= 12 ? key.slic
 export function redactSecrets(patch: Record<string, any>): Record<string, any> {
   const out = { ...patch };
   if ('apiKey' in out) out.apiKey = Boolean(out.apiKey);
+  if ('imageApiKey' in out) out.imageApiKey = Boolean(out.imageApiKey);
   if (Array.isArray(out.connectors)) {
     out.connectors = out.connectors.map((c: any) => (c && typeof c === 'object' && 'apiKey' in c ? { ...c, apiKey: Boolean(c.apiKey) } : c));
   }
@@ -758,13 +782,15 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
 }
 
 export function publicConfig(cfg: Config) {
-  const { apiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
+  const { apiKey, imageApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
   return {
     ...rest,
     connectors: (Array.isArray(connectors) ? connectors : []).map(({ apiKey: key, ...c }) => ({ ...c, hasApiKey: Boolean(key), keyHint: keyHint(key) })),
     keyHint: keyHint(apiKey),
     modelLabel: labelFor(cfg, cfg.model),
     hasApiKey: Boolean(apiKey),
+    hasImageApiKey: Boolean(imageApiKey),
+    imageKeyHint: keyHint(imageApiKey),
     // Whether the default model's turns have an endpoint to go to.
     ready: hasEndpoint(cfg),
     // Whether the top-level endpoint serves anything, so the page shows it:

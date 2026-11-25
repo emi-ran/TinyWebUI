@@ -7,6 +7,7 @@
 import { splitAttachmentNotes } from '../../shared/attachment_note.ts';
 import { ORIGIN } from '../../shared/origins.ts';
 import type { ChatRow } from '../store/chats.ts';
+import { parseColumn } from '../store/wire.ts';
 import type { MessageRow } from '../store/messages.ts';
 
 const when = (ms: number | null) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '');
@@ -27,13 +28,14 @@ function toolNames(r: MessageRow): string[] {
 export function chatMarkdown(chat: ChatRow, rows: MessageRow[]): string {
   const out: string[] = [`# ${chat.title}`, '', `Exported from TinyWebUI on ${when(Date.now())}. Created ${when(chat.created_at)}.`];
   // One answer can be many rows (text, tool calls, tool results, more text): gathered until the next question.
-  let answer: { texts: string[]; tools: string[]; model: string | null } | null = null;
+  let answer: { texts: string[]; tools: string[]; model: string | null; images: number } | null = null;
   const flush = () => {
     if (!answer) return;
     const tools = [...new Set(answer.tools)];
-    if (answer.texts.length || tools.length) {
+    if (answer.texts.length || tools.length || answer.images) {
       out.push('', `## Assistant${answer.model ? ` (${answer.model})` : ''}`, '');
       if (tools.length) out.push(`*Used ${tools.map((t) => `\`${t}\``).join(', ')}*`, '');
+      if (answer.images) out.push(`*Generated: ${answer.images} image${answer.images === 1 ? '' : 's'} (not included in export)*`, '');
       out.push(answer.texts.join('\n\n') || '*(no text)*');
     }
     answer = null;
@@ -44,19 +46,20 @@ export function chatMarkdown(chat: ChatRow, rows: MessageRow[]): string {
       flush();
       const o = origin(r);
       const { text, names } = splitAttachmentNotes(r.content);
-      const images = r.images_json ? (JSON.parse(r.images_json) as unknown[]).length : 0;
+      const images = parseColumn(r.images_json, 'array')?.length || 0;
       out.push('', o?.type === ORIGIN.AUTOMATION ? `## Automation: ${o.name || 'run'} · ${when(r.created_at)}` : `## You · ${when(r.created_at)}`, '');
       out.push(text.trim() || '*(no text)*');
       const files = [...names, ...(images ? [`${images} image${images === 1 ? '' : 's'}`] : [])];
       if (files.length) out.push('', `*Attached: ${files.join(', ')}*`);
       continue;
     }
-    answer ??= { texts: [], tools: [], model: null };
+    answer ??= { texts: [], tools: [], model: null, images: 0 };
     if (r.role === 'assistant') {
       if (r.content?.trim()) answer.texts.push(r.content.trim());
       answer.tools.push(...toolNames(r));
       answer.model = r.model || answer.model;
     }
+    if (r.role === 'tool') answer.images += parseColumn(r.images_json, 'array')?.length || 0;
   }
   flush();
   return out.join('\n') + '\n';

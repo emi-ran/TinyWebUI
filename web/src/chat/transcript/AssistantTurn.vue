@@ -15,9 +15,17 @@ import Markdown from '../Markdown.vue';
 import UsageLine from './UsageLine.vue';
 import Icon from '../../ui/Icon.vue';
 import { useChat } from '../../stores/chat.ts';
+import { useViewer, type ViewItem } from '../../stores/viewer.ts';
+import type { Img } from '../../model/turn_model.ts';
 
 const props = defineProps<{ turn: Turn, questionSeq: number | null }>();
 const chat = useChat();
+const viewer = useViewer();
+const imageSrc = (img: Img) => `data:${img.mime};base64,${img.dataBase64 ?? img.data}`;
+function viewImage(index: number) {
+  const items: ViewItem[] = props.turn.images.map((img, i) => ({ kind: 'image', name: img.alt || img.filename || `Generated image ${i + 1}`, src: imageSrc(img) }));
+  viewer.show(items, index);
+}
 
 const hasActivity = computed(() => props.turn.activity.some((e) => e.kind !== 'usage'));
 /** The row shows while working (it is the status line) and afterwards if there was work to fold. */
@@ -78,6 +86,11 @@ function onKey(e: KeyboardEvent) {
       <QuestionCard v-else :pending="p" />
     </template>
     <div v-for="(n, i) in turn.notices" :key="`n${i}`" class="notice">{{ n }}</div>
+    <div v-if="turn.images.length" class="msg-images generated-images">
+      <button v-for="(img, i) in turn.images" :key="i" type="button" class="msg-image-btn" :aria-label="`Open ${img.alt || 'generated image'}`" @click="viewImage(i)">
+        <img class="msg-image-thumb" :src="imageSrc(img)" :alt="img.alt || 'Generated image'" />
+      </button>
+    </div>
     <div v-if="turn.answer && !editing" class="msg assistant answer" :class="{ final: turn.done, streaming: !turn.done }">
       <Markdown :text="turn.answer" />
     </div>

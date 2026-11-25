@@ -12,6 +12,18 @@ test.after(() => srv.shutdown());
 const admin = as({ id: 'sub-admin', email: 'admin@example.com', role: 'admin' });
 await admin('/api/auth/me');
 
+test('image tool is hidden from a role without image access', async () => {
+  const scoped = await trustedServer({ imageModel: 'image-test', access: { roles: { user: { features: ['tools'], models: '*' } } } });
+  try {
+    const admin = scoped.as({ id: 'image-admin', role: 'admin' });
+    const user = scoped.as({ id: 'image-user' });
+    assert.ok((await admin('/api/tools')).data.internal.some((t) => t.name === 'generate_image'));
+    const result = await user('/api/tools');
+    assert.equal(result.status, 200);
+    assert.ok(!result.data.internal.some((t) => t.name === 'generate_image'));
+  } finally { await scoped.srv.shutdown(); }
+});
+
 test('no identity header is 401; login routes do not exist', async () => {
   assert.equal((await as(null)('/api/chats')).status, 401);
   assert.equal((await as(null)('/api/auth/login', { method: 'POST', body: {} })).status, 404);

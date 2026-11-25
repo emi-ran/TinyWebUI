@@ -7,7 +7,7 @@ import { dirname } from 'node:path';
 import { createConfigSource, LockedError, ConfigError, configProblems, redactSecrets, type Config, type ConfigOptions, type ConfigSource, type McpServers } from './config/config.ts';
 import { McpHub, missingCommand, type Principal } from './mcp.ts';
 import { serversIdentityProblems, claimValue, LOCAL_PRINCIPAL } from './access/mcp_identity.ts';
-import { isClosed, findEntry, effectiveConfig } from './config/models.ts';
+import { isClosed, findEntry, effectiveConfig, defaultModel } from './config/models.ts';
 import { Store, SCHEMA_VERSION } from './store/index.ts';
 import { fingerprint, featuresFor, modelsFor, customizeFor, roleSettingsFor } from './access/policy.ts';
 import { applyAccessPolicy } from './access/auth.ts';
@@ -21,6 +21,7 @@ import { askToolDef, callAskUser } from './tools/ask_tool.ts';
 import { chatSearchToolDef, callSearchChats } from './tools/chat_search_tool.ts';
 import { taskToolDef, callManageTasks } from './tools/task_tool.ts';
 import { mcpToolDef, callManageMcp, MANAGE_MCP, type McpEditor } from './tools/mcp_tool.ts';
+import { imageToolDef, callGenerateImage, GENERATE_IMAGE } from './tools/image_tool.ts';
 import { automationToolDef, manageAutomation } from './automations/automation.ts';
 import { overrideFor } from './config/approval.ts';
 import { Retrieval } from './retrieval/retrieval.ts';
@@ -68,7 +69,7 @@ export interface App {
   instructionsFor(userId: string | null | undefined): string | null;
   toolsFor(features: Set<string>): ToolDef[];
   ownerFeatures(userId: string | null): Set<string>;
-  toolsView(): ToolsView;
+  toolsView(features: Set<string>): ToolsView;
   configFor(auth: Auth): ConfigReply;
   swapHub(servers: McpServers): Promise<void>;
   onRunIdle(chatId: string): void;
@@ -109,7 +110,7 @@ function routeTable(app: App): Route[] {
     auditMcp: (by, before) => app.auditMcp(by, before), swapHub: (servers) => app.swapHub(servers),
     multiUser: () => app.multiUser(), modelFor: (userId, role) => app.modelFor(userId, role),
     instructionsFor: (userId) => app.instructionsFor(userId),
-    toolsFor: (features) => app.toolsFor(features), toolsView: () => app.toolsView(), configFor: (auth) => app.configFor(auth)
+    toolsFor: (features) => app.toolsFor(features), toolsView: (features) => app.toolsView(features), configFor: (auth) => app.configFor(auth)
   };
   return [
     ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...libraryRoutes(deps),
@@ -123,9 +124,12 @@ export const API_ROUTES = routeTable({} as App).map((r) => [r.method, r.path, r.
 
 // Fields a non-admin never sees: credentials, and where the deployment's
 // trust boundary sits.
-const ADMIN_ONLY_FIELDS = /^(apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|trusted|adminEmails|models$)/;
+const ADMIN_ONLY_FIELDS = /^(apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|trusted|adminEmails|models$)/;
 
 const LOOPBACK_BINDS = ['127.0.0.1', '::1', 'localhost'];
+
+const toolAvailable = (name: string, cfg: Config, features: Set<string>) =>
+  name !== GENERATE_IMAGE || (!!cfg.imageModel && features.has(FEATURE.IMAGES));
 
 /**
  * Starts an instance. Everything but port/host is optional and passed to
@@ -255,19 +259,20 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
      * anyone whose role has no automations. */
     toolsFor: (features) => app.hub.activeTools(app.cfg.disabledTools)
       .filter((t) => features.has(FEATURE.AUTOMATIONS) || t.function.name !== 'manage_automation')
-      .filter((t) => features.has(FEATURE.MCP) || t.function.name !== MANAGE_MCP),
+      .filter((t) => features.has(FEATURE.MCP) || t.function.name !== MANAGE_MCP)
+      .filter((t) => toolAvailable(t.function.name, app.cfg, features)),
 
     /** A stored owner's features: null (tiers 1-2) is the one person. */
     ownerFeatures: (userId) => featuresFor(app.cfg, userId ? store.users.get(userId)?.role : null),
 
     /** The tools panel payload: inventory plus each tool's approval state. */
-    toolsView() {
+    toolsView(features) {
       const { cfg, hub } = app;
       const inv = hub.inventory(cfg.disabledTools);
       const mark = <T extends { name: string }>(t: T) => ({ ...t, approval: overrideFor(cfg, t.name) });
       return {
         // Built-ins never ask, so they carry no approval state to show.
-        internal: inv.internal,
+        internal: inv.internal.filter((t) => toolAvailable(t.name, cfg, features)),
         servers: inv.servers.map((s) => ({ ...s, tools: s.tools.map(mark) })),
         disabledTools: cfg.disabledTools || [],
         toolApproval: cfg.toolApproval
@@ -330,6 +335,16 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
       .registerLocal(expandToolDef(), (args, ctx) => callExpand(args, { ...ctx, store }), { readOnly: true })
       .registerLocal(documentToolDef(), (args, ctx) => callReadDocument(args, { ...ctx, store, retrieval }), { readOnly: true })
       .registerLocal(chatSearchToolDef(), (args, ctx) => callSearchChats(args, { ...ctx, store, retrieval }), { readOnly: true })
+      .registerLocal(imageToolDef(), (args, ctx) => {
+        const cfg = app.cfg;
+        if (cfg.disabledTools?.includes(GENERATE_IMAGE) || !toolAvailable(GENERATE_IMAGE, cfg, app.ownerFeatures(ctx.userId ?? null))) {
+          return 'Error: image generation is not available.';
+        }
+        const chat = effectiveConfig(cfg, defaultModel(cfg));
+        const config = { ...cfg, imageBaseUrl: cfg.imageBaseUrl || chat.baseUrl,
+          imageApiKey: cfg.imageApiKey || (cfg.imageBaseUrl ? '' : chat.apiKey) };
+        return callGenerateImage(args, { config, attachImage: ctx.attachImage, signal: ctx.signal, store, chatId: ctx.chatId, userId: ctx.userId, historyFromSeq: ctx.historyFromSeq });
+      })
       // Changes nothing, so it never waits for approval; never alongside
       // other calls, so a question cannot race a write it is asking about.
       .registerLocal(askToolDef(), callAskUser, { readOnly: true, idempotent: false, executionMode: 'sequential' })

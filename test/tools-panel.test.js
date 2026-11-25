@@ -63,6 +63,24 @@ test('the inventory lists the built-in and the toy server together, both healthy
   assert.ok(inv.servers.every((s) => s.tools.every((t) => t.disabled === false)));
 });
 
+test('image tool availability follows configuration and retains its disabled state', async () => {
+  const names = (reply) => reply.internal.map((t) => t.name);
+  assert.ok(!names(await get('/api/tools')).includes('generate_image'));
+  assert.equal((await post('/api/config', { imageModel: 'image-test' })).status, 200);
+  assert.ok(names(await get('/api/tools')).includes('generate_image'));
+  await post('/api/tools/toggle', { name: 'generate_image', disabled: true });
+  await post('/api/config', { imageModel: '' });
+  const hidden = await get('/api/tools');
+  assert.ok(!names(hidden).includes('generate_image'));
+  assert.ok(hidden.disabledTools.includes('generate_image'));
+  await post('/api/tools/toggle', { name: 'toy__echo', disabled: true });
+  await post('/api/tools/toggle', { name: 'toy__echo', disabled: false });
+  await post('/api/config', { imageModel: 'image-test' });
+  assert.equal((await get('/api/tools')).internal.find((t) => t.name === 'generate_image').disabled, true);
+  await post('/api/tools/toggle', { name: 'generate_image', disabled: false });
+  await post('/api/config', { imageModel: '' });
+});
+
 test('disabling a tool keeps it in the inventory but drops it from the wire', async () => {
   const disable = await post('/api/tools/toggle', { name: 'toy__echo', disabled: true });
   assert.equal(disable.status, 200);
@@ -80,6 +98,7 @@ test('disabling a tool keeps it in the inventory but drops it from the wire', as
   assert.ok(!names.includes('toy__echo'), 'the disabled tool was never offered to the model');
   assert.ok(names.includes('toy__boom'), 'its sibling still was');
   assert.ok(names.includes('expand_context'), 'as was the untouched built-in');
+  assert.ok(!names.includes('generate_image'), 'image generation is not offered without a configured model');
 
   await post('/api/tools/toggle', { name: 'toy__echo', disabled: false });
 });

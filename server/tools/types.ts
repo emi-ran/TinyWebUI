@@ -22,11 +22,16 @@ export type AskOutcome =
 export interface ToolContext {
   store: Store;
   chatId: string;
+  /** First transcript sequence available to an isolated run, if any. */
+  historyFromSeq?: number | null;
   /** Characters one result may return. */
   budget: number;
   /** No one is there to ask: an automation run. */
   unattended: boolean;
   askUser: ((request: AskRequest) => Promise<AskOutcome>) | null;
+  /** Attach bytes to this tool result, never to model input. */
+  attachImage: (image: { mime: string; data: string }) => void;
+  signal?: AbortSignal;
   /**
    * The owner of the chat this call runs in, from the store -- never from
    * the model or the browser. null in a no-login install. Per-user MCP

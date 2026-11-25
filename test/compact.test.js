@@ -83,6 +83,14 @@ test('epoch is null when there is nothing left to demote', () => {
   const already = convo.map((r) => (r.artifact_id ? { ...r, stub_text: 'stub' } : r));
   assert.equal(planEpoch(already, { threshold: 1000, keepTurns: 2, promptTokens: 5000 }), null);
 });
+test('tool images alone never create an epoch candidate', () => {
+  const history = rows([
+    { role: 'user', content: 'draw' },
+    { role: 'tool', content: 'Generated', images_json: JSON.stringify([{ mime: 'image/png', data: 'AAAA' }]), stub_text: 'Generated' },
+    { role: 'user', content: 'next' }
+  ]);
+  assert.equal(planEpoch(history, { threshold: 1, keepTurns: 1, promptTokens: 100 }), null);
+});
 
 test('epoch is null when the conversation is shorter than the kept turns', () => {
   const short = rows([{ role: 'user', content: 'q' }, { role: 'tool', content: big(9000), artifact_id: 'a' }]);
