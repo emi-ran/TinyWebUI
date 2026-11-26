@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { scope, ftsQuery, type Scope } from './scope.ts';
+import { visibleVoiceMessage } from '../../shared/voice_note.ts';
+import { splitAttachmentNotes } from '../../shared/attachment_note.ts';
 
 /** The best match in one chat, and how many of its messages matched. */
 export interface ChatHit { chatId: string; chatTitle: string; seq: number; role: string; chatUpdatedAt: number; snippet: string; matches: number }
@@ -41,7 +43,7 @@ export class SearchStore {
           m.role     AS role,
           c.updated_at AS chatUpdatedAt,
           bm25(messages_fts) AS rank,
-          snippet(messages_fts, 0, '‹', '›', '…', 12) AS snippet
+          CASE WHEN m.role = 'user' THEN m.content ELSE snippet(messages_fts, 0, '‹', '›', '…', 12) END AS snippet
         FROM messages_fts
         JOIN messages m ON m.id = messages_fts.rowid
         JOIN chats c ON c.id = m.chat_id
@@ -57,6 +59,9 @@ export class SearchStore {
       WHERE rn = 1
       ORDER BY rank
       LIMIT ?
-    `).all(q, ...s.params, limit) as unknown as ChatHit[];
+    `).all(q, ...s.params, limit).map((row) => {
+      const hit = row as unknown as ChatHit;
+      return hit.role === 'user' ? { ...hit, snippet: visibleVoiceMessage(splitAttachmentNotes(hit.snippet ?? '').text).slice(0, 240) } : hit;
+    });
   }
 }

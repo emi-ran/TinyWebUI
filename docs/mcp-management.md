@@ -2,10 +2,9 @@
 
 TinyWebUI's **MCP** page lists every connected MCP server. A server
 can add a **Manage** page there: tables and stats about what it holds, plus
-buttons that run its own tools. TinySearch and TinyContext use this, and any
-other server can too. Implementing the contract below is enough: TinyWebUI
-finds the page by itself, with no extra setting, adapter or second
-connection.
+buttons that run its own tools. Any separately configured server can implement
+the contract below: TinyWebUI finds the page by itself, with no extra setting,
+adapter or second connection.
 
 The page is built from plain data. Your server never sends HTML or script.
 TinyWebUI draws everything with its own components, as text.
@@ -153,12 +152,10 @@ privileges; they reach whatever the tool reaches, as the caller.
 Views and actions use the same MCP connection as the server's tools. If you
 keep data per user, use the identity TinyWebUI sends on that connection
 ([multi-user-mcp.md](multi-user-mcp.md)), checked on every message. Never
-take it from a parameter. TinyContext's hosted mode is a working example.
+take it from a parameter.
 
-Make the page opt-in on your side, and authenticate it over HTTP.
-TinySearch and TinyContext serve it only with `*_MANAGEMENT=on`. Over HTTP
-they also need a trusted identity or a bearer token, and refuse to start
-without one.
+Make the page opt-in on your side, and authenticate it over HTTP. Configure
+the server to trust identity headers only from an authenticated proxy.
 
 ## 5. What TinyWebUI enforces
 

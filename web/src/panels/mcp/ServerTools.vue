@@ -14,7 +14,7 @@ defineProps<{ server: ToolsReply['servers'][number] }>();
 
 const config = useConfig();
 const { toggleTool, setApproval, retry, toggleServer, defaultApproval } = useToolActions();
-const STATUS_LABEL: Record<string, string> = { ok: 'Connected', disabled: 'Off', error: 'Failed to connect' };
+const STATUS_LABEL: Record<string, string> = { ok: 'Connected', disabled: 'Off', error: 'Failed to connect', retired: 'Retired' };
 const installHref = (url: string) => (/^https:\/\//.test(url) ? url : '#');
 const checked = (e: Event) => (e.target as HTMLInputElement).checked;
 </script>
@@ -23,14 +23,14 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked;
   <div class="tool-group server" :class="server.status">
     <div class="tool-group-h">
       <!-- The box is the switch (in use or not); the dot and its words say how that went. -->
-      <label class="tgl" :title="server.status === 'disabled' ? 'Off: tick to connect again' : 'On: untick to disconnect this server'">
-        <input type="checkbox" :checked="server.status !== 'disabled'" :disabled="config.readOnly"
+      <label class="tgl" :title="server.status === 'retired' ? 'Retired server' : server.status === 'disabled' ? 'Off: tick to connect again' : 'On: untick to disconnect this server'">
+        <input type="checkbox" :checked="server.status !== 'disabled' && server.status !== 'retired'" :disabled="config.readOnly || server.status === 'retired'"
                :aria-label="`Use ${server.name}`" @change="toggleServer(server.name, !checked($event))">
       </label>
       <span class="dot" /><span class="name">{{ STATUS_LABEL[server.status] || server.status }}</span>
       <span class="meta">{{ server.status === 'ok' ? `${server.tools.length} tool${server.tools.length === 1 ? '' : 's'}` : server.install ? `needs ${server.install.name}` : '' }}</span>
     </div>
-    <div v-if="server.status === 'error' && server.error" class="tool-group-err">
+    <div v-if="(server.status === 'error' || server.status === 'retired') && server.error" :class="server.status === 'retired' ? 'usage' : 'tool-group-err'">
       <LongError :text="server.error" mono />
       <a v-if="server.install" class="install-link" :href="installHref(server.install.url)" target="_blank" rel="noopener noreferrer">Install {{ server.install.name }}</a>
     </div>

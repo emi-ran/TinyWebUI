@@ -11,9 +11,10 @@ import { events } from '../core/sse.ts';
 import { newId } from '../core/id.ts';
 import {
   createModel, applyEvent, replay, finishTurn, beginTurn, addUser, UPLOADING, addError as modelError, adoptSeqs,
-  type Model, type StreamEvent, type StoredMessage, type Img, type QueueItem
+  type Model, type StreamEvent, type StoredMessage, type Doc, type Img, type QueueItem
 } from '../model/turn_model.ts';
 import { EVENT } from '../../../shared/events.ts';
+import { isDictatedDraft } from '../model/dictation.ts';
 import { useSession } from './session.ts';
 import { useChats } from './chats.ts';
 import { useAttachments, stagedName } from './attachments.ts';
@@ -50,6 +51,7 @@ export const useChat = defineStore('chat', () => {
   /** The id of a chat being opened, while its history loads. */
   const loading = ref<string | null>(null);
   const draft = ref('');
+  let recoveredVoiceDraft: string | null = null;
   /** The folder a new chat was started in: it is filed there with its first message. */
   const draftFolder = ref<string | null>(null);
   /** Bumped to ask the composer for focus (after a turn, after New). */
@@ -295,9 +297,12 @@ export const useChat = defineStore('chat', () => {
 
   /* ---------- sending ---------- */
 
-  async function send() {
+  async function send(voiceTranscript = false) {
+    voiceTranscript ||= isDictatedDraft(draft.value, recoveredVoiceDraft);
+    // A dictated draft keeps its note on every path back into the composer, until someone edits it.
+    if (voiceTranscript) recoveredVoiceDraft = draft.value;
     if (busy.value) {
-      if (draft.value.trim()) return queueInput('steer');
+      if (draft.value.trim()) return queueInput('steer', voiceTranscript);
       return stop();
     }
     const attachments = useAttachments();
@@ -312,6 +317,7 @@ export const useChat = defineStore('chat', () => {
       return undefined;
     }
     draft.value = '';
+    recoveredVoiceDraft = null;
     const m = model.value;
     // A question is going out: finished tasks are done with, as the server will agree.
     if (m.tasks) m.tasks = m.tasks.filter((t) => t.status !== 'completed');
@@ -337,7 +343,7 @@ export const useChat = defineStore('chat', () => {
     const { docs, images, failed } = await attachments.commit(id, addError);
     if (failed.length || (!text && !docs.length && !images.length)) {
       takeBack();
-      if (failed.length) draft.value = text;
+      if (failed.length) { draft.value = text; if (voiceTranscript) recoveredVoiceDraft = text; }
       if (viewCtrl === ctrl) { viewCtrl = null; busy.value = false; }
       return undefined;
     }
@@ -350,7 +356,7 @@ export const useChat = defineStore('chat', () => {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chatId: id, message, documentIds: docs.map((d) => d.id), images, thinking: useSession().thinkingPick, ...(folder ? { folder } : {}) }),
+        body: JSON.stringify({ chatId: id, message, documentIds: docs.map((d) => d.id), images, thinking: useSession().thinkingPick, ...(folder ? { folder } : {}), ...(voiceTranscript ? { voiceTranscript: true } : {}) }),
         signal: ctrl.signal
       });
       if (!res.ok) {
@@ -361,7 +367,15 @@ export const useChat = defineStore('chat', () => {
       if (!outcome.lost) recoveries = 0;
       useChats().load();
     } catch (err) {
-      if (err.name !== 'AbortError') modelError(m, err.message);
+      if (err.name !== 'AbortError') {
+        modelError(m, err.message);
+        if (voiceTranscript && model.value === m) {
+          draft.value = [text, draft.value].filter(Boolean).join('\n\n');
+          recoveredVoiceDraft = draft.value;
+          attachments.restorePending(staged);
+          takeBack();
+        }
+      }
     } finally {
       if (viewCtrl === ctrl) {
         viewCtrl = null;
@@ -382,15 +396,34 @@ export const useChat = defineStore('chat', () => {
   /* ---------- queued and held input ---------- */
 
   /** Sends what is typed into the running turn instead of starting a new one. */
-  async function queueInput(kind: 'steer' | 'followup') {
+  async function queueInput(kind: 'steer' | 'followup', voiceTranscript = false) {
+    if (voiceTranscript) recoveredVoiceDraft = draft.value;
     const text = draft.value.trim();
-    if (!text || !chatId.value) return;
+    const m = model.value;
+    const id = chatId.value;
+    if (!text || !id) return;
+    const attachments = useAttachments();
+    let docs: Doc[] = [];
+    let images: Img[] = [];
+    const staged = voiceTranscript ? [...attachments.pending] : [];
+    if (voiceTranscript && attachments.pending.length) {
+      const invalid = await attachments.invalid();
+      if (model.value !== m) return;
+      if (invalid.length) { addError(`remove ${invalid.map((a) => `"${stagedName(a)}"`).join(', ')} before sending`); return; }
+      const committed = await attachments.commit(id, addError);
+      if (model.value !== m || committed.failed.length) return;
+      docs = committed.docs;
+      images = committed.images;
+    }
     draft.value = '';
-    // false: the turn finished in the meantime, so this is just the next message.
-    if (!(await enqueue(kind, text))) {
-      draft.value = text;
-      busy.value = false;
-      await send();
+    recoveredVoiceDraft = null;
+    const queued = await enqueue(kind, text, voiceTranscript, docs, images);
+    if (queued !== 'ok') {
+      if (model.value !== m) return;
+      attachments.restorePending(staged);
+      draft.value = [text, draft.value].filter(Boolean).join('\n\n');
+      if (voiceTranscript) recoveredVoiceDraft = draft.value;
+      if (queued === 'ended') { busy.value = false; await send(voiceTranscript); }
     }
   }
 
@@ -400,21 +433,22 @@ export const useChat = defineStore('chat', () => {
    * and lines sent quickly in parallel can arrive in any order.
    */
   let enqueuing: Promise<unknown> = Promise.resolve();
-  function enqueue(kind: string, text: string): Promise<boolean> {
+  function enqueue(kind: string, text: string, voiceTranscript = false, docs: Doc[] = [], images: Img[] = []): Promise<'ok' | 'ended' | 'error'> {
     const m = model.value;
-    const done = enqueuing.then(() => postQueued(m, kind, text));
+    const done = enqueuing.then(() => postQueued(m, kind, text, voiceTranscript, docs, images));
     enqueuing = done.catch(() => {});
     return done;
   }
-  async function postQueued(m: Model, kind: string, text: string): Promise<boolean> {
+  async function postQueued(m: Model, kind: string, text: string, voiceTranscript: boolean, docs: Doc[], images: Img[]): Promise<'ok' | 'ended' | 'error'> {
     try {
-      const out = await api.post(`/api/chats/${m.chat.id}/queue`, { id: newId(), kind, message: text });
+      const out = await api.post(`/api/chats/${m.chat.id}/queue`, { id: newId(), kind, message: text, ...(voiceTranscript ? { voiceTranscript: true, documentIds: docs.map((d) => d.id), images } : {}) });
       m.queue = out.items;
     } catch (err) {
-      if (err.status === 409) return false;
+      if (err.status === 409) return 'ended';
       modelError(m, err.message);
+      return 'error';
     }
-    return true;
+    return 'ok';
   }
 
   async function removeQueued(item: QueueItem) {
@@ -433,9 +467,20 @@ export const useChat = defineStore('chat', () => {
     const m = model.value;
     const items = m.queue;
     if (!items.length || !m.chat.id) return;
-    draft.value = [...items.map((i) => i.content), draft.value].filter(Boolean).join('\n\n');
-    m.queue = [];
-    await Promise.all(items.map((i) => api.del(`/api/chats/${m.chat.id}/queue/${encodeURIComponent(i.id)}`).catch(() => {})));
+    const attachments = useAttachments();
+    const recoverable = items.filter((item) => (item.documentIds || []).every((id) => attachments.chatDocuments.some((doc) => doc.id === id)) && (item.images || []).every((image) => Boolean(image.dataBase64)));
+    if (recoverable.length !== items.length) addError('Some queued attachments could not be restored; their messages remain queued.');
+    for (const item of recoverable) {
+      for (const id of item.documentIds || []) {
+        const doc = attachments.chatDocuments.find((candidate) => candidate.id === id);
+        if (doc) attachments.stageExisting(doc);
+      }
+      attachments.restoreImages(item.images || []);
+    }
+    draft.value = [...recoverable.map((i) => i.content), draft.value].filter(Boolean).join('\n\n');
+    recoveredVoiceDraft = recoverable.some((item) => item.voiceTranscript) ? draft.value : null;
+    m.queue = items.filter((item) => !recoverable.includes(item));
+    await Promise.all(recoverable.map((i) => api.del(`/api/chats/${m.chat.id}/queue/${encodeURIComponent(i.id)}`).catch(() => {})));
   }
 
   /** Alt+Enter while a turn runs: parks what is typed until its send is clicked. */

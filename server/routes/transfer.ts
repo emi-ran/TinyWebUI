@@ -57,7 +57,7 @@ export function transferRoutes({ config, multiUser, retrieval, store, version }:
       const chats = store.chats.allFor(auth.userId);
       const backup = buildBackup(store, chats, {
         userId: auth.userId, app: version,
-        parts: { folders: auth.features.has(FEATURE.FOLDERS), automations: auth.features.has(FEATURE.AUTOMATIONS), preferences: preferencesOf(auth) }
+        parts: { folders: auth.features.has(FEATURE.FOLDERS), automations: auth.features.has(FEATURE.AUTOMATIONS), memories: auth.features.has(FEATURE.MEMORY), preferences: preferencesOf(auth) }
       });
       log.info(`export: ${chats.length} chats`);
       return download(res, `tinywebui-backup-${today()}.json`, 'application/json', JSON.stringify(backup));
@@ -74,6 +74,7 @@ export function transferRoutes({ config, multiUser, retrieval, store, version }:
           userId: auth.userId,
           folders: auth.features.has(FEATURE.FOLDERS),
           automations: auth.features.has(FEATURE.AUTOMATIONS),
+          memories: auth.features.has(FEATURE.MEMORY),
           instructions: customize.includes('instructions'),
           themeAllowed: account
             ? (theme) => customize.includes('theme') && (theme === '' || (THEME_ID.test(theme) && (builtInIds().has(theme) || Boolean(store.themes.get(theme, account)))))

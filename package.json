@@ -34,9 +34,8 @@
     }
   },
   "scripts": {
-    "prestart": "npm run build:web && node bin/tinywebui.ts models ensure",
+    "prestart": "npm run build:web",
     "start": "node bin/tinywebui.ts",
-    "predev": "node bin/tinywebui.ts models ensure",
     "dev": "node --watch-path=./server --watch-path=./bin --watch-path=./shared bin/tinywebui.ts",
     "dev:web": "vite web",
     "stop": "pkill -f 'bin/tinywebui' || true",
@@ -59,10 +58,6 @@
     "unpdf": "^1.8.1"
   },
   "license": "AGPL-3.0-or-later",
-  "optionalDependencies": {
-    "@huggingface/tokenizers": "^0.2.0",
-    "onnxruntime-node": "^1.30.0"
-  },
   "devDependencies": {
     "@types/heic-convert": "^2.1.1",
     "@types/node": "^22.20.5",

@@ -5,6 +5,7 @@
  * out; the backup file keeps those.
  */
 import { splitAttachmentNotes } from '../../shared/attachment_note.ts';
+import { visibleVoiceMessage } from '../../shared/voice_note.ts';
 import { ORIGIN } from '../../shared/origins.ts';
 import type { ChatRow } from '../store/chats.ts';
 import { parseColumn } from '../store/wire.ts';
@@ -48,7 +49,7 @@ export function chatMarkdown(chat: ChatRow, rows: MessageRow[]): string {
       const { text, names } = splitAttachmentNotes(r.content);
       const images = parseColumn(r.images_json, 'array')?.length || 0;
       out.push('', o?.type === ORIGIN.AUTOMATION ? `## Automation: ${o.name || 'run'} · ${when(r.created_at)}` : `## You · ${when(r.created_at)}`, '');
-      out.push(text.trim() || '*(no text)*');
+      out.push(visibleVoiceMessage(text).trim() || '*(no text)*');
       const files = [...names, ...(images ? [`${images} image${images === 1 ? '' : 's'}`] : [])];
       if (files.length) out.push('', `*Attached: ${files.join(', ')}*`);
       continue;

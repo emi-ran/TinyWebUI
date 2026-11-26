@@ -9,7 +9,7 @@ A small, dependency-light chat UI for any OpenAI-compatible endpoint, with MCP t
 - `npm run dev` + `npm run dev:web` — the API on :7777 (restarts on `server/`, `bin/`, `shared/` changes) and the page on http://127.0.0.1:5173 with hot reload, proxying `/api` to :7777. The server's CSP applies only to the built page, so check a page change once with `npm run build:web` too.
 - `npm run test:layout` — after `npm run build:web`: the app in Chrome (`playwright-core` drives the installed one, `$CHROME_PATH`, or its own headless shell from `npx playwright-core install chromium-headless-shell`, which is what works in WSL) at phone, editor-pane, tablet and laptop sizes, every page, menu and dialog, failing on overflow and spills; screenshots in `layout/out/`. `--size 783x508` and `--state files` narrow it. Run it before shipping a page change; it is not part of `npm test`.
 - `npm run build:web` — the page into `dist/` (gitignored). The server warns at startup, and `/` answers 503, while it is missing.
-- `npm start` — builds the page, then the server on http://127.0.0.1:7777 with `tinywebui.config.json` and `tinywebui.db`. It first runs `models ensure`, which fetches the embedding model once; if that fails the server starts lexical (`TINYWEBUI_RETRIEVAL_MODE=lexical` skips it).
+- `npm start` — builds the page, then the server on http://127.0.0.1:7777 with `tinywebui.config.json` and `tinywebui.db`. Search is lexical unless remote embeddings are configured and enabled.
 - `node bin/tinywebui.ts validate` — check the config; `--help` lists the other CLI commands.
 - Trying the server by hand: point it at a copy of the database, never the real one —
   `TINYWEBUI_DB=<copy>.db node bin/tinywebui.ts --port 7790`. Opening a database migrates it.

@@ -1,13 +1,10 @@
 <script setup lang="ts">
 /**
- * The page's icons, in the TinySuite marks' own language rather than a stock
- * outline set: a thing is one solid soft shape with its detail cut out of it,
- * the way each product mark is a solid bunny with its symbol cut out (the chat
- * icon is the TinyWebUI bubble, a page is the TinyContext window). Only pure
- * gestures (arrows, chevrons, plus, check) are lines, and those are as heavy
- * as the marks' strokes. Each icon is lists of SVG shapes built by Vue, never
- * HTML strings. The TinySearch and TinyContext marks are their own files in
- * public/icons.
+ * The page's icons, drawn as solid soft shapes rather than a stock outline set:
+ * a thing is one solid shape with its detail cut out of it (the chat icon is
+ * the bubble). Only pure gestures (arrows, chevrons, plus, check) are lines,
+ * as heavy as the solid shapes' strokes. Each icon is lists of SVG shapes built
+ * by Vue, never HTML strings.
  */
 import { computed, useId } from 'vue';
 
@@ -69,6 +66,7 @@ const ICONS: Record<string, Glyph> = {
 
   // Composer
   send: { line: [p('M12 19.5v-14'), p('m6 11 6-6 6 6')] },
+  mic: { solid: [rect(8, 2.5, 8, 13, 4)], line: [p('M5 11.5a7 7 0 0 0 14 0M12 18.5v3M9 21.5h6')] },
   stop: { solid: [rect(6.5, 6.5, 11, 11, 3)] },
   plus: { line: [p('M12 4.5v15M4.5 12h15')] },
   paperclip: { line: [p('M20 11.5 12.4 19a5 5 0 0 1-7.1-7.1l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.7 1.7 0 0 1-2.4-2.4L15 7')] },

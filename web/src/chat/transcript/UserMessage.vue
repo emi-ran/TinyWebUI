@@ -8,11 +8,13 @@
  */
 import { computed, nextTick, ref } from 'vue';
 import { isUploading, type UserItem, type Img } from '../../model/turn_model.ts';
+import { isDictatedDraft } from '../../model/dictation.ts';
 import { useChat } from '../../stores/chat.ts';
 import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import Icon from '../../ui/Icon.vue';
 import ComposerBar from '../composer/ComposerBar.vue';
 import AttachmentTray from '../composer/AttachmentTray.vue';
+import VoiceRecorder from '../composer/VoiceRecorder.vue';
 
 const props = defineProps<{ item: UserItem }>();
 const chat = useChat();
@@ -23,6 +25,9 @@ const keptDocs = ref(new Set<string>());
 const keptImages = ref(new Set<number>());
 const area = ref<HTMLTextAreaElement>();
 const bar = ref<InstanceType<typeof ComposerBar>>();
+const voice = ref<InstanceType<typeof VoiceRecorder>>();
+// The text as the last dictation left it; a hand edit makes it differ and drops the note.
+let dictated: string | null = null;
 const copied = ref(false);
 
 const src = (img: Img) => `data:${img.mime};base64,${img.dataBase64 ?? img.data}`;
@@ -41,6 +46,7 @@ function view(kind: 'doc' | 'image', i: number) {
 function beginEdit() {
   if (chat.busy) return;
   text.value = props.item.text;
+  dictated = null;
   keptDocs.value = new Set(props.item.docs.map((d) => d.id));
   keptImages.value = new Set(props.item.images.map((_, i) => i));
   chat.beginEdit(props.item.id);
@@ -54,6 +60,7 @@ async function save() {
   const next = text.value.trim();
   const { docs, images, seq } = props.item;
   if (!next || seq == null) return;
+  const voiceTranscript = isDictatedDraft(text.value, dictated);
   const confirmed = await chat.askAction({
     kind: 'edit-question', itemId: props.item.id, seq,
     payload: {
@@ -61,10 +68,19 @@ async function save() {
       message: next,
       documentIds: docs.filter((d) => keptDocs.value.has(d.id)).map((d) => d.id),
       removeDocumentIds: docs.filter((d) => !keptDocs.value.has(d.id)).map((d) => d.id),
-      images: images.filter((_, i) => keptImages.value.has(i)).map(wire)
+      images: images.filter((_, i) => keptImages.value.has(i)).map(wire),
+      ...(voiceTranscript ? { voiceTranscript: true } : {})
     }
   });
   if (confirmed) chat.beginEdit(null);
+}
+
+// The transcript goes after the edited text, then the normal resubmit runs. If the
+// person backs out of the confirmation, or it fails, the text stays in the box.
+function onDictated(spoken: string) {
+  text.value = [text.value.trim(), spoken].filter(Boolean).join('\n\n');
+  dictated = text.value;
+  save();
 }
 
 // Retry means "this question again", with every attachment it was asked with.
@@ -85,8 +101,9 @@ async function copy() {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); }
+  // While recording, Escape is left to bubble to the recorder, which cancels the recording only.
+  if (e.key === 'Escape' && !voice.value?.active) { e.preventDefault(); e.stopPropagation(); cancel(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!voice.value?.active) save(); }
 }
 </script>
 
@@ -105,7 +122,7 @@ function onKey(e: KeyboardEvent) {
         <img class="msg-image-thumb" :src="src(img)" :alt="img.filename || 'attached image'">
       </button>
     </div>
-    <form v-if="editing" class="composer composer-inline" @submit.prevent="save" @dragover.prevent @dragenter.prevent
+    <form v-if="editing" class="composer composer-inline" :class="{ 'voice-live': voice?.active }" @submit.prevent="voice?.active ? voice.submit() : save()" @dragover.prevent @dragenter.prevent
           @drop.prevent="bar?.stageAll($event.dataTransfer?.files)">
       <div v-if="item.docs.length || item.images.length" class="edit-artifacts">
         <button v-for="d in item.docs" :key="d.id" type="button" class="attachment-chip removable" :class="{ removed: !keptDocs.has(d.id) }"
@@ -118,8 +135,10 @@ function onKey(e: KeyboardEvent) {
       <AttachmentTray lane="edit" />
       <textarea ref="area" v-model="text" class="composer-input" :rows="rows" aria-label="Edit question" @keydown="onKey" @paste="bar?.onPaste($event)" />
       <ComposerBar ref="bar" lane="edit">
+        <VoiceRecorder ref="voice" edit @transcript="onDictated" />
         <button type="button" class="edit-cancel" @click="cancel">Cancel</button>
-        <button type="submit" class="primary composer-send" :disabled="!text.trim()" aria-label="Resubmit" title="Resubmit (Enter)">
+        <button type="submit" class="primary composer-send" aria-label="Resubmit" :title="voice?.active ? 'Transcribe and resubmit' : 'Resubmit (Enter)'"
+                :disabled="(!voice?.active && !text.trim()) || voice?.state === 'starting' || voice?.state === 'transcribing'">
           <Icon name="send" />
         </button>
       </ComposerBar>

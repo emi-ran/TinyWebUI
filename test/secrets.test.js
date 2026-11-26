@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, statSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createConfigSource, configProblems, DEFAULTS } from '../server/config/config.ts';
+import { createConfigSource, configProblems, DEFAULTS, publicConfig, redactSecrets } from '../server/config/config.ts';
 import { Store } from '../server/store/index.ts';
 
 const setup = (config) => {
@@ -47,6 +47,52 @@ test('a reference is filled from the environment, and an unset one is a problem'
   const unset = source.load();
   assert.equal(unset.apiKey, '${TINYWEBUI_TEST_TOP_KEY}');
   assert.ok(configProblems(unset).some((p) => /apiKey refers to \$\{TINYWEBUI_TEST_TOP_KEY\}, which is not set/.test(p)));
+});
+
+test('settings saves, reloads and clears every editable top-level API key securely', () => {
+  for (const key of ['apiKey', 'imageApiKey', 'transcriptionApiKey', 'embeddingApiKey']) {
+    const { source, read, configFile } = setup({ authMode: 'local' });
+    const secret = `private-${key}-value`;
+    assert.equal(source.save({ [key]: secret })[key], secret);
+    assert.equal(read('tinywebui.config.json')[key], undefined);
+    assert.equal(readFileSync(configFile, 'utf8').includes(secret), false);
+    assert.equal(read('tinywebui.secrets.json')[key], secret);
+    const restarted = createConfigSource({ configFile, mcpServers: {} });
+    const loaded = restarted.load();
+    assert.equal(loaded[key], secret);
+    assert.equal(JSON.stringify(publicConfig(loaded)).includes(secret), false);
+    assert.equal(redactSecrets({ [key]: secret })[key], true);
+    restarted.save({ [key]: null });
+    assert.equal(read('tinywebui.config.json')[key], undefined);
+    assert.equal(read('tinywebui.secrets.json')[key], undefined);
+    assert.equal(createConfigSource({ configFile, mcpServers: {} }).load()[key], '');
+  }
+});
+
+test('an embedding key an older version wrote into the config moves to the secrets file on load', () => {
+  const { source, read, configFile } = setup({ authMode: 'local', embeddingApiKey: 'old-literal-embedding' });
+  assert.equal(source.load().embeddingApiKey, 'old-literal-embedding');
+  assert.equal(read('tinywebui.config.json').embeddingApiKey, undefined);
+  assert.equal(read('tinywebui.secrets.json').embeddingApiKey, 'old-literal-embedding');
+  assert.equal(readFileSync(configFile, 'utf8').includes('old-literal-embedding'), false);
+});
+
+test('embedding key references stay in config and cannot be replaced by a literal', () => {
+  const name = 'TINYWEBUI_TEST_EMBEDDING_KEY';
+  const previous = process.env[name];
+  process.env[name] = 'embedding-env-secret';
+  try {
+    const { source, read, configFile } = setup({ authMode: 'local' });
+    source.save({ embeddingApiKey: `\${${name}}` });
+    assert.equal(read('tinywebui.config.json').embeddingApiKey, `\${${name}}`);
+    assert.equal(read('tinywebui.secrets.json').embeddingApiKey, undefined);
+    assert.equal(createConfigSource({ configFile, mcpServers: {} }).load().embeddingApiKey, 'embedding-env-secret');
+    assert.throws(() => source.save({ embeddingApiKey: 'replacement-secret' }), /set from the environment/);
+    assert.throws(() => source.save({ embeddingApiKey: null }), /set from the environment/);
+    assert.equal(read('tinywebui.config.json').embeddingApiKey, `\${${name}}`);
+  } finally {
+    if (previous === undefined) delete process.env[name]; else process.env[name] = previous;
+  }
 });
 
 test('a frozen deployment keeps its keys where they are', () => {

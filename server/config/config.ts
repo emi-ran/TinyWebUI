@@ -9,7 +9,6 @@ import { CACHE_MODES, CACHE_TTLS, TOOL_APPROVALS, IMAGE_SIZES, IMAGE_QUALITIES, 
 import { applySecrets, extractSecrets, mergeSecrets, refProblems, takeSecrets, type Secrets } from './secrets.ts';
 import { serversIdentityProblems, type IdentitySpec } from '../access/mcp_identity.ts';
 import { serveProblems, type ServeSpec } from '../mcp_serve.ts';
-import { TINYCONTEXT, TINYSEARCH } from './bundled.ts';
 
 export type AuthMode = 'local' | 'multiuser' | 'trusted-header';
 export type { ToolApproval };
@@ -42,6 +41,17 @@ export interface Config {
   imageModel: string;
   imageBaseUrl: string;
   imageApiKey: string;
+  transcriptionModel: string;
+  transcriptionLanguage: string;
+  transcriptionBaseUrl: string;
+  transcriptionApiKey: string;
+  embeddingBaseUrl: string;
+  embeddingApiKey: string;
+  embeddingModel: string;
+  embeddingDimensions: number | null;
+  embeddingSearch: boolean;
+  embeddingMemory: boolean;
+  memoryEnabled: boolean;
   imageSize: typeof IMAGE_SIZES[number];
   imageQuality: typeof IMAGE_QUALITIES[number];
   imageBackground: typeof IMAGE_BACKGROUNDS[number];
@@ -177,6 +187,18 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   imageModel: '',
   imageBaseUrl: '',
   imageApiKey: '',
+  // An empty model disables transcription; endpoint and key may inherit the default connection.
+  transcriptionModel: '',
+  transcriptionLanguage: '',
+  transcriptionBaseUrl: '',
+  transcriptionApiKey: '',
+  embeddingBaseUrl: '',
+  embeddingApiKey: '',
+  embeddingModel: '',
+  embeddingDimensions: null,
+  embeddingSearch: false,
+  embeddingMemory: false,
+  memoryEnabled: false,
   imageSize: 'auto',
   imageQuality: 'auto',
   imageBackground: 'auto',
@@ -355,12 +377,7 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   // true: nothing in the control plane can change from the UI or API --
   // settings, tools, MCP servers. Change the files and reload instead.
   frozen: false,
-  // read_document and search_chats ranking. 'lexical' is SQLite FTS5 BM25 and
-  // needs nothing extra. 'dense' and 'hybrid' use a local ONNX embedding
-  // bundle (fetched by `npm start` / `tinywebui models ensure`, or baked into
-  // the Docker image -- never by the server) and the onnxruntime-node +
-  // @huggingface/tokenizers optional dependencies. 'auto' is hybrid when both
-  // are there and lexical, with a warning, when they are not.
+  // Passage sizing and ranking apply to both lexical and remote hybrid retrieval.
   retrieval: {
     mode: 'auto',             // auto | lexical | dense | hybrid
     model: 'fast',            // fast | balanced | quality (TinySearch's presets) | multilingual, or a name with modelDir
@@ -379,66 +396,9 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   },
 };
 
-// What an install with no mcp.json starts with: the TinySuite servers, which
-// uv fetches and launches on first use. Any mcp.json, even an empty one,
-// replaces them, so removing them is one save in the MCP panel. Their data,
-// models and config live under TinyWebUI's own folder, and their management
-// pages are on; TinySearch still records no activity unless that is turned
-// on too.
-//
-// With sign-in (multiuser, trusted-header) they are started over HTTP in
-// their own multi-user modes -- TinyContext's hosted tenancy, TinySearch's
-// trusted identity -- so each person has their own memories and history,
-// and TinyWebUI proves each call with a fresh proxy token (mcp_serve.ts).
-// With no sign-in (local) there is one person, and stdio is enough.
-//
-// The packages and their version floors are in bundled.ts, with isBundled(),
-// which tells these servers apart on the MCP page.
-export function defaultMcpServers(authMode: AuthMode): McpServers {
-  const data = (...parts: string[]) => ['${TINYWEBUI_DATA_DIR}', 'mcp', ...parts].join('/');
-  const uvx = (from: string, cmd: string) => ({ command: 'uvx', args: ['--python', '3.12', '--from', from, cmd] });
-  const searchEnv = {
-    TINYSEARCH_MANAGEMENT: 'on',
-    TINYSEARCH_CONFIG_PATH: data('tinysearch', 'tinysearch_config.json'),
-    TINYSEARCH_MODELS_DIR: data('tinysearch', 'models'),
-    TINYSEARCH_ACTIVITY_DB: data('tinysearch', 'activity.db')
-  };
-  const contextEnv = {
-    TINYCONTEXT_MANAGEMENT: 'on',
-    TINYCONTEXT_CONFIG_PATH: data('tinycontext', 'context_config.json'),
-    TINYCONTEXT_MODELS_DIR: data('tinycontext', 'models'),
-    TINYCONTEXT_MEMORY_DB_PATH: data('tinycontext', 'memories.db')
-  };
-  if (authMode === 'local') {
-    return {
-      tinysearch: { ...uvx(TINYSEARCH, 'tinysearch'), env: searchEnv },
-      tinycontext: { ...uvx(TINYCONTEXT, 'tinycontext'), env: contextEnv }
-    };
-  }
-  return {
-    tinysearch: {
-      ...uvx(TINYSEARCH, 'tinysearch'),
-      env: { ...searchEnv, TINYSEARCH_TRUSTED_USER_HEADER: 'X-TinySearch-User-Id', TINYSEARCH_TRUSTED_PROXY_CIDRS: '127.0.0.1/32' },
-      serve: { proxyToken: { env: 'TINYSEARCH_TRUSTED_PROXY_TOKEN', header: 'X-TinySearch-Proxy-Token' }, managementToken: 'TINYSEARCH_MANAGEMENT_TOKEN' },
-      identity: { header: 'X-TinySearch-User-Id' }
-    },
-    tinycontext: {
-      ...uvx(TINYCONTEXT, 'tinycontext'),
-      env: {
-        ...contextEnv,
-        TINYCONTEXT_TENANCY: 'proxy-header',
-        TINYCONTEXT_TRUSTED_USER_HEADER: 'X-TinyContext-User-Id',
-        TINYCONTEXT_TENANT_STORE_DIR: data('tinycontext', 'tenants'),
-        TINYCONTEXT_TRUSTED_PROXY_CIDRS: '127.0.0.1/32'
-      },
-      serve: {
-        proxyToken: { env: 'TINYCONTEXT_TRUSTED_PROXY_TOKEN', header: 'X-TinyContext-Proxy-Token' },
-        managementToken: 'TINYCONTEXT_MANAGEMENT_TOKEN',
-        secrets: ['TINYCONTEXT_TENANT_SECRET']
-      },
-      identity: { header: 'X-TinyContext-User-Id' }
-    }
-  };
+// No MCP servers are installed by default; explicit configuration is unchanged.
+export function defaultMcpServers(_authMode: AuthMode): McpServers {
+  return {};
 }
 
 /**
@@ -520,6 +480,8 @@ export function createConfigSource(opts: ConfigOptions = {}) {
     }
     const cfg: Config = { ...DEFAULTS, ...applySecrets(fromFile, readSecrets()), ...env, ...code };
     if (fromFile.access !== undefined || code.access !== undefined) cfg.access = mergeAccess(fromFile.access, code.access);
+    const legacy = ['model', 'modelDir', 'modelSha256', 'queryPrefix', 'documentPrefix', 'chunkOverlap'].filter((key) => Object.hasOwn(fromFile.retrieval || {}, key) || Object.hasOwn(code.retrieval || {}, key));
+    if (legacy.length) log.warn(`ignored legacy retrieval settings: ${legacy.join(', ')}`);
     // Partial retrieval blocks fill in from the defaults rather than replace them.
     // $TINYWEBUI_RETRIEVAL_MODE=lexical is the no-config way to opt out of hybrid.
     const envRetrieval = process.env.TINYWEBUI_RETRIEVAL_MODE ? { mode: process.env.TINYWEBUI_RETRIEVAL_MODE as RetrievalMode } : {};
@@ -690,11 +652,7 @@ function retrievalProblems(r: any): string[] {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return ['retrieval must be an object'];
   const out: string[] = [];
   for (const k of Object.keys(r)) if (!(k in DEFAULTS.retrieval)) out.push(`unknown setting "retrieval.${k}"`);
-  if (r.mode !== undefined && !['auto', 'lexical', 'dense', 'hybrid'].includes(r.mode)) out.push('retrieval.mode must be one of auto, lexical, dense, hybrid');
-  for (const k of ['model', 'modelDir', 'modelSha256', 'queryPrefix', 'documentPrefix']) {
-    if (r[k] !== undefined && typeof r[k] !== 'string') out.push(`retrieval.${k} must be a string`);
-  }
-  if (r.modelSha256 && !/^[0-9a-fA-F]{64}$/.test(r.modelSha256)) out.push('retrieval.modelSha256 must be a 64-character hex sha256');
+  // Legacy local-model settings are accepted and ignored.
   if (r.denseWeight !== undefined && !(typeof r.denseWeight === 'number' && r.denseWeight > 0 && r.denseWeight < 1)) {
     out.push('retrieval.denseWeight must be a number between 0 and 1 (exclusive); use mode "dense" or "lexical" for the extremes');
   }
@@ -704,9 +662,7 @@ function retrievalProblems(r: any): string[] {
   if (r.passageOverlap !== undefined && !(Number.isInteger(r.passageOverlap) && r.passageOverlap >= 0 && r.passageOverlap < size / 2)) {
     out.push('retrieval.passageOverlap must be a whole number >= 0 and under half of passageSize');
   }
-  if (r.chunkOverlap !== undefined && !(Number.isInteger(r.chunkOverlap) && r.chunkOverlap >= 0 && r.chunkOverlap <= 128)) {
-    out.push('retrieval.chunkOverlap must be a whole number of tokens from 0 to 128');
-  }
+  // chunkOverlap belonged to the removed local model.
   return out;
 }
 
@@ -737,6 +693,10 @@ export function configProblems(raw: Record<string, any>): string[] {
       if (!(Number.isInteger(value) && value >= 0)) problems.push('askUserTimeoutSeconds must be a whole number of seconds >= 0 (0: no timeout)');
       continue;
     }
+    if (key === 'embeddingDimensions' && value !== null && !(Number.isInteger(value) && value > 0)) {
+      problems.push('embeddingDimensions must be a positive whole number or null');
+      continue;
+    }
     const want = kind(DEFAULTS[key as keyof typeof DEFAULTS]);
     const got = kind(value);
     // A null default is an optional number (temperature, maxTokens).
@@ -752,6 +712,8 @@ export function configProblems(raw: Record<string, any>): string[] {
 export const WRITABLE = new Set([
   'model', 'systemPrompt', 'temperature', 'maxTokens', 'maxToolRounds', 'askUserTimeoutSeconds',
   'imageModel', 'imageBaseUrl', 'imageApiKey', 'imageSize', 'imageQuality', 'imageBackground', 'imageDetail', 'imageFormat',
+  'transcriptionModel', 'transcriptionLanguage', 'transcriptionBaseUrl', 'transcriptionApiKey',
+  'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled',
   'cacheTtl', 'cacheMode', 'compactThreshold', 'keepTurns', 'maxInlineChars',
   'compactMinSaved', 'maxTurnChars', 'maxHistoryTokens', 'timezone', 'theme',
   'toolApproval', 'confirmTools', 'autoApproveTools', 'disabledTools',
@@ -775,6 +737,8 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
   const out = { ...patch };
   if ('apiKey' in out) out.apiKey = Boolean(out.apiKey);
   if ('imageApiKey' in out) out.imageApiKey = Boolean(out.imageApiKey);
+  if ('transcriptionApiKey' in out) out.transcriptionApiKey = Boolean(out.transcriptionApiKey);
+  if ('embeddingApiKey' in out) out.embeddingApiKey = Boolean(out.embeddingApiKey);
   if (Array.isArray(out.connectors)) {
     out.connectors = out.connectors.map((c: any) => (c && typeof c === 'object' && 'apiKey' in c ? { ...c, apiKey: Boolean(c.apiKey) } : c));
   }
@@ -782,7 +746,7 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
 }
 
 export function publicConfig(cfg: Config) {
-  const { apiKey, imageApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
+  const { apiKey, imageApiKey, transcriptionApiKey, embeddingApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
   return {
     ...rest,
     connectors: (Array.isArray(connectors) ? connectors : []).map(({ apiKey: key, ...c }) => ({ ...c, hasApiKey: Boolean(key), keyHint: keyHint(key) })),
@@ -791,6 +755,10 @@ export function publicConfig(cfg: Config) {
     hasApiKey: Boolean(apiKey),
     hasImageApiKey: Boolean(imageApiKey),
     imageKeyHint: keyHint(imageApiKey),
+    hasTranscriptionApiKey: Boolean(transcriptionApiKey),
+    transcriptionKeyHint: keyHint(transcriptionApiKey),
+    hasEmbeddingApiKey: Boolean(embeddingApiKey),
+    embeddingKeyHint: keyHint(embeddingApiKey),
     // Whether the default model's turns have an endpoint to go to.
     ready: hasEndpoint(cfg),
     // Whether the top-level endpoint serves anything, so the page shows it:

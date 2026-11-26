@@ -1,34 +1,59 @@
-/**
- * The MCP servers TinyWebUI ships: the TinySuite packages it starts when
- * there is no mcp.json (see defaultMcpServers in config.ts).
- *
- * Its own module, apart from config.ts, because mcp.ts needs isBundled and
- * config.ts must not load early: it reads $TINYWEBUI_CONFIG and $TINYWEBUI_MCP
- * once, when it loads, so a file that imports mcp.ts before setting them (as
- * the tests do) would have it settle on the real files in the working folder.
- * Nothing here reads the environment or imports a value.
+/** Classification of current and retired built-in MCP server configurations.
+ * Keep config.ts type-only: it captures configuration paths when loaded.
  */
 import type { McpServerSpec } from './config.ts';
 
-// The version floors are the first releases with the proxy token (and, for
-// TinyContext, own views open without the operator's management token,
-// which TinyWebUI sends on its server-wide connection only); raise them when
-// either ships a security fix.
+// Former default package requirements, retained for exact retirement matching.
 export const TINYSEARCH = 'tinysuite-search[server]>=0.6.8';
 export const TINYCONTEXT = 'tinysuite-context[server]>=0.5.4';
 
-// A requirement's bare package name: "tinysuite-search[server]>=0.6.8" -> "tinysuite-search".
-const packageName = (req: string) => req.split(/[[<>=~!;\s]/)[0].toLowerCase();
-const BUNDLED = new Set([TINYSEARCH, TINYCONTEXT].map(packageName));
+/** No MCP servers are currently bundled. */
+export function isBundled(_spec: McpServerSpec): boolean {
+  return false;
+}
 
-/**
- * Whether a server is one TinyWebUI ships: launched by uvx from a TinySuite
- * package above. Read off the package, not the name, so a renamed copy still
- * counts, a raised version floor still counts, and something else called
- * "tinysearch" does not. A label for the MCP page, not a permission.
- */
-export function isBundled(spec: McpServerSpec): boolean {
-  if (spec.command !== 'uvx' || !Array.isArray(spec.args)) return false;
-  const from = spec.args[spec.args.indexOf('--from') + 1];
-  return spec.args.includes('--from') && typeof from === 'string' && BUNDLED.has(packageName(from));
+const canonical = (value: unknown): string => JSON.stringify(value, (_key, v) =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v);
+
+export function isRetiredTinySearch(name: string, spec: McpServerSpec): boolean {
+  if (name !== 'tinysearch') return false;
+  const data = (...parts: string[]) => ['${TINYWEBUI_DATA_DIR}', 'mcp', ...parts].join('/');
+  const base = {
+    command: 'uvx', args: ['--python', '3.12', '--from', TINYSEARCH, 'tinysearch'],
+    env: { TINYSEARCH_MANAGEMENT: 'on', TINYSEARCH_CONFIG_PATH: data('tinysearch', 'tinysearch_config.json'),
+      TINYSEARCH_MODELS_DIR: data('tinysearch', 'models'), TINYSEARCH_ACTIVITY_DB: data('tinysearch', 'activity.db') }
+  };
+  const hosted = {
+    ...base, env: { ...base.env, TINYSEARCH_TRUSTED_USER_HEADER: 'X-TinySearch-User-Id',
+      TINYSEARCH_TRUSTED_PROXY_CIDRS: '127.0.0.1/32' },
+    serve: { proxyToken: { env: 'TINYSEARCH_TRUSTED_PROXY_TOKEN', header: 'X-TinySearch-Proxy-Token' },
+      managementToken: 'TINYSEARCH_MANAGEMENT_TOKEN' },
+    identity: { header: 'X-TinySearch-User-Id' }
+  };
+  const actual = canonical(spec);
+  return actual === canonical(base) || actual === canonical(hosted);
+}
+
+// Match only the exact former defaults; renamed, modified and custom servers
+// remain under their owner's control. Object key order in JSON is irrelevant.
+export function isRetiredTinyContext(name: string, spec: McpServerSpec): boolean {
+  if (name !== 'tinycontext') return false;
+  const data = (...parts: string[]) => ['${TINYWEBUI_DATA_DIR}', 'mcp', ...parts].join('/');
+  const base = {
+    command: 'uvx', args: ['--python', '3.12', '--from', TINYCONTEXT, 'tinycontext'],
+    env: {
+      TINYCONTEXT_MANAGEMENT: 'on', TINYCONTEXT_CONFIG_PATH: data('tinycontext', 'context_config.json'),
+      TINYCONTEXT_MODELS_DIR: data('tinycontext', 'models'), TINYCONTEXT_MEMORY_DB_PATH: data('tinycontext', 'memories.db')
+    }
+  };
+  const hosted = {
+    ...base,
+    env: { ...base.env, TINYCONTEXT_TENANCY: 'proxy-header', TINYCONTEXT_TRUSTED_USER_HEADER: 'X-TinyContext-User-Id',
+      TINYCONTEXT_TENANT_STORE_DIR: data('tinycontext', 'tenants'), TINYCONTEXT_TRUSTED_PROXY_CIDRS: '127.0.0.1/32' },
+    serve: { proxyToken: { env: 'TINYCONTEXT_TRUSTED_PROXY_TOKEN', header: 'X-TinyContext-Proxy-Token' },
+      managementToken: 'TINYCONTEXT_MANAGEMENT_TOKEN', secrets: ['TINYCONTEXT_TENANT_SECRET'] },
+    identity: { header: 'X-TinyContext-User-Id' }
+  };
+  const actual = canonical(spec);
+  return actual === canonical(base) || actual === canonical(hosted);
 }

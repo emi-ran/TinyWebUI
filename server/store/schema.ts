@@ -343,6 +343,28 @@ CREATE TRIGGER messages_fts_au AFTER UPDATE ON messages BEGIN
   INSERT INTO messages_fts(rowid, body)
     SELECT new.id, coalesce(new.content, '') WHERE new.role IN ('user', 'assistant', 'system');
 END;
+CREATE TABLE IF NOT EXISTS memories (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('profile', 'episodic')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memories_owner ON memories(user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS memory_vectors (
+  memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE,
+  model_key TEXT NOT NULL,
+  content TEXT NOT NULL,
+  vector_json TEXT NOT NULL,
+  PRIMARY KEY(memory_id, model_key)
+);
+CREATE TABLE IF NOT EXISTS memory_imports (
+  user_id TEXT,
+  source_id TEXT NOT NULL,
+  memory_id TEXT NOT NULL REFERENCES memories(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS memory_imports_owner_source ON memory_imports(COALESCE(user_id, ''), source_id);
 `;
 
 /**
@@ -363,7 +385,7 @@ const SUPERSEDE_CLEANUP = `
  * database. Stored in SQLite's user_version, so deployments can see where a
  * file stands and run migrations deliberately (`tinywebui migrate`).
  */
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 20;
 
 /**
  * Adds a column if it isn't already there. `CREATE TABLE IF NOT EXISTS` is a

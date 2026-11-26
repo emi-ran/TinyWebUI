@@ -22,6 +22,7 @@ import type { ChatRow, RestoredChat, TaskStatus } from '../store/chats.ts';
 import type { RestoredMessage } from '../store/messages.ts';
 import type { Scope } from '../store/scope.ts';
 import type { Role } from '../harness/types.ts';
+import { ProfileBudgetError, type Memory, type MemoryKind } from '../store/memory.ts';
 
 export const BACKUP_FORMAT = 'tinywebui-backup';
 export const BACKUP_VERSION = 1;
@@ -43,6 +44,7 @@ export interface Backup {
   folders?: { name: string; prompt: string }[];
   automations?: BackupAutomation[];
   preferences?: { instructions: string | null; theme: string | null };
+  memories?: Memory[];
 }
 
 interface BackupChat {
@@ -128,6 +130,7 @@ export function chatRecord(store: Store, chat: ChatRow): BackupChat {
 export interface BackupParts {
   folders: boolean;
   automations: boolean;
+  memories?: boolean;
   preferences: { instructions: string | null; theme: string | null } | null;
 }
 
@@ -143,6 +146,7 @@ export function buildBackup(store: Store, chats: ChatRow[], { userId, app, parts
     backup.automations = store.automations.list(userId).filter((a) => ids.has(a.chatId))
       .map((a) => ({ chatId: a.chatId, name: a.name, prompt: a.prompt, cron: a.cron, timezone: a.timezone, enabled: a.enabled }));
   }
+  if (parts?.memories) backup.memories = store.memories.list(userId);
   if (parts?.preferences) backup.preferences = parts.preferences;
   return backup;
 }
@@ -293,7 +297,16 @@ export function readBackup(doc: unknown) {
     instructions: text(p.instructions, 'your instructions', 4000)?.trim() || null,
     theme: typeof p.theme === 'string' ? p.theme : null
   };
-  return { chats, folders, automations, preferences };
+  if (doc.memories !== undefined && !Array.isArray(doc.memories)) throw new BackupError('memories must be a list');
+  const memories: Memory[] = (Array.isArray(doc.memories) ? doc.memories : []).map((m, i) => {
+    if (!isObj(m)) throw new BackupError(`memory ${i + 1} is invalid`);
+    const id = requiredText(m.id, `memory ${i + 1}: id`, 64);
+    if (!CHAT_ID.test(id)) throw new BackupError(`memory ${i + 1}: invalid id`);
+    const content = requiredText(m.content, `memory ${i + 1}: content`, 4000).trim();
+    if (!content || (m.kind !== 'profile' && m.kind !== 'episodic') || !int(m.createdAt, 0) || !int(m.updatedAt, 0)) throw new BackupError(`memory ${i + 1} is invalid`);
+    return { id, content, kind: m.kind as MemoryKind, createdAt: m.createdAt, updatedAt: m.updatedAt };
+  });
+  return { chats, folders, automations, preferences, memories };
 }
 
 /* ---------- import ---------- */
@@ -304,6 +317,7 @@ export interface ImportOptions {
   folders: boolean;
   automations: boolean;
   instructions: boolean;
+  memories?: boolean;
   /** Null when themes are kept in the browser (sign-in off): the page applies it. */
   themeAllowed: ((id: string) => boolean) | null;
 }
@@ -367,6 +381,17 @@ export function importBackup(store: Store, doc: unknown, opts: ImportOptions): I
     result.chatIds.push(id);
   }
 
+  if (opts.memories) {
+    let overLimit = 0;
+    for (const m of data.memories) {
+      try { store.memories.restore(m, userId); }
+      catch (err) {
+        if (!(err instanceof ProfileBudgetError)) throw err;
+        overLimit++;
+      }
+    }
+    if (overLimit) result.notes.push(`${overLimit} profile memories were skipped because the profile memory limit was reached; existing memories were not changed.`);
+  } else if (data.memories.length) result.notes.push('Memories were left out: your role does not include memory.');
   if (data.automations.length && !opts.automations) result.notes.push('Automations were left out: your role does not include automations.');
   if (opts.automations) {
     const written = new Set(result.chatIds);

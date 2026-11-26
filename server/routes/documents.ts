@@ -3,6 +3,7 @@ import { extractText, servingFor } from '../files/documents.ts';
 import { logger } from '../log.ts';
 import { FEATURE } from '../../shared/features.ts';
 import { CORPUS } from '../store/index.ts';
+import { acquireTranscription, isAudioMime, transcribeAudio } from '../transcription.ts';
 import type { Route, RouteDeps } from './types.ts';
 import type { SignedIn } from '../access/auth_gate.ts';
 
@@ -10,7 +11,7 @@ const log = logger('retrieval');
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-export function documentRoutes({ retrieval, store }: Pick<RouteDeps, 'retrieval' | 'store'>): Route[] {
+export function documentRoutes({ config, retrieval, store }: Pick<RouteDeps, 'config' | 'retrieval' | 'store'>): Route[] {
   // Uploads and attaches land before the first message exists, so the chat is
   // created lazily, the same way /api/chat does for a brand-new conversation.
   // Null when the id is someone else's: "no such chat", never a key clash.
@@ -41,11 +42,25 @@ export function documentRoutes({ retrieval, store }: Pick<RouteDeps, 'retrieval'
         return json(res, 400, { error: `file exceeds ${MAX_FILE_BYTES.toLocaleString('en-US')} byte limit` });
       }
 
+      const ac = new AbortController();
+      const disconnected = () => { if (!res.writableEnded) ac.abort(); };
+      res.once('close', disconnected);
       let text;
       try {
-        text = await extractText(buf, String(filename));
+        const audio = typeof mime === 'string' && isAudioMime(mime) && Boolean(config().transcriptionModel?.trim());
+        if (audio && !auth.features.has(FEATURE.TRANSCRIPTION)) return json(res, 403, { error: 'feature_disabled', feature: FEATURE.TRANSCRIPTION });
+        if (audio && typeof mime === 'string') {
+          const release = acquireTranscription(auth.userId);
+          if (!release) return json(res, 429, { error: 'too many transcription requests' });
+          let transcript: string;
+          try { transcript = await transcribeAudio(config(), buf, mime, ac.signal); } finally { release(); }
+          if (!transcript.trim()) return json(res, 400, { error: 'empty audio transcript' });
+          text = transcript;
+        } else text = await extractText(buf, String(filename));
       } catch (err) {
         return json(res, 400, { error: err.message });
+      } finally {
+        res.off('close', disconnected);
       }
       if (!text.trim()) return json(res, 400, { error: 'no extractable text in that file' });
 
@@ -54,7 +69,7 @@ export function documentRoutes({ retrieval, store }: Pick<RouteDeps, 'retrieval'
       // The same file dropped in twice is one document in the chat.
       const already = store.documents.findInChat(chat.id, buf);
       if (already) return json(res, 200, { chatId: chat.id, document: already });
-      const doc = store.documents.add(chat.id, { filename: String(filename), mime: typeof mime === 'string' && mime ? mime : null, content: text, original: buf }, retrieval.passageSettings());
+      const doc = store.documents.add(chat.id, { filename: String(filename), mime: typeof mime === 'string' && mime ? mime : null, content: text, original: typeof mime === 'string' && isAudioMime(mime) && config().transcriptionModel?.trim() ? undefined : buf }, retrieval.passageSettings());
       ingest(doc);
       return json(res, 200, { chatId: chat.id, document: doc });
     } },

@@ -23,6 +23,7 @@ const OUT = join(REPO, 'layout', 'out');
 
 /** Real devices and windows, plus the editor pane the trouble was first seen in. */
 const SIZES = [
+  { name: 'small phone', width: 320, height: 700 },
   { name: 'phone', width: 390, height: 844 },
   { name: 'phone landscape', width: 844, height: 390 },
   { name: 'editor pane', width: 783, height: 508 },
@@ -90,7 +91,7 @@ async function startApp() {
     port: 0, host: '127.0.0.1', configFile: false, mcpServers: {}, dbPath,
     config: {
       authMode: 'local', baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'k', model: 'layout-model',
-      autoTitle: false, retrieval: { mode: 'lexical' }
+      autoTitle: false, transcriptionModel: 'layout-transcription', retrieval: { mode: 'lexical' }
     }
   });
   return { srv, dir, base: `http://127.0.0.1:${srv.address().port}` };
@@ -206,6 +207,11 @@ const STATES = [
   { name: 'empty chat', run: async () => true },
   { name: 'empty chat, model menu', run: async (page) => { await page.click('.composer-model'); return true; } },
   { name: 'empty chat, + menu', run: async (page) => { await page.click('.composer-attach'); return true; } },
+  { name: 'voice recording', run: async (page) => { await page.getByRole('button', { name: 'Record voice message' }).click(); await page.getByText('Recording', { exact: false }).waitFor(); return true; } },
+  { name: 'voice transcribing', run: async (page) => { await page.getByRole('button', { name: 'Record voice message' }).click(); await page.getByText('Recording', { exact: false }).waitFor(); await page.getByRole('button', { name: 'Transcribe and send recording' }).click(); await page.getByText('Transcribing…').waitFor(); return true; } },
+  { name: 'voice transcribing in edit box', path: `/?chat=${CHAT_ID}`, run: async (page) => { const msg = page.locator('.msg.user').last(); await msg.hover(); await msg.getByRole('button', { name: 'Edit question' }).click(); await page.getByRole('button', { name: 'Record voice message' }).click(); await page.getByText('Recording', { exact: false }).waitFor(); await page.getByRole('button', { name: 'Resubmit' }).click(); await page.getByText('Transcribing…').waitFor(); return true; } },
+  // The question's edit box: its own mic (the composer's is hidden while an edit is open).
+  { name: 'voice recording in edit box', path: `/?chat=${CHAT_ID}`, run: async (page) => { const msg = page.locator('.msg.user').last(); await msg.hover(); await msg.getByRole('button', { name: 'Edit question' }).click(); await page.getByRole('button', { name: 'Record voice message' }).click(); await page.getByText('Recording', { exact: false }).waitFor(); return true; } },
   { name: 'long chat', path: `/?chat=${CHAT_ID}`, run: async () => true },
   { name: 'long chat, model menu', path: `/?chat=${CHAT_ID}`, run: async (page) => { await page.click('.composer-model'); return true; } },
   { name: 'long chat, + menu', path: `/?chat=${CHAT_ID}`, run: async (page) => { await page.click('.composer-attach'); return true; } },
@@ -301,6 +307,40 @@ async function main() {
         const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, reducedMotion: 'reduce' });
         if (collapsed) await ctx.addInitScript(([k]) => localStorage.setItem(k, '1'), [COLLAPSE_KEY]);
         const page = await ctx.newPage();
+        await page.addInitScript(() => {
+          class LayoutRecorder extends EventTarget {
+            static isTypeSupported(type) { return type.startsWith('audio/webm'); }
+            state = 'inactive';
+            mimeType = 'audio/webm';
+            ondataavailable = null;
+            onstop = null;
+            start() { this.state = 'recording'; }
+            stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['audio'], { type: this.mimeType }) }); this.onstop?.(); this.dispatchEvent(new Event('stop')); }
+          }
+          Object.defineProperty(window, 'MediaRecorder', { value: LayoutRecorder });
+          // A real MediaStream, so the waveform's AnalyserNode has samples: a quiet tone that swells and fades.
+          Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+            const ctx = new AudioContext();
+            const dest = ctx.createMediaStreamDestination();
+            const gain = ctx.createGain();
+            gain.gain.value = 0.2;
+            const lfo = ctx.createOscillator();
+            lfo.frequency.value = 1.5;
+            const depth = ctx.createGain();
+            depth.gain.value = 0.18;
+            lfo.connect(depth);
+            depth.connect(gain.gain);
+            const tone = ctx.createOscillator();
+            tone.frequency.value = 180;
+            tone.connect(gain);
+            gain.connect(dest);
+            tone.start();
+            lfo.start();
+            ctx.resume().catch(() => {});
+            return dest.stream;
+          } });
+        });
+        await page.route('**/api/transcribe', async (route) => { await new Promise((resolve) => page.once('close', resolve)); await route.abort().catch(() => {}); });
         page.setDefaultTimeout(5000);
         const shape = { narrow, collapsed };
         const where = `${size.width}×${size.height} (${size.name}${narrow ? '' : collapsed ? ', sidebar collapsed' : ', sidebar open'})`;

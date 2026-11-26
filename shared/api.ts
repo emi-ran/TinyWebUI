@@ -30,7 +30,7 @@ export type ToolOverride = 'ask' | 'auto' | 'default';
 /** An MCP server's connection, as the tools panel shows it. */
 export interface McpServerStatus {
   name: string;
-  status: 'ok' | 'disabled' | 'error';
+  status: 'ok' | 'disabled' | 'error' | 'retired';
   error: string | null;
   /** What to install when the server's launcher is missing. */
   install: { name: string, url: string } | null;
@@ -123,6 +123,21 @@ export interface ConfigReply {
   imageBaseUrl?: string;
   hasImageApiKey?: boolean;
   imageKeyHint?: string | null;
+  transcriptionModel?: string;
+  transcriptionLanguage?: string;
+  transcriptionBaseUrl?: string;
+  hasTranscriptionApiKey?: boolean;
+  transcriptionKeyHint?: string | null;
+  embeddingBaseUrl?: string;
+  hasEmbeddingApiKey?: boolean;
+  embeddingKeyHint?: string | null;
+  embeddingModel?: string;
+  embeddingDimensions?: number | null;
+  embeddingSearch?: boolean;
+  embeddingMemory?: boolean;
+  memoryEnabled?: boolean;
+  /** Admin-only explanation when retrieval has fallen back to keyword search. */
+  retrievalStatus?: string | null;
   imageSize?: string;
   imageQuality?: string;
   imageBackground?: string;
@@ -165,6 +180,12 @@ export interface ConfigReply {
 }
 
 /* ---------- MCP servers' management pages: /api/integrations ---------- */
+export type MemoryKind = 'profile' | 'episodic';
+export interface MemoryView { id: string; content: string; kind: MemoryKind; createdAt: number; updatedAt: number }
+export interface MemoriesReply { memories: MemoryView[] }
+export interface MemoryReply { memory: MemoryView }
+export interface MemoriesDeletedReply { deleted: number }
+
 
 export type FieldFormat = 'text' | 'multiline' | 'number' | 'datetime';
 export interface ViewParam { name: string, label: string, type: 'text' | 'enum', maxLength?: number, values?: string[] }

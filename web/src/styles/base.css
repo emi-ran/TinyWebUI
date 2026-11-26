@@ -1407,6 +1407,14 @@ footer { padding: .25rem 1rem 1rem; }
 .model-chip:empty { display: none; }
 .composer-send { width: 2.125rem; min-width: 0; padding: 0; border-radius: var(--r-pill); }
 .composer-send.stop, .composer-send.stop:hover { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.composer .composer-bar > .voice-mic { width: 2.75rem; height: 2.75rem; flex: none; }
+.voice-status { display: flex; align-items: center; min-width: 0; gap: .4rem; color: var(--muted); font-size: var(--fs-meta); }
+.voice-status > span { min-width: 0; overflow-wrap: anywhere; }
+.voice-dot { width: .5rem; height: .5rem; flex: none; border-radius: 50%; background: var(--err); }
+.voice-error { color: var(--err); }
+.voice-cancel { width: 2.75rem; height: 2.75rem; flex: none; }
+.composer .composer-bar:has(.voice-status) { flex-wrap: wrap; }
+.composer .composer-bar:has(.voice-status) .voice-status { order: -1; flex-basis: 100%; }
 footer::before { display: none; }
 
 /* Empty chat: greeting and composer sit together in the middle of the page. */
@@ -1753,11 +1761,9 @@ details.long-err > summary:hover .long-err-more { color: var(--fg); }
 .int-head { display: flex; gap: .75rem; align-items: center; width: 100%; }
 .int-icon { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--fg); }
 .int-icon .ic { width: 1.25rem; height: 1.25rem; }
-img.int-icon { background: none; }
-.int-logo { height: 2rem; flex: none; }
 .int-name { display: flex; flex-direction: column; min-width: 0; }
 .int-name h4 { margin: 0; font-size: var(--fs-ui); }
-/* The MCP page's tiers (built-in, bundled, third-party): a heading over the cards, as wide as they are. */
+/* The MCP page's built-in tools and server cards. */
 .mcp-tier { margin-bottom: 1.75rem; }
 .mcp-tier .panel-card { margin-bottom: .75rem; }
 .mcp-tier-head { width: min(var(--measure), 100%); margin: 0 auto .6rem; }
@@ -1949,12 +1955,29 @@ dialog#cameraDialog::backdrop { background: rgba(0, 0, 0, .62); }
 
 /* ---- A question edited in place: the composer, small, inside the bubble ---- */
 .msg.user.editing { width: min(85%, var(--measure)); }
-.composer.composer-inline { max-width: none; width: 100%; margin: .25rem 0 0; box-shadow: none; }
+.composer.composer-inline { max-width: none; width: 100%; margin: .25rem 0 0; box-shadow: none; container-type: inline-size; }
 .composer-inline .composer-input { min-height: 2.5rem; max-height: 16rem; }
 .composer-inline .edit-artifacts { display: flex; flex-wrap: wrap; gap: .4rem; }
 .composer-inline .edit-cancel { height: 2rem; min-height: 0; padding: 0 .75rem; border-radius: var(--r-pill); font-size: var(--fs-meta); }
+/* The bubble is narrower than the composer: a tighter bar keeps Cancel and send on the row with the model chip. */
+.composer-inline .composer-bar { gap: .25rem; }
+.composer-inline .composer-model { min-width: 0; flex: 0 1 auto; }
+.composer-inline .composer-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .composer-inline .edit-save { height: 2rem; min-height: 0; padding: 0 1rem; border-radius: var(--r-pill); font-size: var(--fs-meta); }
+
+/* A voice message recorded or transcribed in a narrow edit box: the recording row
+   and send share one line. The + , model chip and Cancel wait until it is done;
+   the waveform gives up width first. Wider edit boxes keep the stacked row. */
+@container (max-width: 640px) {
+  .composer-inline.voice-live .composer-bar > .composer-attach,
+  .composer-inline.voice-live .composer-bar > .composer-model,
+  .composer-inline.voice-live .composer-bar > .edit-cancel,
+  .composer-inline.voice-live .composer-bar > .grow { display: none; }
+  .composer.composer-inline.voice-live .composer-bar:has(.voice-status) { flex-wrap: nowrap; }
+  .composer.composer-inline.voice-live .composer-bar:has(.voice-status) .voice-status { order: 0; flex: 1 1 0; flex-basis: 0; }
+  .composer.composer-inline.voice-live .voice-status > span:not(.voice-error) { white-space: nowrap; }
+}
 
 /* ---- An answer edited in place: the same card, with room for a long answer ---- */
 .composer-inline.answer-edit { margin-top: .5rem; }

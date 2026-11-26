@@ -6,6 +6,8 @@ import type { MessageRow, MessageStore, RestoredMessage } from './messages.ts';
 import type { AutomationStore } from './automations.ts';
 import type { DocumentStore, PassageSettings } from './documents.ts';
 import { attachmentNote, splitAttachmentNotes } from '../../shared/attachment_note.ts';
+import { isVoiceMessage, visibleVoiceMessage } from '../../shared/voice_note.ts';
+import type { MessageImage } from './messages.ts';
 import { parseColumn } from './wire.ts';
 
 export interface ChatRow {
@@ -60,7 +62,18 @@ export interface RestoredChat {
 }
 
 export type QueueKind = 'steer' | 'followup';
-export interface QueuedItem { id: string; kind: QueueKind; content: string }
+export interface QueuedItem { id: string; kind: QueueKind; content: string; images?: MessageImage[] }
+export interface QueuedView { id: string; kind: QueueKind; content: string; created_at: number; documentIds: string[]; voiceTranscript: boolean; images: { mime: string; dataBase64: string; [key: string]: unknown }[] }
+const QUEUE_PREFIX = '\u2063tinywebui-queue-v1\u2063';
+function unpackQueue(content: string): { content: string; images?: MessageImage[] } {
+  if (content.startsWith(QUEUE_PREFIX)) {
+    try {
+      const value = JSON.parse(content.slice(QUEUE_PREFIX.length));
+      if (typeof value.content === 'string' && Array.isArray(value.images)) return value;
+    } catch { /* Legacy text or damaged row. */ }
+  }
+  return { content };
+}
 
 export type QuestionStatus = 'pending' | 'answered' | 'timeout' | 'skipped' | 'cancelled' | 'expired';
 export interface Question {
@@ -378,17 +391,25 @@ export class ChatStore {
    * Queues input for a running turn. Returns false when that id is already
    * queued (a retry), true when it was added.
    */
-  addQueued(chatId: string, { id, kind, content }: { id: unknown; kind: QueueKind; content: unknown }): boolean {
+  addQueued(chatId: string, { id, kind, content, images = [] }: { id: unknown; kind: QueueKind; content: string; images?: MessageImage[] }): boolean {
+    const packed = QUEUE_PREFIX + JSON.stringify({ content, images });
     return this.db.prepare(
       'INSERT OR IGNORE INTO queued_messages (id, chat_id, kind, content, created_at) VALUES (?, ?, ?, ?, ?)'
-    ).run(String(id), chatId, kind, String(content), Date.now()).changes > 0;
+    ).run(String(id), chatId, kind, packed, Date.now()).changes > 0;
   }
 
   /** A chat's queue, oldest first. */
-  listQueued(chatId: string): (QueuedItem & { created_at: number })[] {
-    return this.db.prepare(
+  listQueued(chatId: string): QueuedView[] {
+    const rows = this.db.prepare(
       'SELECT id, kind, content, created_at FROM queued_messages WHERE chat_id = ? ORDER BY pos'
     ).all(chatId) as unknown as (QueuedItem & { created_at: number })[];
+    return rows.map((row) => {
+      const item = unpackQueue(row.content);
+      const split = splitAttachmentNotes(item.content);
+      return { ...row, content: visibleVoiceMessage(split.text), documentIds: split.ids,
+        voiceTranscript: isVoiceMessage(split.text),
+        images: (item.images ?? []).map(({ data, ...image }) => ({ ...image, dataBase64: data })) };
+    });
   }
 
   /**
@@ -401,7 +422,7 @@ export class ChatStore {
     ).all(...(kind ? [chatId, kind] : [chatId])) as unknown as (QueuedItem & { pos: number })[];
     const drop = this.db.prepare('DELETE FROM queued_messages WHERE pos = ?');
     for (const r of rows) drop.run(r.pos);
-    return rows.map(({ id, kind: k, content }) => ({ id, kind: k, content }));
+    return rows.map(({ id, kind: k, content }) => ({ id, kind: k, ...unpackQueue(content) }));
   }
 
   /** Withdraws one queued item before it is delivered. */
@@ -520,7 +541,7 @@ export class ChatStore {
       this.db.exec('COMMIT');
     } catch (err) { this.db.exec('ROLLBACK'); throw err; }
 
-    const copied = new Map<string, { id: string; filename: string; char_len: number }>();
+    const copied = new Map<string, { id: string; filename: string; char_len: number; mime?: string | null }>();
     if (withFiles) {
       // Documents copy in transactions of their own, so a failure here takes
       // the half-made fork away rather than leave it pointing at the original's.

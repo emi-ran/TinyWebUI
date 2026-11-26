@@ -4,14 +4,16 @@
  * draw a chip instead. One module for both directions: the server writes the
  * note, the transcript reads it, and they cannot drift apart.
  */
+import { AUDIO_DOCUMENT_NOTE } from './voice_note.ts';
 
-export function attachmentNote(doc: { id: string, filename: string, char_len: number }): string {
-  return `\n\n[Attached document: "${doc.filename}" (id: ${doc.id}, ${doc.char_len.toLocaleString('en-US')} chars). Use read_document to search or read it.]`;
+export function attachmentNote(doc: { id: string, filename: string, char_len: number, mime?: string | null }): string {
+  return `\n\n[Attached document: "${doc.filename}" (id: ${doc.id}, ${doc.char_len.toLocaleString('en-US')} chars). Use read_document to search or read it.]` + (doc.mime?.startsWith('audio/') ? `\n\n[${AUDIO_DOCUMENT_NOTE}]` : '');
 }
 
 // Only notes at the very end count: the server appends them after the user's
 // text, so one the user typed mid-message is left alone.
-const NOTES_AT_END = /(?:\n\n\[Attached document: ".*?" \(id: ([\w.-]+), [\d,]+ chars\)\. Use read_document to search or read it\.\])+$/;
+const audioNotePattern = AUDIO_DOCUMENT_NOTE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const NOTES_AT_END = new RegExp(`(?:\\n\\n\\[Attached document: ".*?" \\(id: ([\\w.-]+), [\\d,]+ chars\\)\\. Use read_document to search or read it\\.\\](?:\\n\\n\\[${audioNotePattern}\\])?)+$`);
 const ONE_NOTE = /\[Attached document: "(.*?)" \(id: ([\w.-]+), /g;
 
 /** A stored message's text without its notes, and the documents they named (id and file name, in order). */

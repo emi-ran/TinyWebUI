@@ -18,7 +18,7 @@ export const toolList = (hub: McpHub): ToolBrief[] => hub.tools.map((t) => ({
   parameters: t.function.parameters
 }));
 
-export function settingsRoutes({ config, configFor, hub, saveConfig, toolsView }: Pick<RouteDeps, 'config' | 'configFor' | 'hub' | 'saveConfig' | 'toolsView'>): Route[] {
+export function settingsRoutes({ config, configFor, hub, retrieval, saveConfig, toolsView }: Pick<RouteDeps, 'config' | 'configFor' | 'hub' | 'retrieval' | 'saveConfig' | 'toolsView'>): Route[] {
   // The provider's model list, cached per endpoint for a few minutes:
   // OpenRouter's list is large and the picker is opened far more often than
   // the catalogue changes.
@@ -52,7 +52,8 @@ export function settingsRoutes({ config, configFor, hub, saveConfig, toolsView }
     { method: 'GET', path: /^\/api\/config$/, feature: null, handle: ({ res, auth }) => json(res, 200, {
       ...configFor(auth),
       tools: toolList(hub()),
-      mcpErrors: hub().errors
+      mcpErrors: hub().errors,
+      retrievalStatus: auth.isAdmin ? retrieval.fallback : null
     } satisfies ConfigReply) },
 
     { method: 'POST', path: /^\/api\/config$/, feature: FEATURE.SETTINGS, handle: async ({ req, res, auth }) => {

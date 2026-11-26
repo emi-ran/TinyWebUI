@@ -1,6 +1,8 @@
-# Note: admin access to connector data (in progress)
+# Historical note: admin access to connector data
 
-Branch `integrations-admin-access`, 2026-10-29.
+Branch `integrations-admin-access`, 2026-10-29. This note records historical
+work; TinyWebUI no longer bundles TinyContext or TinySearch. Configure custom
+servers explicitly. See [multi-user-mcp.md](multi-user-mcp.md) for current guidance.
 
 ## Rules (decided)
 
@@ -60,25 +62,3 @@ callers without an identity load none. TinyWebUI shows `multiline` detail
 fields up to 200,000 characters (`LIMITS.detailText`) so that text arrives
 whole.
 
-## Separate by default (done, uncommitted)
-
-With no `mcp.json` and sign-in on, TinyWebUI starts TinyContext and TinySearch
-itself over HTTP (`serve`, `server/mcp_serve.ts`) in their own multi-user modes,
-with a fresh proxy token per start, the tenant secret in the secrets file, and
-`identity` on each. Their data, models and config are under
-`${TINYWEBUI_DATA_DIR}/mcp/`. With no sign-in (`local`) they stay on stdio,
-also with their data there. Floors: TinyContext 0.5.4, TinySearch 0.6.8;
-TinyWebUI 0.1.7. TinyContext 0.5.3 is on PyPI but was tagged before the fix
-that opens a user's own views without the operator's management token in
-hosted mode (`b375f56`), so 0.5.4 is needed for that: TinyWebUI sends the
-token on its server-wide connection only. TinySearch 0.6.8 (PyPI) has all of
-its changes. Checked end to end against both checkouts with the exact
-multi-user defaults.
-
-## Next
-
-- Release TinyContext 0.5.4 before TinyWebUI 0.1.7: its defaults require it.
-- An existing install keeps its own `mcp.json`; an install that relied on the
-  old defaults finds an empty memory store (the old one stays at TinyContext's
-  own default path) and downloads the models once more into the new folder.
-- Not yet tried in a browser.

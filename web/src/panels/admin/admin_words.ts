@@ -26,20 +26,22 @@ export const FEATURE_INFO: Record<string, [string, string]> = {
   [FEATURE.CHAT]: ['Chat', 'Talk to the models'],
   [FEATURE.ATTACHMENTS]: ['Attach files', 'Add documents to a chat'],
   [FEATURE.IMAGES]: ['Images', 'Send pictures to models that can see'],
+  [FEATURE.TRANSCRIPTION]: ['Voice transcription', 'Transcribe voice messages and audio attachments'],
   [FEATURE.SEARCH]: ['Search', 'Search their past chats'],
   [FEATURE.FOLDERS]: ['Folders', 'Sort chats into folders'],
   [FEATURE.MODEL_PICKER]: ['Pick a model', 'Choose among the models allowed below'],
   [FEATURE.TOOLS]: ['Tools menu', 'Turn tools on and off from the composer'],
   [FEATURE.AUTOMATIONS]: ['Automations', 'Schedule prompts that run on their own'],
   [FEATURE.STATISTICS]: ['Usage', 'See their own usage and cost'],
+  [FEATURE.MEMORY]: ['Memory', 'Use and manage their own memories'],
   [FEATURE.INTEGRATIONS]: ['MCP pages', 'Use the management pages MCP servers offer: their own data in connected services'],
   [FEATURE.SETTINGS]: ['Settings', 'Change shared settings (never keys or endpoints)'],
   [FEATURE.MCP]: ['Manage MCP servers', 'Add and edit tool servers and their tools for everyone'],
   [FEATURE.OVERSIGHT]: ['Oversight', "Read other people's chats; every look is audited"]
 };
 export const FEATURE_GROUPS: [string, string[]][] = [
-  ['In a chat', [FEATURE.CHAT, FEATURE.ATTACHMENTS, FEATURE.IMAGES, FEATURE.SEARCH, FEATURE.FOLDERS, FEATURE.MODEL_PICKER, FEATURE.TOOLS]],
-  ['Their own space', [FEATURE.AUTOMATIONS, FEATURE.STATISTICS, FEATURE.INTEGRATIONS]],
+  ['In a chat', [FEATURE.CHAT, FEATURE.ATTACHMENTS, FEATURE.IMAGES, FEATURE.TRANSCRIPTION, FEATURE.SEARCH, FEATURE.FOLDERS, FEATURE.MODEL_PICKER, FEATURE.TOOLS]],
+  ['Their own space', [FEATURE.AUTOMATIONS, FEATURE.STATISTICS, FEATURE.MEMORY, FEATURE.INTEGRATIONS]],
   ['Running the place', [FEATURE.SETTINGS, FEATURE.MCP, FEATURE.OVERSIGHT]]
 ];
 export const CUSTOMIZE_INFO: Record<string, [string, string]> = { theme: ['Theme', 'Pick or import their own look instead of the default'], instructions: ['Personal instructions', 'Add their own instructions for the model'] };

@@ -17,10 +17,12 @@ export const PANEL = Object.freeze({
   APPEARANCE: 'appearance',
   AUTOMATIONS: 'automations',
   STATISTICS: 'statistics',
+  MEMORY: 'memory',
   DATA: 'data',
   MODELS: 'models',
   MODEL_DEFAULTS: 'model-defaults',
   CHAT: 'chat-behaviour',
+  EMBEDDINGS: 'embeddings',
   ADMIN: 'admin',
   MCP: 'mcp',
   FILES: 'files'
@@ -38,10 +40,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { panel: PANEL.APPEARANCE, label: 'Appearance', icon: 'appearance', group: 'you', visible: (s) => s.settingsVisible },
   { panel: PANEL.AUTOMATIONS, label: 'Automations', icon: 'automations', group: 'you', visible: (s) => s.can(FEATURE.AUTOMATIONS) },
   { panel: PANEL.STATISTICS, label: 'Usage', icon: 'statistics', group: 'you', visible: (s) => s.can(FEATURE.STATISTICS) },
+  { panel: PANEL.MEMORY, label: 'Memory', icon: 'data', group: 'you', visible: (s) => s.can(FEATURE.MEMORY) },
   { panel: PANEL.DATA, label: 'Data', icon: 'data', group: 'you', visible: (s) => s.can(FEATURE.CHAT) },
   { panel: PANEL.MODELS, label: 'Models', icon: 'models', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
   { panel: PANEL.MODEL_DEFAULTS, label: 'Model defaults', icon: 'defaults', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
   { panel: PANEL.CHAT, label: 'Chat behaviour', icon: 'chat', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
+  { panel: PANEL.EMBEDDINGS, label: 'Embeddings', icon: 'defaults', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
   { panel: PANEL.ADMIN, label: 'People & roles', icon: 'admin', group: 'workspace', visible: (s) => s.can(FEATURE.ADMIN) }
 ];
 const GROUP_TITLES: Record<SettingsGroup, string> = { you: 'You', workspace: 'Workspace' };
