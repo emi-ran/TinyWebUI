@@ -1,4 +1,4 @@
-import { json, readJson, UPLOAD_LIMIT, FRAMEABLE_HEADERS } from '../http.ts';
+import { json, readJson, UPLOAD_LIMIT, RAW_TYPE } from '../http.ts';
 import { extractText, servingFor } from '../files/documents.ts';
 import { logger } from '../log.ts';
 import { FEATURE } from '../../shared/features.ts';
@@ -125,18 +125,21 @@ export function documentRoutes({ config, retrieval, store, library }: Pick<Route
       return json(res, 200, { filename: doc.filename, mime: doc.mime, content: doc.content, fileId: doc.file_id });
     } },
 
-    // What the file viewer opens: the file as uploaded. Documents stored
-    // before originals were kept fall back to their extracted text.
-    { method: 'GET', path: /^\/api\/documents\/([\w.-]+)\/original$/, feature: FEATURE.ATTACHMENTS, handle: ({ res, auth, params: [id] }) => {
+    // The file as uploaded: what Download saves and the file viewer reads.
+    // Documents stored before originals were kept fall back to their extracted text.
+    { method: 'GET', path: /^\/api\/documents\/([\w.-]+)\/original$/, feature: FEATURE.ATTACHMENTS, handle: ({ url, res, auth, params: [id] }) => {
       const doc = store.documents.get(id, auth.userId);
       if (!doc) return json(res, 404, { error: 'no such document' });
       const original = store.documents.original(id, auth.userId);
-      const { type, inline } = original ? servingFor(doc.filename) : servingFor('.txt');
       const body = original || Buffer.from(doc.content, 'utf8');
+      // The page's own reads name no file and no known type (see the files content route).
+      if (url.searchParams.has('raw')) {
+        res.writeHead(200, { 'content-type': RAW_TYPE, 'content-length': body.length });
+        return void res.end(body);
+      }
+      const { type, inline } = original ? servingFor(doc.filename) : servingFor('.txt');
       // The name is percent-encoded (RFC 5987) so it cannot break out of the header.
       const disposition = `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(doc.filename)}`;
-      // The page's file viewer frames a PDF; every other response may not be framed at all.
-      if (inline) for (const [k, v] of Object.entries(FRAMEABLE_HEADERS)) res.setHeader(k, v);
       res.writeHead(200, { 'content-type': type, 'content-length': body.length, 'content-disposition': disposition });
       res.end(body);
     } }

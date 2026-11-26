@@ -6,8 +6,9 @@
  * reads), with the original a Download away. Arrow keys step through the
  * other files it was opened with.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { api } from '../../core/api.ts';
+import { downloadBytes } from '../../core/file_processing_logic.ts';
 import { useViewer } from '../../stores/viewer.ts';
 import Icon from '../../ui/Icon.vue';
 import Modal from '../../ui/Modal.vue';
@@ -17,11 +18,14 @@ const viewer = useViewer();
 const item = computed(() => viewer.current!);
 const ext = computed(() => /\.[^.]+$/.exec(item.value.name.toLowerCase())?.[0] ?? '');
 
+// A file named .pdf that has no PDF behind it (only its text was kept) is shown as that text.
+const notPdf = ref(false);
+
 /** How the current item is drawn. */
 const mode = computed<'image' | 'pdf' | 'markdown' | 'text'>(() => {
   const it = item.value;
   if (it.kind === 'image') return 'image';
-  if (it.kind === 'document' && ext.value === '.pdf') return 'pdf';
+  if (it.kind === 'document' && ext.value === '.pdf' && !notPdf.value) return 'pdf';
   return ext.value === '.md' || ext.value === '.markdown' ? 'markdown' : 'text';
 });
 // Formats whose text is the file itself; for the rest (Word, Excel, ...) it is what was extracted from it.
@@ -31,18 +35,47 @@ const extracted = computed(() => item.value.kind === 'document' && mode.value ==
 const original = computed(() => (item.value.kind === 'document' ? `/api/documents/${encodeURIComponent(item.value.id)}/original` : ''));
 const download = computed(() => (item.value.kind === 'image' ? item.value.src : original.value));
 
-// A document's text is fetched when it is the one shown, and only then.
+// A document's text or PDF is fetched when it is the one shown, and only then.
 const text = ref('');
 const error = ref('');
 const loading = ref(false);
 let request = 0;
+
+// A PDF is framed from the page's own memory: a download manager takes over a PDF the
+// browser asks the server for, and the viewer then stays empty.
+const pdfUrl = ref('');
+let pdfLoad: AbortController | null = null;
+function releasePdf() {
+  pdfLoad?.abort();
+  if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value);
+  pdfUrl.value = '';
+}
+onBeforeUnmount(() => { request++; releasePdf(); });
+
+/** The file's bytes as a PDF to frame, or null when they are not one. */
+async function loadPdf(url: string, signal: AbortSignal): Promise<Blob | null> {
+  const bytes = await downloadBytes(() => fetch(`${url}?raw=1`, { signal }), ms => new Promise<void>(resolve => setTimeout(resolve, ms)));
+  // The type is set here, never taken from the file: only the PDF viewer ever opens it.
+  return (await bytes.slice(0, 1024).text()).includes('%PDF-') ? new Blob([bytes], { type: 'application/pdf' }) : null;
+}
+
 watch(item, async (it) => {
-  error.value = '';
-  text.value = it.kind === 'text' ? it.text : '';
-  if (it.kind !== 'document' || mode.value === 'pdf') return;
   const mine = ++request;
+  releasePdf();
+  notPdf.value = false;
+  error.value = '';
+  loading.value = false;
+  text.value = it.kind === 'text' ? it.text : '';
+  if (it.kind !== 'document') return;
   loading.value = true;
   try {
+    if (mode.value === 'pdf') {
+      pdfLoad = new AbortController();
+      const pdf = await loadPdf(original.value, pdfLoad.signal);
+      if (mine !== request) return;
+      if (pdf) { pdfUrl.value = URL.createObjectURL(pdf); return; }
+      notPdf.value = true;
+    }
     const doc = await api.get(`/api/documents/${encodeURIComponent(it.id)}`);
     if (mine === request) text.value = String(doc.content ?? '');
   } catch (err) {
@@ -70,9 +103,9 @@ function onKey(e: KeyboardEvent) {
       </header>
       <div class="viewer-body" :class="`is-${mode}`">
         <img v-if="mode === 'image' && item.kind === 'image'" :src="item.src" :alt="item.name">
-        <iframe v-else-if="mode === 'pdf'" :src="original" :title="item.name" />
         <p v-else-if="error" class="viewer-msg" role="alert">{{ error }}</p>
         <p v-else-if="loading" class="viewer-msg">Loading…</p>
+        <iframe v-else-if="mode === 'pdf'" :src="pdfUrl" :title="item.name" />
         <template v-else>
           <p v-if="extracted" class="viewer-note">The text taken from this file, as the model reads it. Download it to see it as it was.</p>
           <div v-if="mode === 'markdown'" class="viewer-doc"><Markdown :text="text" /></div>

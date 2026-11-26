@@ -201,8 +201,11 @@ not part of `npm test`; run it before shipping a change to the page.
 - **One file viewer:** images and files open over the app (`FileViewer`,
   driven by `stores/viewer.ts`), never in a new tab:
   - an image at full size;
-  - a PDF in the browser's own viewer, framed (that one response may be framed
-    by the app itself, and only by it);
+  - a PDF in the browser's own viewer, framed from the page's memory (a
+    `blob:` URL, the only thing the CSP lets the page frame). The bytes come
+    from `?raw=1`, which names no file and no known type, so a download manager
+    does not take the PDF over; Download is the ordinary request, and may be
+    taken;
   - any other file as the text the model reads, with the original one
     Download away.
 
