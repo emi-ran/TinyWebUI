@@ -25,10 +25,9 @@ import { imageToolDef, callGenerateImage, GENERATE_IMAGE } from './tools/image_t
 import { automationToolDef, manageAutomation } from './automations/automation.ts';
 import { overrideFor } from './config/approval.ts';
 import { Retrieval } from './retrieval/retrieval.ts';
-import { loadEmbedder, resolveRetrieval, defaultModelsDir, type Embedder } from './retrieval/embedding.ts';
+import { createRemoteEmbedder, type Embedder } from './retrieval/embedding.ts';
 import { createRuns, type Runs } from './chat/runs.ts';
 import { createScheduler, type Scheduler } from './automations/scheduler.ts';
-import type { RetrievalMode } from './config/config.ts';
 import type { UserRole } from './store/users.ts';
 import type { ToolDef } from './harness/types.ts';
 import type { Route, RouteDeps, ToolsView } from './routes/types.ts';
@@ -40,11 +39,14 @@ import { libraryRoutes } from './routes/library.ts';
 import { automationRoutes } from './routes/automations.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { imageRoutes } from './routes/images.ts';
+import { transcriptionRoutes } from './routes/transcription.ts';
 import { chatRoutes } from './routes/chats.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { integrationsRoutes } from './routes/integrations.ts';
 import { themeRoutes } from './routes/themes.ts';
 import { transferRoutes } from './routes/transfer.ts';
+import { memoryRoutes } from './routes/memory.ts';
+import { memoryToolDefs, callMemory } from './tools/memory_tool.ts';
 import { EVENT } from '../shared/events.ts';
 import { FEATURE } from '../shared/features.ts';
 
@@ -114,8 +116,8 @@ function routeTable(app: App): Route[] {
   };
   return [
     ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...libraryRoutes(deps),
-    ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
-    ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps)
+    ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
+    ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps)
   ];
 }
 
@@ -124,7 +126,7 @@ export const API_ROUTES = routeTable({} as App).map((r) => [r.method, r.path, r.
 
 // Fields a non-admin never sees: credentials, and where the deployment's
 // trust boundary sits.
-const ADMIN_ONLY_FIELDS = /^(apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|trusted|adminEmails|models$)/;
+const ADMIN_ONLY_FIELDS = /^(apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
 
 const LOOPBACK_BINDS = ['127.0.0.1', '::1', 'localhost'];
 
@@ -153,17 +155,19 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   }
   if (initial.authMode === 'trusted-header') applyAccessPolicy(store, initial);
 
-  // The embedding bundle loads now, so a problem with it stops startup with a
-  // clear message instead of surfacing on the first search -- except under
-  // 'auto', where a model that simply isn't installed means lexical.
-  let resolved;
-  try {
-    const load = sourceOpts.embedder ? async () => sourceOpts.embedder! : loadEmbedder;
-    resolved = await resolveRetrieval(initial.retrieval, defaultModelsDir(source.path()), load);
-  } catch (err) { store.close(); throw err; }
-  const { embedder } = resolved;
-  if (resolved.fallback) log.warn(`retrieval: lexical only -- ${resolved.fallback}`);
-  else if (embedder) log.info(`retrieval: ${resolved.mode} with ${embedder.spec?.repoId || initial.retrieval.model} (${embedder.dim} dims)`);
+  let embeddingSettings: string | null = null;
+  let remoteEmbedder: Embedder | null = null;
+  const embeddingFor = (cfg: Config) => {
+    if (sourceOpts.embedder) return sourceOpts.embedder;
+    const settings = JSON.stringify([cfg.embeddingBaseUrl, cfg.embeddingApiKey, cfg.embeddingModel, cfg.embeddingDimensions]);
+    if (settings !== embeddingSettings) {
+      embeddingSettings = settings;
+      remoteEmbedder = createRemoteEmbedder(cfg);
+    }
+    return remoteEmbedder;
+  };
+  const embedder = initial.embeddingSearch ? embeddingFor(initial) : null;
+  if (initial.embeddingSearch && !embedder) log.warn('retrieval: lexical only -- embedding endpoint or model is not configured');
 
 
   /**
@@ -175,7 +179,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     version: VERSION,
     source,
     store,
-    retrieval: new Retrieval(store, { ...initial.retrieval, mode: resolved.mode as RetrievalMode }, embedder),
+    retrieval: new Retrieval(store, { ...initial.retrieval, mode: embedder ? 'hybrid' : 'lexical', queryPrefix: '', documentPrefix: '' }, embedder),
     cfg: initial,
     // Set by connectHub below, before the server listens.
     hub: null as unknown as McpHub,
@@ -186,12 +190,14 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     saveConfig(patch, by) {
       const before = fingerprint(app.cfg, source.loadMcpServers());
       app.cfg = source.save(patch);
+      updateRetrieval(app.cfg);
       audit('config.changed', { by: by ?? 'local', keys: Object.keys(patch), values: redactSecrets(patch), before, after: fingerprint(app.cfg, source.loadMcpServers()) });
       return app.cfg;
     },
     /** Re-reads the config after something other than saveConfig wrote the file. */
     refreshConfig() {
       app.cfg = source.load();
+      updateRetrieval(app.cfg);
     },
     // `change` (action and server name, never a value) says what the assistant did.
     auditMcp: (by, before, change) => audit('mcp.changed', { by: by ?? 'local', ...(change ? { change } : {}), before, after: fingerprint(app.cfg, source.loadMcpServers()) }),
@@ -260,6 +266,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     toolsFor: (features) => app.hub.activeTools(app.cfg.disabledTools)
       .filter((t) => features.has(FEATURE.AUTOMATIONS) || t.function.name !== 'manage_automation')
       .filter((t) => features.has(FEATURE.MCP) || t.function.name !== MANAGE_MCP)
+      .filter((t) => !t.function.name.startsWith('tinywebui_memory_') || (app.cfg.memoryEnabled && features.has(FEATURE.MEMORY)))
       .filter((t) => toolAvailable(t.function.name, app.cfg, features)),
 
     /** A stored owner's features: null (tiers 1-2) is the one person. */
@@ -272,7 +279,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
       const mark = <T extends { name: string }>(t: T) => ({ ...t, approval: overrideFor(cfg, t.name) });
       return {
         // Built-ins never ask, so they carry no approval state to show.
-        internal: inv.internal.filter((t) => toolAvailable(t.name, cfg, features)),
+        internal: inv.internal.filter((t) => (!t.name.startsWith('tinywebui_memory_') || (cfg.memoryEnabled && features.has(FEATURE.MEMORY))) && toolAvailable(t.name, cfg, features)),
         servers: inv.servers.map((s) => ({ ...s, tools: s.tools.map(mark) })),
         disabledTools: cfg.disabledTools || [],
         toolApproval: cfg.toolApproval
@@ -321,6 +328,42 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   app.runs = createRuns(app);
   app.scheduler = createScheduler(app);
   const { retrieval, runs, scheduler } = app;
+  let backfillTimer: NodeJS.Timeout | undefined;
+  let backfillStopped = false;
+  let backfillGeneration = 0;
+  let backfillJob: Promise<void> = Promise.resolve();
+  const scheduleBackfill = (delay = 0) => {
+    clearTimeout(backfillTimer);
+    const generation = ++backfillGeneration;
+    if (backfillStopped || !retrieval.embedder) return;
+    backfillTimer = setTimeout(() => {
+      backfillJob = backfillJob.then(async () => {
+        if (backfillStopped || generation !== backfillGeneration || !retrieval.embedder) return;
+        const current = retrieval.embedder;
+        try {
+          await retrieval.backfill((msg) => log.info(`retrieval: ${msg}`));
+          if (retrieval.embedder === current && generation === backfillGeneration) retrieval.fallback = null;
+        } catch {
+          if (!backfillStopped && retrieval.embedder === current && generation === backfillGeneration) {
+            retrieval.fallback = 'Embedding provider unavailable; using lexical search';
+            scheduleBackfill(30_000);
+          }
+        }
+      });
+    }, delay);
+    backfillTimer.unref?.();
+  };
+  const updateRetrieval = (cfg: Config) => {
+    const next = cfg.embeddingSearch ? embeddingFor(cfg) : null;
+    const changed = retrieval.embedder !== next;
+    if (changed) retrieval.configure({ ...cfg.retrieval, queryPrefix: '', documentPrefix: '' }, next);
+    else retrieval.cfg = { ...cfg.retrieval, queryPrefix: '', documentPrefix: '' };
+    if (cfg.embeddingSearch && !next) {
+      retrieval.fallback = 'Embedding endpoint or model is not configured; using lexical search';
+      log.warn(`retrieval: ${retrieval.fallback}`);
+    }
+    if (changed) scheduleBackfill();
+  };
 
   // The built-in tools are ours, not an MCP server's, but the model should not
   // be able to tell: they are registered onto the same hub and called the same way.
@@ -330,9 +373,14 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     if (!app.multiUser()) return LOCAL_PRINCIPAL;
     return userId ? claimValue(store.users.get(userId), claim) : null;
   };
-  const connectHub = async (servers: McpServers) =>
-    (await new McpHub(servers, { principal, dataDir: source.dataDir(), secret: source.mcpSecret }).connect())
-      .registerLocal(expandToolDef(), (args, ctx) => callExpand(args, { ...ctx, store }), { readOnly: true })
+  const connectHub = async (servers: McpServers) => {
+    const hub = await new McpHub(servers, { principal, dataDir: source.dataDir(), secret: source.mcpSecret }).connect();
+    for (const def of memoryToolDefs()) hub.registerLocal(def, (args, ctx) => {
+      if (!app.cfg.memoryEnabled || !app.ownerFeatures(ctx.userId ?? null).has(FEATURE.MEMORY)) return 'Error: memory is not available.';
+      const memoryEmbedder = app.cfg.embeddingMemory ? embeddingFor(app.cfg) : null;
+      return callMemory(def.function.name, args, { store, userId: ctx.userId ?? null, budget: app.cfg.expandCharBudget }, memoryEmbedder);
+    }, { readOnly: def.function.name.endsWith('_recall') || def.function.name.endsWith('_list') });
+    return hub.registerLocal(expandToolDef(), (args, ctx) => callExpand(args, { ...ctx, store }), { readOnly: true })
       .registerLocal(documentToolDef(), (args, ctx) => callReadDocument(args, { ...ctx, store, retrieval }), { readOnly: true })
       .registerLocal(chatSearchToolDef(), (args, ctx) => callSearchChats(args, { ...ctx, store, retrieval }), { readOnly: true })
       .registerLocal(imageToolDef(), (args, ctx) => {
@@ -363,6 +411,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
         gated: (args) => args?.action !== 'list',
         executionMode: 'sequential'
       });
+  };
 
   app.hub = await connectHub(source.loadMcpServers());
   // What mcp.json said when the hub was last (re)built, so a reload can tell
@@ -443,10 +492,8 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   scheduler.arm();
   const origin = `http://${host.includes(':') ? `[${host}]` : host}:${(server.address() as AddressInfo).port}`;
   log.info(origin);
-  // Anything stored before dense retrieval was on (or under another model)
-  // is embedded in the background; document queries fill in on demand too.
-  retrieval.backfill((msg) => log.info(`retrieval: ${msg}`))
-    .catch((err) => log.error(`retrieval backfill failed: ${err.message}`));
+  if (initial.embeddingSearch && !embedder) retrieval.fallback = 'Embedding endpoint or model is not configured; using lexical search';
+  scheduleBackfill();
 
   /**
    * Re-reads config.json and mcp.json after a hand or agent edit. All or
@@ -474,7 +521,6 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     }
     const problems = configProblems(next);
     if (next.authMode !== app.cfg.authMode) problems.push('authMode changes need a restart');
-    if (JSON.stringify(next.retrieval) !== JSON.stringify(app.cfg.retrieval)) problems.push('retrieval changes need a restart');
     if (problems.length) {
       log.warn(`reload rejected (${reason}):\n  ${problems.join('\n  ')}`);
       audit('config.reload_rejected', { reason, problems });
@@ -483,8 +529,9 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     const before = fingerprint(app.cfg, serversOf(mcpText));
     const after = fingerprint(next, servers);
     const mcpChanged = text !== mcpText;
-    if (before === after && !mcpChanged) return true; // our own write, or a no-op save
+    if (before === after && !mcpChanged && next.embeddingApiKey === app.cfg.embeddingApiKey) return true;
     app.cfg = next;
+    updateRetrieval(next);
     if (next.authMode === 'trusted-header') applyAccessPolicy(store, next);
     if (mcpChanged) await app.swapHub(servers);
     scheduler.arm();
@@ -543,10 +590,15 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     // A swap still connecting would otherwise finish after this and leave
     // its servers running.
     stopping = true;
+    backfillStopped = true;
+    clearTimeout(backfillTimer);
+    backfillGeneration++;
+    retrieval.configure(retrieval.cfg, null);
+    await backfillJob;
     await swapping;
     await app.hub.close();
     await Promise.allSettled([...retrieval.pending.values()]);
-    embedder?.close?.();
+    retrieval.embedder?.close?.();
     store.close();
     // An open stream (a page watching a chat) would hold the close forever.
     server.closeAllConnections();

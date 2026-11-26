@@ -23,10 +23,6 @@ tinywebui migrate [--check]
                            bring the database to the current schema (--check: exit 1 if behind)
 tinywebui doctor           check config, database, model endpoint and MCP servers
 tinywebui config show      same as effective
-tinywebui models pull <fast|balanced|quality|multilingual> [--dir path]
-                           fetch an embedding bundle for hybrid retrieval
-tinywebui models ensure    pull the configured model only if missing (npm start runs this)
-tinywebui models verify    load the configured embedding model the way startup does
 tinywebui effective [--role user|admin]
                            what is in effect and how each setting can change
 tinywebui fingerprint      the config's fingerprint (secrets never included)
@@ -43,7 +39,7 @@ Config comes from ./tinywebui.config.js if it exists, then
 servers from mcp.json next to it (or $TINYWEBUI_MCP). Installed from npm
 (npx, npm install -g) and run where neither file is, it uses the per-user
 folder instead: ${userDataDir()}
-The keys, database and embedding models live beside the config.
+The keys and database live beside the config.
 
 tinywebui.config.js exports the options start() takes, as an object or an
 (async) function returning one:
@@ -92,7 +88,7 @@ try {
     // stderr, so a command's stdout stays pure JSON for scripts.
     console.error(`[tinywebui] options: ${jsPath}`);
   }
-  const COMMANDS = ['validate', 'effective', 'fingerprint', 'users', 'schema', 'migrate', 'doctor', 'config', 'models'];
+  const COMMANDS = ['validate', 'effective', 'fingerprint', 'users', 'schema', 'migrate', 'doctor', 'config'];
   if (COMMANDS.includes(args[0])) {
     const { runCli } = await import('../server/cli.ts');
     process.exit(await runCli(args[0], args.slice(1), opts));

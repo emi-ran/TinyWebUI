@@ -1,31 +1,20 @@
 # Shared MCP servers for many users
 
-One TinyWebUI, one TinySearch and one TinyContext can serve every user of a
-multi-user deployment. No server runs per user. TinyContext keeps each user's
-memories apart because TinyWebUI tells it, on every call, which signed-in user
-the call is for.
+TinyWebUI's native memory is stored in its main database and scoped per user;
+it does not require an MCP server. Memory is off by default and must be enabled
+by an administrator, with the memory feature granted to the user's role.
 
-## Out of the box
+TinyWebUI does not start an MCP server by default. Unchanged former bundled
+TinySearch and TinyContext entries in an existing `mcp.json` are retired and
+shown on the MCP page; the file and old server data remain untouched. Modified
+and custom servers remain supported and may be configured explicitly. Existing
+TinyContext memories are not automatically imported into native memory.
 
-With no `mcp.json`, `npx tinywebui` already does all of this. With sign-in on
-(`multiuser`, the default, or `trusted-header`), it starts TinySearch and
-TinyContext itself over HTTP on a free loopback port, in their own multi-user
-modes: TinyContext's hosted tenancy (one store per person) and TinySearch's
-trusted identity (one history per person). Each person's calls go out on a
-connection of their own, and every request carries a proxy token that
-TinyWebUI makes fresh on each start, so nothing else on the machine can pose
-as one of your users. TinyContext's tenant secret is generated once and kept
-in `tinywebui.secrets.json`.
-
-Their data, models and config live in TinyWebUI's own folder, under `mcp/`
-(`%LOCALAPPDATA%\TinyWebUI` on Windows, `~/Library/Application Support/TinyWebUI`
-on macOS, `~/.local/share/tinywebui` on Linux). TinySearch still records
-nothing about what was searched unless `TINYSEARCH_ACTIVITY` is turned on.
-With no sign-in (`local`) there is one person, and both run over stdio.
-
-This is the `serve` setting on a `command` server, which you can use for any
-server that follows the TinySuite convention (`MCP_TRANSPORT`, `MCP_HOST`,
-`MCP_PORT`):
+The examples below use separately installed and explicitly configured
+TinyContext and TinySearch servers; neither is bundled or required. Native
+memory does not depend on them. For a TinyContext server or another server
+following the TinySuite convention (`MCP_TRANSPORT`, `MCP_HOST`, `MCP_PORT`),
+`serve` can start it over HTTP, for example:
 
 ```json
 "tinycontext": {
@@ -51,9 +40,8 @@ server that follows the TinySuite convention (`MCP_TRANSPORT`, `MCP_HOST`,
   once and kept in the secrets file.
 - `${TINYWEBUI_DATA_DIR}` is TinyWebUI's own data folder.
 
-TinyWebUI stops the server when it stops or reloads MCP, and starts it again
-on the next call if it exits. An `mcp.json` you already have is kept as it
-is: delete it (or its TinySuite entries) to get these defaults.
+TinyWebUI stops a served server when it stops or reloads MCP. An existing
+`mcp.json` is never rewritten automatically; configure servers explicitly.
 
 ## The setting
 
@@ -161,7 +149,7 @@ identity: no history is kept for it and it reads no one's. Do not publish the
 MCP servers' ports. Keep them on a private network that only TinyWebUI joins.
 This needs TinyContext 0.5.4 and TinySearch 0.6.8 or later.
 
-## An example deployment
+## An example deployment with optional servers
 
 ```
 browser ─▶ SSO gateway (Cloudflare Access, oauth2-proxy, Authelia, ...)
@@ -186,11 +174,11 @@ browser ─▶ SSO gateway (Cloudflare Access, oauth2-proxy, Authelia, ...)
 To check isolation, sign in as two users and ask each one to save a memory.
 Each user's `list_memories` shows only their own.
 
-## Management pages
+## Management pages for the optional servers
 
-With `TINYCONTEXT_MANAGEMENT=on` and `TINYSEARCH_MANAGEMENT=on`, the
-**MCP** page shows each person their own memories and search
-history. It reads them on that person's own connection, under the same
+When these servers are explicitly configured with `TINYCONTEXT_MANAGEMENT=on`
+and `TINYSEARCH_MANAGEMENT=on`, the **MCP** page shows each person their own
+memories and search history. It reads them on that person's own connection, under the same
 identity as their chats. An admin also sees the servers' instance-wide views
 (TinySearch's domains and health, TinyContext's store count) when the server
 is given a management token, e.g.
@@ -202,11 +190,11 @@ into one person's, an admin opens **Admin**, then **connectors** next to that
 person. It is read-only, shows exactly what that person sees, and every view
 opened is audited. See [mcp-management.md](mcp-management.md).
 
-## Try it on one machine
+## Try optional servers on one machine
 
-`npx tinywebui` does this for you ([Out of the box](#out-of-the-box)). To
-run the servers yourself instead, use three terminals, everything on
-loopback, with TinyWebUI's own accounts standing in for a gateway:
+To try these separately installed and explicitly configured servers yourself,
+use three terminals, everything on loopback, with TinyWebUI's own accounts
+standing in for a gateway:
 
 ```bash
 # 1. TinyContext: one store per user, management views on

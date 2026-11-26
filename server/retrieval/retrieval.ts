@@ -5,6 +5,10 @@ import type { Scope } from '../store/scope.ts';
 import type { Turn } from '../store/turns.ts';
 import type { RetrievalConfig } from '../config/config.ts';
 import type { Embedder } from './embedding.ts';
+import { logger } from '../log.ts';
+
+const log = logger('retrieval');
+const INGEST_FAILURE_COOLDOWN_MS = 30_000;
 
 /**
  * Search for everything the model can look things up in: lexical (FTS5 BM25,
@@ -167,6 +171,10 @@ export class Retrieval {
   embedder: Embedder | null;
   corpora: Map<CorpusName, Corpus>;
   pending: Map<string, Promise<number>>;
+  fallback: string | null = null;
+  private backgroundIngest: Promise<void> | null = null;
+  private ingestRetryAt = 0;
+  private ingestOutage = false;
 
   constructor(store: Store, retrieval: Partial<RetrievalConfig>, embedder: Embedder | null = null) {
     this.store = store;
@@ -180,6 +188,16 @@ export class Retrieval {
     this.pending = new Map(); // "corpus:owner" -> in-flight ingestion, so a query can wait for it
     this.register(CORPUS.DOCUMENTS, documentsCorpus(store));
     this.register(CORPUS.CHATS, chatsCorpus(store));
+  }
+
+  configure(retrieval: Partial<RetrievalConfig>, embedder: Embedder | null): void {
+    this.cfg = retrieval;
+    this.embedder = embedder;
+    this.mode = embedder ? 'hybrid' : 'lexical';
+    this.fallback = null;
+    this.backgroundIngest = null;
+    this.ingestRetryAt = 0;
+    this.ingestOutage = false;
   }
 
   register(name: CorpusName, corpus: Corpus): this {
@@ -203,7 +221,7 @@ export class Retrieval {
     const { embedder } = this;
     if (!embedder) return Promise.resolve(0);
     const corpus = this.#corpus(name);
-    const tag = `${name}:${ownerId}`;
+    const tag = `${name}:${ownerId}:${embedder.key}`;
     if (this.pending.has(tag)) return this.pending.get(tag)!;
     const job = (async () => {
       const key = embedder.key;
@@ -217,6 +235,7 @@ export class Retrieval {
       const vecs = embedder.embedPassages
         ? await embedder.embedPassages(texts)
         : (await embedder.embed(texts)).map((v) => [v]);
+      if (this.embedder !== embedder) return 0;
       // The owner may have been deleted while it was being embedded.
       const still = new Set(corpus.units(ownerId).map((u) => u.id));
       const rows = missing.map((u, i) => ({ unitId: u.id, digest: u.digest, vecs: vecs[i] })).filter((r) => still.has(r.unitId));
@@ -227,20 +246,46 @@ export class Retrieval {
     return job;
   }
 
+  /** Run at most one search-triggered ingest pass, backing off after failures. */
+  private ingestInBackground(name: CorpusName, owners: string[], embedder: Embedder): void {
+    if (!owners.length || this.backgroundIngest || Date.now() < this.ingestRetryAt) return;
+    const job = (async () => {
+      let embedded = 0;
+      try {
+        for (const owner of owners) {
+          if (this.embedder !== embedder) return;
+          embedded += await this.ingest(name, owner);
+        }
+        if (this.embedder !== embedder || !embedded) return;
+        this.ingestRetryAt = 0;
+        this.ingestOutage = false;
+        if (this.fallback === 'Embedding provider unavailable; using lexical search') this.fallback = null;
+      } catch {
+        if (this.embedder !== embedder) return;
+        this.ingestRetryAt = Date.now() + INGEST_FAILURE_COOLDOWN_MS;
+        this.fallback = 'Embedding provider unavailable; using lexical search';
+        if (!this.ingestOutage) log.warn(this.fallback);
+        this.ingestOutage = true;
+      }
+    })().finally(() => { if (this.backgroundIngest === job) this.backgroundIngest = null; });
+    this.backgroundIngest = job;
+  }
+
   /**
-   * Brings every corpus up to the current settings: each corpus's own upkeep
-   * (every mode), then embeds whatever the current model has no vectors for,
-   * dropping vectors from old models.
+   * Maintains corpora and indexes one owner at a time under the captured
+   * embedder. A settings change stops the old pass before its next owner.
    */
   async backfill(log: (line: string) => void = () => {}): Promise<number> {
     for (const corpus of this.corpora.values()) corpus.maintain?.(this, log);
-    if (!this.embedder) return 0;
-    const pruned = this.store.embeddings.prune(this.embedder.key);
-    if (pruned) log(`dropped ${pruned} chunk vector(s) from a previous model or chunking`);
+    const embedder = this.embedder;
+    if (!embedder) return 0;
     let total = 0;
     for (const [name, corpus] of this.corpora) {
       let n = 0;
-      for (const owner of corpus.ownersMissing(this.embedder.key)) n += await this.ingest(name, owner);
+      for (const owner of corpus.ownersMissing(embedder.key)) {
+        if (this.embedder !== embedder) return total;
+        n += await this.ingest(name, owner);
+      }
       if (n) log(`embedded ${n} ${name} unit(s) for ${this.mode} retrieval`);
       total += n;
     }
@@ -262,20 +307,32 @@ export class Retrieval {
   async search(name: CorpusName, scope: unknown, query: string, limit = 5): Promise<unknown[]> {
     const corpus = this.#corpus(name);
     if (!String(query ?? '').trim()) return [];
-    if (this.mode === 'lexical') {
-      // Every query word must match, like a search box; best BM25 first.
+    const lexicalSearch = () => {
       const hits = [...corpus.lexical(scope, query, { any: false })]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, limit)
+        .sort((a, b) => b[1] - a[1]).slice(0, limit)
         .map(([id, s]) => ({ id, rank: s, dense: null, bm25: s }));
       return corpus.hydrate(hits, scope);
-    }
-    for (const owner of corpus.ownersOf?.(scope) || []) await this.ingest(name, owner);
+    };
+    if (this.mode === 'lexical') return lexicalSearch();
+    try {
+    const embedder = this.embedder!;
+    this.ingestInBackground(name, corpus.ownersOf?.(scope) || [], embedder);
     const ids = corpus.candidates(scope);
     if (!ids.length) return [];
-    const embedder = this.embedder!;
+    if (this.embedder !== embedder) return lexicalSearch();
     const vectors = this.store.embeddings.vectors(name, embedder.key, ids);
-    const [q] = await embedder.embed([(this.cfg.queryPrefix || '') + query]);
+    if (!vectors.size) return lexicalSearch();
+    const { promise: timeout, resolve: expire } = Promise.withResolvers<null>();
+    const timer = setTimeout(() => expire(null), 1000);
+    const result = await Promise.race([embedder.embed([query]), timeout]).finally(() => clearTimeout(timer));
+    if (this.embedder !== embedder) return lexicalSearch();
+    if (!result) {
+      this.fallback = 'Embedding provider timed out; using lexical search';
+      embedder.queryTimedOut?.();
+      this.ingestOutage = true;
+      return lexicalSearch();
+    }
+    const [q] = result;
     const dense = ids.map((id) => (vectors.has(id) ? Math.max(...vectors.get(id)!.map((v) => cosine(q, v))) : -1));
     const lexical = corpus.lexical(scope, query, { any: true });
     const bm25 = ids.map((id) => lexical.get(id) ?? 0);
@@ -283,6 +340,14 @@ export class Retrieval {
     const hits = fuse(bm25, dense, { denseWeight, k: this.cfg.rrfK ?? 60 })
       .slice(0, limit)
       .map(({ index, rrf, dense: d, bm25: b }) => ({ id: ids[index], rank: rrf, dense: d, bm25: b }));
+      // A query that just embedded proves the provider is back, unless a passage pass is still cooling down.
+      if (this.ingestRetryAt === 0) { this.ingestOutage = false; this.fallback = null; }
     return corpus.hydrate(hits, scope);
+    } catch {
+      this.fallback = 'Embedding provider unavailable; using lexical search';
+      if (!this.ingestOutage) log.warn(this.fallback);
+      this.ingestOutage = true;
+      return lexicalSearch();
+    }
   }
 }

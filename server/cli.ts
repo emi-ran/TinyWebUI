@@ -1,9 +1,5 @@
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { dirname, join } from 'node:path';
-import { PRESETS, resolveModel, findOnnxFile, sha256File, resolveRetrieval, defaultModelsDir } from './retrieval/embedding.ts';
 import { createConfigSource, DEFAULTS, WRITABLE, configProblems, type ConfigOptions, type McpServers } from './config/config.ts';
 import { REASONING_REPLAY, LEGACY_TAGS, THINKING_CHOICES, THINKING_SEND } from './config/models.ts';
 import { CACHE_MODES, CACHE_TTLS, TOOL_APPROVALS, IMAGE_SIZES, IMAGE_QUALITIES, IMAGE_BACKGROUNDS, IMAGE_DETAILS, IMAGE_FORMATS } from '../shared/settings.ts';
@@ -18,7 +14,6 @@ import { hashPassword } from './access/auth.ts';
 import { normalizeEmail } from './access/email.ts';
 import { audit } from './audit.ts';
 import type { UserRole, UserStatus } from './store/users.ts';
-import type { ReadableStream } from 'node:stream/web';
 
 /** One `tinywebui <command>`: its arguments after the name, and the exit code. */
 type Command = (args: string[], opts: ConfigOptions) => number | Promise<number>;
@@ -42,60 +37,6 @@ function loadAll(opts: ConfigOptions) {
   return { source, cfg, servers: servers || {}, mcpError };
 }
 
-const mb = (n: number) => (n < 1048576 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
-
-/**
- * Streams a response body to disk. On a terminal it redraws one progress
- * line (the model file is ~90 MB and otherwise looks like a hang); piped
- * output gets just the finished line so logs stay clean.
- */
-async function download(res: Response, target: string, label: string) {
-  const total = Number(res.headers.get('content-length')) || 0;
-  const tty = process.stderr.isTTY;
-  let done = 0;
-  let last = 0;
-  const line = () => `  ${label}  ${mb(done)}${total ? ` / ${mb(total)} (${Math.floor((done / total) * 100)}%)` : ''}`;
-  const counter = new Transform({
-    transform(chunk, _enc, cb) {
-      done += chunk.length;
-      const now = Date.now();
-      if (tty && now - last > 100) { last = now; process.stderr.write(`\r${line()}\x1b[K`); }
-      cb(null, chunk);
-    }
-  });
-  await pipeline(Readable.fromWeb(res.body as ReadableStream), counter, createWriteStream(target));
-  process.stderr.write(tty ? `\r${line()}\x1b[K\n` : `${line()}\n`);
-}
-
-/**
- * Downloads a preset bundle into `dest`, via a .partial folder so an
- * interrupted fetch never leaves a half bundle that looks complete.
- */
-async function pullPreset(name: string, dest: string) {
-  const preset = PRESETS[name];
-  const tmp = `${dest}.partial`;
-  rmSync(tmp, { recursive: true, force: true });
-  process.stderr.write(`[tinywebui] fetching ${preset.repoId} into ${dest} (see its Hugging Face model card for the license)\n`);
-  try {
-    for (const file of preset.files) {
-      const url = `https://huggingface.co/${preset.repoId}/resolve/main/${file}`;
-      const res = await fetch(url);
-      if (res.status === 404 && file !== preset.onnxPaths[0] && file !== 'tokenizer.json') continue; // companion files are optional
-      if (!res.ok) throw new Error(`${res.status} fetching ${url}`);
-      const target = join(tmp, file);
-      mkdirSync(dirname(target), { recursive: true });
-      await download(res, target, file);
-    }
-  } catch (err) {
-    rmSync(tmp, { recursive: true, force: true });
-    throw err;
-  }
-  rmSync(dest, { recursive: true, force: true });
-  mkdirSync(dirname(dest), { recursive: true });
-  renameSync(tmp, dest);
-  const onnx = findOnnxFile({ ...preset, dir: dest });
-  return { model: name, dir: dest, onnx, sha256: await sha256File(onnx!) };
-}
 
 function mcpProblems(servers: McpServers) {
   const problems: string[] = [];
@@ -283,57 +224,6 @@ const commands: Record<string, Command> = {
     return 0;
   },
 
-  /**
-   * models pull <fast|balanced|quality|multilingual> [--dir path]
-   *   Fetches a preset embedding bundle from Hugging Face -- the same repos
-   *   and files TinySearch uses (multilingual is TinyWebUI's own) -- into the models folder, then prints the
-   *   model's sha256 to pin as retrieval.modelSha256.
-   * models ensure
-   *   Pulls the configured preset only if it is not there yet; `npm start`
-   *   runs it first. Nothing to do under mode 'lexical' or with a custom
-   *   modelDir. Under 'auto' a failed pull is a warning and exit 0 -- the
-   *   server then starts lexical -- so being offline never blocks a start.
-   * models verify
-   *   Loads the configured bundle exactly as startup would and embeds a probe.
-   *
-   * pull and ensure are the only code that downloads a model; the server never does.
-   */
-  async models(args, opts) {
-    const [sub, name] = args;
-    const { source, cfg } = loadAll(opts);
-    const modelsDir = defaultModelsDir(source.path());
-    if (sub === 'pull') {
-      const preset = PRESETS[name];
-      if (!preset) { process.stderr.write(`usage: tinywebui models pull <${Object.keys(PRESETS).join('|')}> [--dir path]\n`); return 1; }
-      const dest = flag(args, 'dir') ? join(flag(args, 'dir')!) : join(modelsDir, preset.localDir);
-      try { out(await pullPreset(name, dest)); return 0; } catch (err) { process.stderr.write(`error: ${err.message}\n`); return 1; }
-    }
-    if (sub === 'ensure') {
-      const { mode, model, modelDir } = cfg.retrieval;
-      if (mode === 'lexical' || modelDir || !PRESETS[model]) return 0;
-      const spec = resolveModel(cfg.retrieval, modelsDir);
-      if (findOnnxFile(spec) && existsSync(join(spec.dir, 'tokenizer.json'))) return 0;
-      try {
-        const pulled = await pullPreset(model, spec.dir);
-        process.stderr.write(`[tinywebui] embedding model ${model} ready (sha256 ${pulled.sha256})\n`);
-        return 0;
-      } catch (err) {
-        if (mode !== 'auto') { process.stderr.write(`error: ${err.message}\n`); return 1; }
-        process.stderr.write(`[tinywebui] could not fetch embedding model ${model} (${err.message}); starting with lexical search -- set retrieval.mode to 'lexical' to skip this\n`);
-        return 0;
-      }
-    }
-    if (sub === 'verify') {
-      const r = await resolveRetrieval(cfg.retrieval, modelsDir);
-      if (!r.embedder) { out(r.fallback ? `retrieval.mode is auto: lexical, because ${r.fallback}` : 'retrieval.mode is lexical: no embedding model needed'); return 0; }
-      const e = r.embedder;
-      out({ mode: r.mode, model: e.spec!.name, dir: e.spec!.dir, sha256: e.sha256, pinned: Boolean(cfg.retrieval.modelSha256), dims: e.dim, key: e.key });
-      e.close?.();
-      return 0;
-    }
-    process.stderr.write('usage: tinywebui models pull <preset> [--dir path] | models ensure | models verify\n');
-    return 1;
-  },
 
   config(args, opts) {
     if (args[0] !== 'show') { process.stderr.write('usage: tinywebui config show [--role user|admin]\n'); return 1; }
@@ -428,13 +318,10 @@ const commands: Record<string, Command> = {
           return `${ep.baseUrl} answered ${r.status}`;
         });
       }
-      await check('retrieval', async () => {
-        const r = await resolveRetrieval(cfg.retrieval, defaultModelsDir(source.path()));
-        if (r.fallback) return `lexical (SQLite FTS5) -- auto, because ${r.fallback}`;
-        if (!r.embedder) return 'lexical (SQLite FTS5)';
-        const e = r.embedder;
-        e.close?.();
-        return `${r.mode} with ${e.spec!.repoId}, ${e.dim} dims${cfg.retrieval.modelSha256 ? ', checksum pinned' : ', checksum NOT pinned (set retrieval.modelSha256)'}`;
+      await check('retrieval', () => {
+        if (!cfg.embeddingSearch) return 'lexical (SQLite FTS5); search embeddings disabled';
+        if (!cfg.embeddingBaseUrl || !cfg.embeddingModel) return 'lexical (SQLite FTS5); embedding endpoint or model not configured';
+        return 'hybrid search configured; provider availability is checked when used';
       });
       const { McpHub } = await import('./mcp.ts');
       for (const [name, spec] of Object.entries(servers)) {
@@ -509,14 +396,17 @@ export function configSchema() {
   properties.retrieval = {
     type: 'object', additionalProperties: false, 'x-change': 'file-only (restart to apply)',
     properties: {
-      mode: { enum: ['auto', 'lexical', 'dense', 'hybrid'], description: 'auto: hybrid when the model is installed, else lexical' },
-      model: { type: 'string', description: 'fast | balanced | quality | multilingual, or a name with modelDir' },
-      modelDir: { type: 'string' },
-      modelSha256: { type: 'string', pattern: '^([0-9a-fA-F]{64})?$' },
+      mode: { description: 'Deprecated and ignored.' },
+      model: { description: 'Deprecated and ignored.' },
+      modelDir: { description: 'Deprecated and ignored.' },
+      modelSha256: { description: 'Deprecated and ignored.' },
       denseWeight: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 },
       rrfK: { type: 'integer', minimum: 0 },
-      queryPrefix: { type: 'string' },
-      documentPrefix: { type: 'string' }
+      queryPrefix: { description: 'Deprecated and ignored.' },
+      documentPrefix: { description: 'Deprecated and ignored.' },
+      chunkOverlap: { description: 'Deprecated and ignored.' },
+      passageSize: { type: 'integer', minimum: 200, maximum: 20000 },
+      passageOverlap: { type: 'integer', minimum: 0, description: 'Less than half of passageSize.' }
     }
   };
   const num = { type: ['number', 'null'] };

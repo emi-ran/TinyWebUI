@@ -15,13 +15,14 @@
 import { EVENT, type EventType } from '../../../shared/events.ts';
 import { ORIGIN } from '../../../shared/origins.ts';
 import { splitAttachmentNotes } from '../../../shared/attachment_note.ts';
+import { visibleVoiceMessage } from '../../../shared/voice_note.ts';
 import type { RawUsage } from '../../../shared/usage.ts';
 import { isDeclined } from '../../../shared/declined.ts';
 
 export type Doc = { id: string, filename: string, char_len: number };
 /** Freshly staged images carry `dataBase64`; replayed ones the stored `data`. */
 export type Img = { filename?: string, alt?: string, mime: string, data?: string, dataBase64?: string };
-export type QueueItem = { id: string, kind: string, content: string };
+export type QueueItem = { id: string, kind: string, content: string, documentIds?: string[], images?: Img[], voiceTranscript?: boolean };
 export type Task = { id?: string, title: string, status: string };
 export type AutomationOrigin = { type: string, name?: string, trigger?: string, cron?: string, timezone?: string, prompt?: string };
 
@@ -211,7 +212,7 @@ const HANDLERS: Record<EventType, Handler> = {
     // carries the stored message's own seq, documents and images.
     finishTurn(m, now);
     if (ev.origin?.type === ORIGIN.AUTOMATION) m.items.push({ kind: 'automation', id: nextId(m, 'a'), seq: ev.seq ?? null, origin: ev.origin });
-    else addUser(m, String(ev.content ?? ''), ev.seq ?? null, ev.docs ?? [], ev.images ?? []);
+    else addUser(m, visibleVoiceMessage(splitAttachmentNotes(ev.content).text), ev.seq ?? null, ev.docs ?? [], ev.images ?? []);
   },
   [EVENT.QUEUE]: (m, ev) => { m.queue = ev.items || []; },
   [EVENT.NEXT_RUN]: (m) => { m.nextRun = true; },

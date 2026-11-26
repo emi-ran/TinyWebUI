@@ -57,8 +57,7 @@ jobs:
   # After the npm job, so an image is only published from a tag whose tests passed.
   # A manual run skips that job (!failure() lets this one run after a skip) and
   # checks instead that the version is already on npm.
-  # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are organisation secrets, shared with
-  # TinySearch and TinyContext.
+  # DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are organisation secrets.
   docker:
     name: Docker image (${{ matrix.variant }})
     needs: npm

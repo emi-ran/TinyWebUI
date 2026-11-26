@@ -8,7 +8,7 @@
 
 **A small, local-first chat workspace for any OpenAI-compatible model, with MCP tools.**
 
-Part of [TinySuite](https://tinysuite.dev). Comes with [TinySearch](https://github.com/TinySuiteHQ/TinySearch) and [TinyContext](https://github.com/TinySuiteHQ/TinyContext) already connected.
+Part of [TinySuite](https://tinysuite.dev), with native per-user memory available.
 
 [![Website](https://img.shields.io/badge/tinysuite.dev-home-000000?logo=googlechrome&logoColor=white)](https://tinysuite.dev)
 [![npm version](https://img.shields.io/npm/v/tinywebui.svg)](https://www.npmjs.com/package/tinywebui)
@@ -21,9 +21,9 @@ Part of [TinySuite](https://tinysuite.dev). Comes with [TinySearch](https://gith
 [![Discord](https://img.shields.io/badge/Discord-Join%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/mFFKF9bf5e)
 ![MCP Client](https://img.shields.io/badge/MCP-client-blue)
 
-<img src="docs/demo.webp" width="760" alt="TinyWebUI in 30 seconds: npx tinywebui starts a fresh instance, the admin is created and a model endpoint connected, a question is answered with live web search, and a preference is saved to memory">
+<img src="docs/demo.webp" width="760" alt="TinyWebUI walkthrough showing setup, chat, web search and memory">
 
-<sub>A real first run with DeepSeek V4.1 Flash through OpenRouter, sped up. <a href="https://tinysuite.dev/products/tinywebui/">Watch the full 100-second walkthrough</a>.</sub>
+<sub>A recorded walkthrough with DeepSeek V4.1 Flash through OpenRouter, sped up. Web search requires a separately configured MCP server. <a href="https://tinysuite.dev/products/tinywebui/">Watch the full 100-second walkthrough</a>.</sub>
 
 **[Read the documentation → tinysuite.dev/docs/tinywebui](https://tinysuite.dev/docs/tinywebui/)**
 
@@ -33,10 +33,7 @@ Part of [TinySuite](https://tinysuite.dev). Comes with [TinySearch](https://gith
 
 TinyWebUI is the chat interface of [TinySuite](https://tinysuite.dev), a set of small, local-first tools for AI agents. Bring an endpoint (OpenRouter, OpenAI, Groq, Ollama, vLLM, LM Studio, or anything else that speaks the OpenAI API), pick a model and a system prompt, and start working. Chats, documents and tool output stay in one SQLite file on your machine. There is no hosted backend and no account to create, and `npx tinywebui` needs no build step: the page ships prebuilt.
 
-It comes pre-loaded with two TinySuite MCP servers, so a new install can already search the web and remember things:
-
-- **[TinySearch](https://github.com/TinySuiteHQ/TinySearch)** searches, reads and reranks the web locally. It doesn't need a search API key.
-- **[TinyContext](https://github.com/TinySuiteHQ/TinyContext)** is a local long-term memory that recalls only what fits the token budget.
+Connect MCP servers explicitly to add tools; none is bundled, and web search needs a server you run yourself. Native memory is available separately and is off by default.
 
 ## Highlights
 
@@ -44,7 +41,7 @@ It comes pre-loaded with two TinySuite MCP servers, so a new install can already
 - **Steer a turn while it runs.** Press Enter to reach the model at the next safe point, or Alt+Enter to hold a follow-up.
 - **MCP over stdio, Streamable HTTP or SSE.** Calls that can change something wait for your approval.
 - **Attachments.** Text and source files, PDFs, DOCX and images.
-- **Hybrid local search** (BM25 plus a small on-device embedding model) over documents and past chats.
+- **Search and memory.** Keyword search over documents and past chats, with optional remote embeddings for hybrid search; native, per-user memory can be enabled separately.
 - **Long chats that stay affordable.** Cache-friendly prefixes, one-time compaction of large tool results, and per-round token statistics.
 - **Automations.** Cron-scheduled prompts that run in a chat of your choice.
 - **Private by default.** The first account becomes the administrator; later local accounts come from a single-use invitation, or, with `access.allowRequests: true` (off by default), ask from the sign-in page and wait for an admin to approve them. Teams can alternatively put SSO in front.
@@ -53,7 +50,7 @@ It comes pre-loaded with two TinySuite MCP servers, so a new install can already
 
 ## Quick start
 
-Requires **Node.js 22.13** or later. The bundled TinySearch and TinyContext servers also need **[uv](https://docs.astral.sh/uv/)**, which fetches them the first time they start. With sign-in on, each person gets their own memories and search history, and both keep their data in TinyWebUI's own folder ([docs/multi-user-mcp.md](docs/multi-user-mcp.md)).
+Requires **Node.js 22.13** or later. Some explicitly configured MCP servers may also require **[uv](https://docs.astral.sh/uv/)** or other executables. With sign-in on, memory is per user; MCP server isolation depends on its configuration ([docs/multi-user-mcp.md](docs/multi-user-mcp.md)).
 
 ```bash
 npx tinywebui
@@ -75,7 +72,13 @@ Open <http://127.0.0.1:7777> and create the first account with a password of at 
 
 A connector that needs a key takes `"apiKey": "${NAME}"`, filled in from the environment, or the key typed into Settings.
 
+An administrator can enable Memory and configure an OpenAI-compatible embeddings endpoint, key, model and optional dimensions in Settings. Chat/document search and memory embeddings have separate switches, both off by default; without embeddings or if the provider fails, search uses keywords. Enabling search embeddings sends search queries and indexed chat/document text to that provider; enabling memory embeddings sends memory text and recall queries. Check your provider's privacy terms: a free tier may use submitted text. Provider failures and recovery are reported in the server log with sanitized diagnostic details; API responses remain generic. The embedding key is a secret or an environment reference. Changing endpoint, model or dimensions creates a separate vector space and requires re-indexing.
+
+Memory is stored per user in the main database and included in backups. People can review, edit and delete their memories in Settings → Memory; roles need the memory feature. Existing TinyContext data is left untouched and is not automatically imported. Unchanged former bundled TinyContext and TinySearch entries are retired without rewriting `mcp.json`; modified or custom servers continue to work.
+
 To enable generated images, set an image model under Settings → Model defaults (for example `cx/gpt-image-2.6-sunburst`), or set `imageModel` in the config. Blank disables the tool. `imageSize`, `imageQuality`, `imageBackground`, `imageDetail` and `imageFormat` default to `auto`, `auto`, `auto`, `high` and `png`. Provider support for sizes and backgrounds varies. When `imageBaseUrl` and `imageApiKey` are blank, the default chat model's connection is used. A separate `imageBaseUrl` never receives the chat connection's key; configure `imageApiKey` separately if needed. The image key is stored as a secret or may be an environment reference, like a connector key. Roles also need the images feature to use the tool.
+
+To enable voice transcription, set `transcriptionModel` in Settings (for example `cx/transcribe`); blank disables it. `transcriptionLanguage` is optional. `transcriptionBaseUrl` and `transcriptionApiKey` can specify a separate OpenAI-compatible endpoint and secret; a separate endpoint does not receive the chat provider's key. The role must have the transcription feature. Recordings and supported audio attachments are sent to the transcription provider; consider its privacy policy. Microphone access requires HTTPS or localhost, including on a VPS. Provider support for browser recording formats varies.
 
 Image editing can use images attached to the newest user message with images in the current chat, the newest image generated by the tool in that chat, or an HTTP(S) image URL written as a whole URL in a user message in that chat. Surrounding brackets or straight or curly quotes and trailing punctuation are excluded; balanced parentheses within a URL are preserved. A URL prefix or truncated query is not accepted. Ask for an edit, such as “add glasses to this cat”; the image model must support references. TinyWebUI sends the selected reference image or URL to the configured image endpoint (and its provider); local image bytes are not sent to the chat model. Up to four references totaling 20 MiB are accepted. Missing references and URLs not written by the user are rejected instead of silently generating a new image. TinyWebUI passes allowed URLs through without fetching them.
 
@@ -89,7 +92,7 @@ With accounts, a role decides what its people may use (features, models, what th
 
 `tinywebui.config.json` describes the deployment (endpoints, connectors, models, policy) and holds no secrets. A key is either a `${NAME}` reference, filled in from the environment, or kept in `tinywebui.secrets.json` beside it: what the Settings panel saves, and the generated session-signing secret. A key written straight into the config file moves there the next time the server starts. Accounts, password hashes and conversations live in `tinywebui.db`. TinyWebUI keeps the secrets file and the database readable by their owner only; keep them private and backed up.
 
-`npx tinywebui` keeps the config, keys, database and embedding models in one folder per user: `~/Library/Application Support/TinyWebUI` on macOS, `%LOCALAPPDATA%\TinyWebUI` on Windows and `~/.local/share/tinywebui` (or `$XDG_DATA_HOME/tinywebui`) on Linux. Run it in a folder that has its own `tinywebui.config.json`, or pass `--config`, to use that instead. It uses keyword search until you run `npx tinywebui models pull fast` (about 90 MB) to enable hybrid search.
+`npx tinywebui` keeps the config, keys and database in one folder per user: `~/Library/Application Support/TinyWebUI` on macOS, `%LOCALAPPDATA%\TinyWebUI` on Windows and `~/.local/share/tinywebui` (or `$XDG_DATA_HOME/tinywebui`) on Linux. Run it in a folder that has its own `tinywebui.config.json`, or pass `--config`, to use that instead.
 
 From a clone, run `npm install && npm start`.
 
@@ -105,8 +108,8 @@ The in-app backup export does not include image bytes, including generated image
 
 | Tag | Image |
 | --- | --- |
-| `latest` | Hybrid search, with the embedding model baked in. Includes uv, so the bundled TinySearch and TinyContext start as they do with `npx`. |
-| `light` | Keyword search only, smaller. No uv: connect MCP servers over HTTP. |
+| `latest` | Keyword or optional remote hybrid search. Includes uv and uvx for configured MCP servers. |
+| `light` | Same search options, smaller. No uv: connect MCP servers over HTTP. |
 
 Each image is signed with cosign and carries an SBOM and build provenance. To build it yourself from a clone, run `docker compose build && docker compose up -d`.
 
@@ -118,7 +121,7 @@ docker exec tinywebui node bin/tinywebui.ts users password owner@example.com    
 docker compose exec tinywebui node bin/tinywebui.ts users password owner@example.com
 ```
 
- `npm start` and `npx tinywebui` default to multiuser setup. To run a local workspace without login, explicitly set `"authMode": "local"` in `tinywebui.config.json`; this mode binds only to loopback and has full access to settings and data, without account management. The runtime images contain Node.js but no npm/npx (the default one has uv for the bundled servers); connect other MCP servers over HTTP or include their executables in a custom image.
+ `npm start` and `npx tinywebui` default to multiuser setup. To run a local workspace without login, explicitly set `"authMode": "local"` in `tinywebui.config.json`; this mode binds only to loopback and has full access to settings and data, without account management. The runtime images contain Node.js but no npm/npx (the default one includes uv and uvx for configured MCP servers); connect other MCP servers over HTTP or include their executables in a custom image.
 
 The former password-only `single` mode now fails startup instead of opening without login. To move such an installation to local accounts, set `authMode` to `multiuser`, restart, and create the administrator in the browser. On that first setup, existing unowned chats, files, artifacts, folders and automations move to the new administrator. Remove any `TINYWEBUI_PASSWORD` environment variable; it no longer selects an auth mode.
 
@@ -132,7 +135,7 @@ The full reference lives at **[tinysuite.dev/docs/tinywebui](https://tinysuite.d
 | [Configuration](https://tinysuite.dev/docs/tinywebui/#configuration) | Environment variables, every setting, the model catalog |
 | [MCP tools](https://tinysuite.dev/docs/tinywebui/#mcp-tools) | Adding servers, tool approval, built-in tools |
 | [Chats and attachments](https://tinysuite.dev/docs/tinywebui/#chats-and-attachments) | Documents, images, steering a turn |
-| [Search](https://tinysuite.dev/docs/tinywebui/#search) | Hybrid retrieval, embedding models, tuning |
+| [Search](https://tinysuite.dev/docs/tinywebui/#search) | Hybrid retrieval and tuning |
 | [Automations](https://tinysuite.dev/docs/tinywebui/#automations) | Scheduled prompts |
 | [Long chats](https://tinysuite.dev/docs/tinywebui/#long-chats-caching-and-compaction) | Caching and compaction |
 | [Usage statistics](https://tinysuite.dev/docs/tinywebui/#usage-statistics) | Token use and attribution |
@@ -141,7 +144,7 @@ The full reference lives at **[tinysuite.dev/docs/tinywebui](https://tinysuite.d
 | [CLI](https://tinysuite.dev/docs/tinywebui/#cli) | Every command |
 | [Security and limits](https://tinysuite.dev/docs/tinywebui/#security-and-limits) | Exposure, MCP trust, what isn't included |
 
-In this repository: [docs/architecture.md](docs/architecture.md) is how the pieces fit, what the app survives and how its pages are laid out, [docs/deploy.md](docs/deploy.md) is a scripted container deployment, [docs/multi-user-mcp.md](docs/multi-user-mcp.md) covers sharing one TinySearch and TinyContext between many users, [docs/mcp-management.md](docs/mcp-management.md) is the contract any MCP server can implement to get a page on the MCP page, [docs/config.schema.json](docs/config.schema.json) is the config schema (also `tinywebui schema`), and [docs/performance.md](docs/performance.md) is what the page costs a browser, with the method to measure it again.
+In this repository: [docs/architecture.md](docs/architecture.md) explains the design, [docs/deploy.md](docs/deploy.md) covers container deployment, [docs/multi-user-mcp.md](docs/multi-user-mcp.md) covers shared MCP servers, [docs/mcp-management.md](docs/mcp-management.md) describes the management contract, [docs/config.schema.json](docs/config.schema.json) is the config schema (also `tinywebui schema`), and [docs/performance.md](docs/performance.md) records page measurements.
 
 ## Development
 

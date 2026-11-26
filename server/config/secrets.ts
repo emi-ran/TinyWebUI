@@ -19,6 +19,8 @@ import { fillRefs, hasRef, missingRefs } from './refs.ts';
 export interface Secrets {
   apiKey?: string;
   imageApiKey?: string;
+  transcriptionApiKey?: string;
+  embeddingApiKey?: string;
   sessionSecret?: string;
   googleClientSecret?: string;
   authPassword?: string;
@@ -114,7 +116,7 @@ export function takeSecrets(patch: Record<string, any>, current: FileConfig, sto
   const secrets: Secrets = { ...stored, connectors: { ...(stored.connectors || {}) } };
   const refused: string[] = [];
 
-  for (const key of ['apiKey', 'imageApiKey'] as const) {
+  for (const key of TOP) {
     if (!(key in out)) continue;
     const v = out[key];
     delete out[key];

@@ -1,8 +1,10 @@
+import { diagnosticContext, httpReason, outageLogger, transportReason } from '../provider_diagnostics.ts';
 import { IMAGE_SIZES, IMAGE_QUALITIES, IMAGE_BACKGROUNDS, IMAGE_DETAILS, IMAGE_FORMATS } from '../../shared/settings.ts';
 import type { Config } from '../config/config.ts';
 import type { Store } from '../store/index.ts';
 import type { ToolArgs, ToolDef } from './types.ts';
 
+const outage = outageLogger('image');
 export const GENERATE_IMAGE = 'generate_image';
 const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 const MAX_REFERENCE_BYTES = 20 * 1024 * 1024;
@@ -162,13 +164,20 @@ export async function callGenerateImage(args: ToolArgs, { config, attachImage, s
         ...(references.length === 1 ? { image: references[0] } : references.length > 1 ? { images: references } : {})
       })
     });
-    if (response.status >= 300 && response.status < 400) return 'Image generation failed: endpoint redirects are not allowed.';
-    if (!response.ok) return `Image generation failed: endpoint returned HTTP ${response.status}.`;
+    if (!response.ok) {
+      const reason = await httpReason(response, [key, args.prompt, ...references]);
+      outage.failure(`Image provider failed; ${diagnosticContext(url, config.imageModel, [key])}: ${reason}`);
+      if (response.status >= 300 && response.status < 400) return 'Image generation failed: endpoint redirects are not allowed.';
+      return `Image generation failed: endpoint returned HTTP ${response.status}.`;
+    }
     const image = decodeImage(await readBounded(response));
     if (controller.signal.aborted) throw new Error('aborted');
+    outage.recovery();
     attachImage(image);
     return 'Image generated and attached to the conversation.';
   } catch (error) {
+    const known = error instanceof Error && /^Image (response|endpoint)/.test(error.message) ? error.message : transportReason(error);
+    if (!signal?.aborted || timedOut) outage.failure(`Image provider failed; ${diagnosticContext(url, config.imageModel, [key])}: ${timedOut ? 'timeout' : known}`);
     if (timedOut) return 'Image generation failed: the request timed out.';
     if (signal?.aborted) return 'Image generation cancelled.';
     if (error instanceof Error && ['Image response is too large.', 'Image response was empty.', 'Image endpoint returned neither an image nor valid JSON.', 'Image endpoint did not return valid base64 image data; image URLs are not fetched.', 'Image endpoint returned unsupported or invalid image bytes.'].includes(error.message)) return `Image generation failed: ${error.message}`;

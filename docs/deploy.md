@@ -43,7 +43,7 @@ export default {
     }
   },
   mcpServers: {
-    search: { url: 'http://tinysearch:8000/mcp' }
+    search: { url: 'http://your-search-server:8000/mcp' } // separately deployed MCP server
   },
   // Admin decisions (approvals, bans) are written back here. Keep it on
   // the data volume so they survive redeploys.
@@ -66,9 +66,8 @@ Keys saved from the Settings panel, and a generated session secret, go to `tinyw
 ```yaml
 services:
   tinywebui:
-    image: marcellm01/tinywebui:latest  # or a release's version tag or digest (light: the small BM25-only image)
-    # build: ../                      # or build from a checkout instead (hybrid search, model baked in;
-                                      # dockerfile: Dockerfile.lexical for the BM25-only image)
+    image: marcellm01/tinywebui:latest  # or a release's version tag or digest
+    # build: ../                      # Dockerfile.lexical omits uv for a smaller image
     read_only: true
     env_file: .env
     environment:
@@ -155,5 +154,6 @@ The fingerprint matches step 2. It covers every setting and MCP server; secret v
 - **See what a role gets:** `docker compose run --rm tinywebui config show --role user`.
 - **Audit:** every change and admin action is a `[tinywebui:audit]` JSON line in `docker compose logs tinywebui`.
 - **Stop:** `SIGTERM` (what `docker compose stop` sends) closes MCP connections and the database cleanly.
+- **Voice input:** the browser allows the microphone only on HTTPS or `localhost`, so a VPS deployment needs TLS in front of TinyWebUI before the mic button appears. TinyWebUI sends no `Permissions-Policy` header, so the microphone stays available to its own origin. The transcription key lives in the secrets file, never in `tinywebui.config.json`.
 
 Same config, same image and same data volume produce the same control-plane state after every restart. Admin decisions live in the data volume's config file, and everything else is in the committed files.

@@ -1,14 +1,9 @@
-// Issue #3: lexical / dense / hybrid retrieval for read_document. Offline and
-// deterministic: a tiny concept-vector "model" stands in for ONNX here; the
-// same code path runs the real bundle (see the gated test at the bottom).
+// Lexical / dense / hybrid retrieval, using deterministic concept vectors.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { Store, ALL_USERS } from '../server/store/index.ts';
 import { Retrieval, fuse } from '../server/retrieval/retrieval.ts';
 import { callReadDocument } from '../server/tools/document_tool.ts';
-import { loadEmbedder, PRESETS } from '../server/retrieval/embedding.ts';
 import { configProblems, DEFAULTS } from '../server/config/config.ts';
 
 // Words map to concepts, so "car" and "automobile" land together -- the
@@ -82,6 +77,7 @@ test('lexical mode is exactly the old FTS5 behaviour', async () => {
 
 test('hybrid finds what BM25 alone misses, and keeps exact matches on top', async () => {
   const { store, doc, r } = setup('hybrid');
+  await r.ingest('documents', doc.id);
   assert.deepEqual(store.documents.searchPassages(doc.id, 'automobile', 5), []);
   const hits = await r.search('documents', { docId: doc.id }, 'automobile', 2);
   assert.match(hits[0].body, /sedan/);
@@ -94,6 +90,7 @@ test('hybrid finds what BM25 alone misses, and keeps exact matches on top', asyn
 
 test('dense mode ranks by embeddings alone', async () => {
   const { doc, r } = setup('dense');
+  await r.ingest('documents', doc.id);
   assert.match((await r.search('documents', { docId: doc.id }, 'patient', 1))[0].body, /physician/);
 });
 
@@ -110,13 +107,79 @@ test('embeddings are stored in SQLite once and reused by every query', async () 
   assert.deepEqual(embedder.calls, [1, 1], 'queries embed only the query text');
 });
 
-test('a model change re-embeds and drops the old vectors; deletes clean up', async () => {
+test('search background ingestion is single-flight, backs off and logs once until recovery', async (t) => {
+  const base = fakeEmbedder();
+  let calls = 0;
+  let rejectFirst;
+  let failing = true;
+  const embedder = {
+    ...base,
+    embed(texts) {
+      calls++;
+      if (calls === 1) return new Promise((_, reject) => { rejectFirst = reject; });
+      if (failing) return Promise.reject(new Error('provider offline'));
+      return base.embed(texts);
+    }
+  };
+  const { store, chat, doc, r } = setup('hybrid', embedder);
+  const other = store.documents.add(chat.id, { filename: 'other.txt', content: 'A kitten sleeps.' });
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  const messages = [];
+  t.mock.method(process.stderr, 'write', (chunk) => { messages.push(String(chunk)); return true; });
+  const search = (id) => r.search('documents', { docId: id }, 'kitten');
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  assert.ok((await search(doc.id)).length, 'lexical search remains available');
+  await search(other.id);
+  assert.equal(calls, 1, 'different owners share one in-flight background pass');
+  rejectFirst(new Error('provider offline'));
+  await settle();
+  await search(doc.id);
+  await search(other.id);
+  assert.equal(calls, 1, 'searches do not retry during cooldown');
+  assert.equal(messages.filter((line) => line.includes('Embedding provider unavailable')).length, 1);
+
+  now += 30_000;
+  await search(doc.id);
+  await settle();
+  assert.equal(calls, 2, 'retry occurs after cooldown');
+  assert.equal(messages.filter((line) => line.includes('Embedding provider unavailable')).length, 1, 'same outage logs once');
+  now += 30_000;
+  failing = false;
+  await search(doc.id);
+  await settle();
+  assert.equal(docVectors(store, doc.id, embedder.key).size, store.documents.passages(doc.id).length);
+  assert.equal(r.fallback, null, 'successful ingestion clears the outage');
+
+  failing = true;
+  await search(other.id);
+  await settle();
+  assert.equal(messages.filter((line) => line.includes('Embedding provider unavailable')).length, 2, 'a new outage is logged');
+});
+
+test('a query that embeds again clears a query-time outage', async (t) => {
+  const base = fakeEmbedder();
+  let failing = false;
+  const embedder = { ...base, embed: (texts) => (failing ? Promise.reject(new Error('provider offline')) : base.embed(texts)) };
+  const { doc, r } = setup('hybrid', embedder);
+  t.mock.method(process.stderr, 'write', () => true);
+  await r.ingest('documents', doc.id);
+  failing = true;
+  await r.search('documents', { docId: doc.id }, 'kitten');
+  assert.match(r.fallback, /unavailable/);
+  failing = false;
+  await r.search('documents', { docId: doc.id }, 'kitten');
+  assert.equal(r.fallback, null, 'recovery is automatic, without a passage pass');
+});
+
+test('a model change keeps vector spaces separate; deletes clean up', async () => {
   const { store, chat, doc, r } = setup('hybrid', fakeEmbedder('fake:v1'));
   await r.ingest('documents', doc.id);
   const r2 = new Retrieval(store, { ...DEFAULTS.retrieval, mode: 'hybrid' }, fakeEmbedder('fake:v2'));
   assert.deepEqual(store.documents.missingVectors('fake:v2'), [doc.id]);
   await r2.backfill();
-  assert.equal(docVectors(store, doc.id,'fake:v1').size, 0);
+  assert.ok(docVectors(store, doc.id,'fake:v1').size > 0);
   assert.ok(docVectors(store, doc.id,'fake:v2').size > 0);
   store.chats.delete(chat.id, ALL_USERS);
   assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM embeddings').get().n, 0);
@@ -131,51 +194,13 @@ test('read_document keeps its interface in every mode', async () => {
   }
 });
 
-test('no bundle means a clear startup error, never a download', async () => {
-  await assert.rejects(loadEmbedder({ model: 'fast' }, '/nonexistent/models'), /tinywebui models pull fast.*never downloads/);
-  await assert.rejects(loadEmbedder({ model: 'mystery' }, '/x'), /not a preset/);
-});
 
 test('retrieval settings are validated', () => {
-  const bad = configProblems({ ...DEFAULTS, retrieval: { mode: 'vector', denseWeight: 1, rrfK: -1, modelSha256: 'abc', colour: 1 } }).join('\n');
-  for (const needle of ['retrieval.mode', 'retrieval.denseWeight', 'retrieval.rrfK', 'retrieval.modelSha256', 'retrieval.colour']) assert.ok(bad.includes(needle), needle);
-  assert.deepEqual(configProblems({ ...DEFAULTS, authMode: 'local', retrieval: { ...DEFAULTS.retrieval, mode: 'hybrid' } }), []);
+  const bad = configProblems({ ...DEFAULTS, retrieval: { denseWeight: 1, rrfK: -1, colour: 1 } }).join('\n');
+  for (const needle of ['retrieval.denseWeight', 'retrieval.rrfK', 'retrieval.colour']) assert.ok(bad.includes(needle), needle);
+  assert.deepEqual(configProblems({ ...DEFAULTS, authMode: 'local', retrieval: { ...DEFAULTS.retrieval } }), []);
 });
 
-// Real model, when one is on disk: TINYWEBUI_TEST_MODELS_DIR=<dir holding
-// all-minilm-l6-v2-onnx> with onnxruntime-node and @huggingface/tokenizers
-// installed. Skipped otherwise, so the default suite stays offline.
-const realDir = process.env.TINYWEBUI_TEST_MODELS_DIR;
-test('real MiniLM bundle: hybrid retrieval quality', { skip: !realDir && 'set TINYWEBUI_TEST_MODELS_DIR' }, async () => {
-  const embedder = await loadEmbedder({ model: 'fast' }, realDir);
-  const { doc, r } = setup('hybrid', embedder);
-  const expect = { 'automobile maintenance': /sedan/, 'company profit': /earnings/, 'seeing a medical professional': /physician/, 'young cat': /kitten/ };
-  for (const [q, re] of Object.entries(expect)) assert.match((await r.search('documents', { docId: doc.id },q, 1))[0].body, re, q);
-  embedder.close();
-});
-
-// Same, for the multilingual bundle (granite-embedding-107m-multilingual-onnx
-// in TINYWEBUI_TEST_MODELS_DIR): English questions find German passages,
-// which share no words for BM25 to match.
-const multiDir = realDir && existsSync(join(realDir, PRESETS.multilingual.localDir));
-test('real multilingual bundle: English questions find German passages', { skip: !multiDir && 'pull multilingual into TINYWEBUI_TEST_MODELS_DIR' }, async () => {
-  const embedder = await loadEmbedder({ model: 'multilingual' }, realDir);
-  assert.equal(embedder.dim, 384);
-  const store = new Store(':memory:');
-  const chat = store.chats.create({}, ALL_USERS);
-  const german = [
-    'Die Limousine braucht vor dem Winter neue Reifen.',
-    'Der Quartalsgewinn hat die Prognose deutlich übertroffen.',
-    'Die Ärztin hat ihre Praxis in die alte Bibliothek verlegt.',
-    'Unser Kätzchen schläft den ganzen Nachmittag.',
-  ];
-  const content = german.map((p) => `${p} `.repeat(Math.floor(1500 / (p.length + 1))).trim()).join('\n\n');
-  const doc = store.documents.add(chat.id, { filename: 'notizen.txt', content });
-  const r = new Retrieval(store, { ...DEFAULTS.retrieval, mode: 'dense' }, embedder);
-  const expect = { 'car tyres': /Limousine/, 'company profit': /Quartalsgewinn/, 'seeing a doctor': /Ärztin/, 'young cat': /Kätzchen/ };
-  for (const [q, re] of Object.entries(expect)) assert.match((await r.search('documents', { docId: doc.id },q, 1))[0].body, re, q);
-  embedder.close();
-});
 
 test('passages follow retrieval.passageSize; changing it re-splits stored documents', async () => {
   const store = new Store(':memory:');
@@ -239,9 +264,10 @@ test('an existing database migrates to passages/chunks in place', async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('passage and chunk settings are validated', () => {
+test('passage settings are validated and obsolete chunk overlap is ignored', () => {
   const bad = configProblems({ ...DEFAULTS, retrieval: { ...DEFAULTS.retrieval, passageSize: 50, passageOverlap: 5000, chunkOverlap: 999 } }).join('\n');
-  for (const needle of ['retrieval.passageSize', 'retrieval.passageOverlap', 'retrieval.chunkOverlap']) assert.ok(bad.includes(needle), needle);
+  for (const needle of ['retrieval.passageSize', 'retrieval.passageOverlap']) assert.ok(bad.includes(needle), needle);
+  assert.ok(!bad.includes('retrieval.chunkOverlap'));
 });
 
 // ---------- the chats corpus and search_chats ----------
@@ -321,6 +347,7 @@ test('turn vectors follow the transcript: new answers re-embed, rewinds and dele
 
 test('search_chats formats turns with their chat and date', async () => {
   const { store, r, cars, asking } = chatSetup('hybrid');
+  await r.ingest('chats', cars.id);
   const { callSearchChats } = await import('../server/tools/chat_search_tool.ts');
   const out = await callSearchChats({ query: 'automobile', limit: 1 }, { store, retrieval: r, chatId: asking.id });
   assert.match(out, /1 turn\(s\) matching "automobile"/);
@@ -353,6 +380,7 @@ test('a chat in a folder searches only the other chats in that folder', async ()
 test('schema 7 document vectors move into the shared embeddings table', async () => {
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
   const { DatabaseSync } = await import('node:sqlite');
   const dir = mkdtempSync(join(tmpdir(), 'tinywebui-embeddings-'));
   const file = join(dir, 'v7.db');

@@ -54,6 +54,16 @@ const { isOpen } = usePanel(PANEL.MODEL_DEFAULTS, {
         </div>
       </section>
       <section class="set-group">
+        <header><h3>Speech transcription</h3><p>Transcribe voice messages and audio attachments into text.</p></header>
+        <div class="set-grid">
+          <div><label for="transcriptionModel">Transcription model</label><input id="transcriptionModel" v-model="draft.form.transcriptionModel" :disabled="locked('transcriptionModel')" placeholder="Off"><small>Provider model ID. Blank disables transcription.</small></div>
+          <div><label for="transcriptionLanguage">Transcription language</label><input id="transcriptionLanguage" v-model="draft.form.transcriptionLanguage" :disabled="locked('transcriptionLanguage')" placeholder="Automatic" autocapitalize="none" spellcheck="false"><small>Optional language code, such as tr. Blank lets the provider detect it.</small></div>
+          <div v-if="store.admin"><label for="transcriptionBaseUrl">Transcription endpoint</label><input id="transcriptionBaseUrl" v-model="draft.form.transcriptionBaseUrl" :disabled="locked('transcriptionBaseUrl')" placeholder="Default model connection"><small>Blank uses the default model connection.</small></div>
+          <div v-if="store.admin"><label for="transcriptionApiKey">Transcription API key</label><input id="transcriptionApiKey" v-model="draft.form.transcriptionApiKey" type="password" autocomplete="new-password" spellcheck="false" :disabled="locked('transcriptionApiKey') || draft.form.clearTranscriptionApiKey === 'true'" :placeholder="store.cfg?.hasTranscriptionApiKey ? 'Set; blank keeps it' : 'Optional'"><small>Write-only. A separate endpoint never receives the chat connection's key.</small></div>
+          <div v-if="store.admin && store.cfg?.hasTranscriptionApiKey"><label for="clearTranscriptionApiKey">Remove transcription API key</label><input id="clearTranscriptionApiKey" v-model="draft.form.clearTranscriptionApiKey" type="checkbox" true-value="true" false-value="false" :disabled="locked('transcriptionApiKey')"><small>Remove the saved transcription key when changes are saved.</small></div>
+        </div>
+      </section>
+      <section class="set-group">
         <header><h3>Caching</h3><p>Keeps the repeated start of a chat cheap to resend.</p></header>
         <div class="set-grid">
           <div v-if="store.admin"><label for="cache">Prompt caching</label>

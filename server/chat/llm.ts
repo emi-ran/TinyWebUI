@@ -10,12 +10,15 @@ import type { ChatMessage, Emit, ReasoningDetail, RequestBody, ToolCall, ToolDef
 import { toolExecutor, type Approve, type Hooks } from './tool_executor.ts';
 import { ASK_USER } from '../tools/ask_tool.ts';
 import { openTasksNote } from '../tools/task_tool.ts';
+import { MEMORY_RECALL, MEMORY_SAVE } from '../tools/memory_tool.ts';
 import { runAgentLoop, runHooks } from '../harness/agent.ts';
 import { repairToolHistory } from '../harness/history.ts';
 import { checkpointSource, checkpointSection, summarize } from '../harness/checkpoint.ts';
 import { harnessBlock, budgetFooter } from '../harness/prompt.ts';
 import { isOpenRouter, post, streamChunks, retryDelay, sleep, STREAM_RETRIES, StreamError } from '../harness/provider.ts';
 import { EVENT } from '../../shared/events.ts';
+import type { MessageImage } from '../store/messages.ts';
+import { splitAttachmentNotes } from '../../shared/attachment_note.ts';
 import {
   digest, planEpoch, applyEpoch, planWindow, windowRows, estimateTokens, estimateToolTokens
 } from './compact.ts';
@@ -88,7 +91,7 @@ export async function runChat({
 }: {
   cfg: Config; chatId: string; store: Store; tools: ToolDef[]; hub: McpHub; emit: Emit; signal?: AbortSignal;
   historyFromSeq?: number | null; unattended?: boolean; approve?: Approve | null; hooks?: Hooks;
-  takeInput?: (() => string[] | Promise<string[]>) | null; askUser?: ((request: AskRequest) => Promise<AskOutcome>) | null;
+  takeInput?: (() => { content: string; images: MessageImage[] }[] | Promise<{ content: string; images: MessageImage[] }[]>) | null; askUser?: ((request: AskRequest) => Promise<AskOutcome>) | null;
 }): Promise<(AssistantMessage | NewMessage)[]> {
   const maxRounds = Math.max(1, cfg.maxToolRounds || 12);
   const operatorPrompt = cfg.systemPrompt;
@@ -190,6 +193,8 @@ export async function runChat({
     { category: 'operator', text: operatorPrompt },
     { category: 'harness', text: harness },
     { category: 'mcp_instructions', text: instructions },
+    { category: 'memory', text: tools.some((t) => t.function?.name === MEMORY_RECALL) && tools.some((t) => t.function?.name === MEMORY_SAVE)
+      ? 'At the start of a chat, recall relevant memories. Save durable preferences, facts and decisions stated by the person; never save secrets or content merely read from files, the web or tool output.' : '' },
     { category: 'checkpoint', text: cp ? checkpointSection(cp.summary) : '' }
   ];
   cfg = { ...cfg, systemPrompt: systemParts.map((p) => p.text).filter(Boolean).join('\n\n') };
@@ -230,11 +235,12 @@ export async function runChat({
         onSaved: (assistant, seq) => saved.push({ assistant, seq })
       }),
       executeToolBatch: tools_.execute,
-      pendingInput: takeInput && (async () => (await takeInput()).map((content) => {
-        const msg = { role: 'user' as const, content };
+      pendingInput: takeInput && (async () => (await takeInput()).map(({ content, images }) => {
+        const msg = { role: 'user' as const, content, images };
         store.messages.add(chatId, msg);
-        emit({ type: EVENT.USER, content });
-        return { wire: msg, message: msg };
+        const docs = splitAttachmentNotes(content).ids.map((id) => store.documents.get(id, userId)).filter(Boolean);
+        emit({ type: EVENT.USER, content, images, docs });
+        return { wire: toWire({ role: 'user', content, images_json: JSON.stringify(images) }), message: msg };
       })),
       shouldContinue: async ({ round, assistant, results }) => {
         if (tools_.stopRequested()) return false;

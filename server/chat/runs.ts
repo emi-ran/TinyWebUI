@@ -7,6 +7,8 @@ import { EVENT } from '../../shared/events.ts';
 import { AUX_KIND, CORPUS, type Store } from '../store/index.ts';
 import { writeTitle } from '../harness/title.ts';
 import type { ChatRow, QuestionStatus } from '../store/chats.ts';
+import type { MessageImage } from '../store/messages.ts';
+import { splitAttachmentNotes } from '../../shared/attachment_note.ts';
 import type { UserRole } from '../store/users.ts';
 import type { Config } from '../config/config.ts';
 import type { McpHub } from '../mcp.ts';
@@ -57,6 +59,7 @@ export interface RunOptions {
   unattended?: boolean;
   model?: string | null;
   lead?: string | null;
+  leadImages?: MessageImage[];
   instructions?: string | null;
   /** The role of the person the turn is for: its settings apply over the global and per-model ones. */
   role?: UserRole | null;
@@ -114,7 +117,7 @@ export function createRuns(app: RunsApp) {
    * `lead` is a queued follow-up that starts this run: stored after baseCount
    * and sent as an event, so a live view and a reload each show it once.
    */
-  function start({ chat, tools, onFinish, historyFromSeq = null, unattended = false, model = null, lead = null, instructions = null, thinking = null, role = null, titleFrom = null }: RunOptions): Run {
+  function start({ chat, tools, onFinish, historyFromSeq = null, unattended = false, model = null, lead = null, leadImages = [], instructions = null, thinking = null, role = null, titleFrom = null }: RunOptions): Run {
     const run: Run = {
       events: [],
       subs: new Set(),
@@ -183,8 +186,9 @@ export function createRuns(app: RunsApp) {
 
     emit({ type: EVENT.CHAT, id: chat.id, title: chat.title });
     if (lead != null) {
-      store.messages.add(chat.id, { role: 'user', content: lead });
-      emit({ type: EVENT.USER, content: lead });
+      store.messages.add(chat.id, { role: 'user', content: lead, images: leadImages });
+      const docs = splitAttachmentNotes(lead).ids.map((id) => store.documents.get(id, chat.user_id)).filter(Boolean);
+      emit({ type: EVENT.USER, content: lead, images: leadImages, docs });
     }
     emit({ type: EVENT.QUEUE, items: store.chats.listQueued(chat.id) });
 
@@ -193,7 +197,7 @@ export function createRuns(app: RunsApp) {
     const takeInput = unattended ? null : () => {
       const items = store.chats.takeQueued(chat.id, { kind: 'steer' });
       if (items.length) emit({ type: EVENT.QUEUE, items: store.chats.listQueued(chat.id) });
-      return items.map((i) => i.content);
+      return items.map((i) => ({ content: i.content, images: i.images ?? [] }));
     };
 
     /**
@@ -258,7 +262,7 @@ export function createRuns(app: RunsApp) {
         const next = ok && !unattended ? store.chats.takeQueued(chat.id, { first: true })[0] : null;
         if (next) {
           emit({ type: EVENT.NEXT_RUN });
-          start({ chat, tools, model, lead: next.content, instructions, thinking, role });
+          start({ chat, tools, model, lead: next.content, leadImages: next.images, instructions, thinking, role });
         }
         try { onFinish?.({
           ok,

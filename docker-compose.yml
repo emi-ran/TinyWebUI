@@ -1,5 +1,4 @@
-# Builds the default image (hybrid search). The embedding model is downloaded
-# at build time, so the build needs internet access.
+# Builds the default image, with optional remote embeddings and uv for MCP servers.
 #
 #   docker compose up --build
 services:

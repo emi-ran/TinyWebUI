@@ -1,4 +1,4 @@
-// A new install, with no mcp.json yet, starts with the TinySuite servers.
+// A new install has no default MCP servers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -6,59 +6,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createConfigSource } from '../server/config/config.ts';
-import { isBundled } from '../server/config/bundled.ts';
+import { isBundled, isRetiredTinyContext, isRetiredTinySearch, TINYCONTEXT, TINYSEARCH } from '../server/config/bundled.ts';
+import { McpHub } from '../server/mcp.ts';
 import { serversIdentityProblems } from '../server/access/mcp_identity.ts';
 import { serveProblems } from '../server/mcp_serve.ts';
 
 const fresh = () => mkdtempSync(join(tmpdir(), 'twui-default-mcp-'));
 const valid = (servers) => [...serversIdentityProblems(servers), ...Object.entries(servers).flatMap(([n, s]) => serveProblems(n, s))];
 
-test('no mcp.json, with sign-in: TinySearch and TinyContext served per person by uvx', () => {
-  const source = createConfigSource({ configFile: join(fresh(), 'tinywebui.config.json') });
-  const servers = source.loadMcpServers();
-  assert.deepEqual(Object.keys(servers).sort(), ['tinycontext', 'tinysearch']);
-  const { tinysearch, tinycontext } = servers;
-  assert.equal(tinysearch.command, 'uvx');
-  assert.ok(tinysearch.args.includes('tinysuite-search[server]>=0.6.8'), 'the first release with the proxy token');
-  assert.equal(tinycontext.command, 'uvx');
-  assert.ok(tinycontext.args.includes('tinysuite-context[server]>=0.5.4'));
-  assert.deepEqual(valid(servers), []);
-  // Each in its own multi-user mode, every call proven with a proxy token.
-  assert.deepEqual(tinycontext.identity, { header: 'X-TinyContext-User-Id' });
-  assert.equal(tinycontext.env.TINYCONTEXT_TENANCY, 'proxy-header');
-  assert.equal(tinycontext.env.TINYCONTEXT_TRUSTED_PROXY_CIDRS, '127.0.0.1/32');
-  assert.deepEqual(tinycontext.serve.secrets, ['TINYCONTEXT_TENANT_SECRET']);
-  assert.equal(tinycontext.serve.proxyToken.env, 'TINYCONTEXT_TRUSTED_PROXY_TOKEN');
-  assert.deepEqual(tinysearch.identity, { header: 'X-TinySearch-User-Id' });
-  assert.equal(tinysearch.serve.proxyToken.header, 'X-TinySearch-Proxy-Token');
-  // Recording what was searched stays opt-in.
-  assert.equal(tinysearch.env.TINYSEARCH_ACTIVITY, undefined);
-  // No secret is written into mcp.json: tokens are made per launch, the tenant secret is stored.
-  assert.ok(!/[0-9a-f]{32}/.test(JSON.stringify(servers)));
-  // The MCP panel shows the same servers, so saving it keeps them.
-  assert.deepEqual(JSON.parse(source.readMcpFile()).mcpServers, servers);
-});
-
-test('their data, models and config live under TinyWebUI\'s own folder', () => {
-  for (const authMode of ['multiuser', 'local']) {
+test('no mcp.json starts empty in every auth mode', () => {
+  for (const authMode of ['multiuser', 'trusted-header', 'local']) {
     const source = createConfigSource({ configFile: join(fresh(), 'tinywebui.config.json'), config: { authMode } });
-    const { tinysearch, tinycontext } = source.loadMcpServers();
-    const paths = Object.entries({ ...tinysearch.env, ...tinycontext.env }).filter(([k]) => /_(DIR|PATH|DB)$/.test(k));
-    assert.ok(paths.length >= 6, authMode);
-    for (const [key, value] of paths) assert.match(value, /^\$\{TINYWEBUI_DATA_DIR\}\/mcp\/tiny(search|context)\//, `${authMode} ${key}`);
+    const servers = source.loadMcpServers();
+    assert.deepEqual(servers, {});
+    assert.deepEqual(valid(servers), []);
+    assert.deepEqual(JSON.parse(source.readMcpFile()).mcpServers, servers);
   }
-});
-
-test('no mcp.json, no sign-in: one person, so plain stdio', () => {
-  const source = createConfigSource({ configFile: join(fresh(), 'tinywebui.config.json'), config: { authMode: 'local' } });
-  const servers = source.loadMcpServers();
-  for (const spec of Object.values(servers)) {
-    assert.equal(spec.serve, undefined);
-    assert.equal(spec.identity, undefined);
-  }
-  assert.equal(servers.tinysearch.env.TINYSEARCH_MANAGEMENT, 'on');
-  assert.equal(servers.tinycontext.env.TINYCONTEXT_MANAGEMENT, 'on');
-  assert.deepEqual(valid(servers), []);
 });
 
 test('a served server\'s secret is generated once and kept in the secrets file', () => {
@@ -86,18 +49,81 @@ test('servers set in code replace the defaults', () => {
   assert.deepEqual(source.loadMcpServers(), {});
 });
 
-test('the MCP page lists TinySuite servers as bundled, by package, not by name', () => {
-  for (const authMode of ['multiuser', 'local']) {
-    const source = createConfigSource({ configFile: join(fresh(), 'tinywebui.config.json'), config: { authMode } });
-    for (const [name, spec] of Object.entries(source.loadMcpServers())) assert.ok(isBundled(spec), `${authMode} ${name}`);
-  }
-  const uvx = (from) => ({ command: 'uvx', args: ['--python', '3.12', '--from', from, 'tinysearch'] });
-  // Renamed in mcp.json, or with a raised version floor: still TinySuite's own.
-  assert.ok(isBundled(uvx('tinysuite-search[server]>=0.9.0')));
-  assert.ok(isBundled(uvx('tinysuite-context')));
-  // Called "tinysearch" but run from something else: someone's own server.
-  assert.equal(isBundled(uvx('tinysearch-fork[server]')), false);
-  assert.equal(isBundled({ command: 'npx', args: ['-y', 'tinysuite-search'] }), false);
+test('custom servers are not classified as bundled', () => {
+  assert.equal(isBundled({ command: 'uvx', args: ['--from', TINYSEARCH, 'tinysearch'] }), false);
   assert.equal(isBundled({ url: 'https://example.com/mcp' }), false);
-  assert.equal(isBundled({ command: 'uvx', args: ['tinysuite-search'] }), false, 'no --from: the package is not named');
+});
+
+test('only an unchanged former TinyContext default is retired without starting it', async () => {
+  const env = {
+    TINYCONTEXT_MANAGEMENT: 'on', TINYCONTEXT_CONFIG_PATH: '${TINYWEBUI_DATA_DIR}/mcp/tinycontext/context_config.json',
+    TINYCONTEXT_MODELS_DIR: '${TINYWEBUI_DATA_DIR}/mcp/tinycontext/models',
+    TINYCONTEXT_MEMORY_DB_PATH: '${TINYWEBUI_DATA_DIR}/mcp/tinycontext/memories.db'
+  };
+  const local = { command: 'uvx', args: ['--python', '3.12', '--from', TINYCONTEXT, 'tinycontext'], env };
+  const hosted = { ...local, env: { ...env, TINYCONTEXT_TENANCY: 'proxy-header',
+    TINYCONTEXT_TRUSTED_USER_HEADER: 'X-TinyContext-User-Id', TINYCONTEXT_TENANT_STORE_DIR: '${TINYWEBUI_DATA_DIR}/mcp/tinycontext/tenants',
+    TINYCONTEXT_TRUSTED_PROXY_CIDRS: '127.0.0.1/32' },
+    serve: { proxyToken: { env: 'TINYCONTEXT_TRUSTED_PROXY_TOKEN', header: 'X-TinyContext-Proxy-Token' },
+      managementToken: 'TINYCONTEXT_MANAGEMENT_TOKEN', secrets: ['TINYCONTEXT_TENANT_SECRET'] },
+    identity: { header: 'X-TinyContext-User-Id' } };
+  for (const spec of [local, hosted]) {
+    assert.ok(isRetiredTinyContext('tinycontext', spec));
+    assert.equal(isRetiredTinyContext('custom', spec), false);
+    assert.equal(isRetiredTinyContext('tinycontext', { ...spec, env: { ...spec.env, CUSTOM: 'yes' } }), false);
+    const custom = new McpHub({ tinycontext: { ...spec, env: { ...spec.env, CUSTOM: 'yes' } } });
+    let attached = false;
+    custom.attach = async () => { attached = true; };
+    await custom.connect();
+    assert.equal(attached, true, 'modified server is still connected');
+    assert.notEqual(custom.inventory().servers[0].status, 'retired');
+    await custom.close();
+    const hub = await new McpHub({ tinycontext: spec }).connect();
+    assert.equal(hub.inventory().servers[0].status, 'retired');
+    assert.equal(hub.inventory().servers[0].bundled, true);
+    assert.equal(hub.inventory().servers[0].retry, null);
+    assert.match(hub.inventory().servers[0].error, /retired/);
+    assert.equal(await hub.retry('tinycontext'), false);
+    assert.equal(hub.errors.length, 0);
+    await hub.close();
+  }
+});
+
+test('only unchanged former TinySearch defaults are retired without starting', async () => {
+  const env = {
+    TINYSEARCH_MANAGEMENT: 'on', TINYSEARCH_CONFIG_PATH: '${TINYWEBUI_DATA_DIR}/mcp/tinysearch/tinysearch_config.json',
+    TINYSEARCH_MODELS_DIR: '${TINYWEBUI_DATA_DIR}/mcp/tinysearch/models',
+    TINYSEARCH_ACTIVITY_DB: '${TINYWEBUI_DATA_DIR}/mcp/tinysearch/activity.db'
+  };
+  const local = { command: 'uvx', args: ['--python', '3.12', '--from', TINYSEARCH, 'tinysearch'], env };
+  const hosted = { ...local, env: { ...env, TINYSEARCH_TRUSTED_USER_HEADER: 'X-TinySearch-User-Id',
+    TINYSEARCH_TRUSTED_PROXY_CIDRS: '127.0.0.1/32' },
+    serve: { proxyToken: { env: 'TINYSEARCH_TRUSTED_PROXY_TOKEN', header: 'X-TinySearch-Proxy-Token' },
+      managementToken: 'TINYSEARCH_MANAGEMENT_TOKEN' }, identity: { header: 'X-TinySearch-User-Id' } };
+  for (const spec of [local, hosted]) {
+    assert.ok(isRetiredTinySearch('tinysearch', spec));
+    assert.ok(isRetiredTinySearch('tinysearch', { ...spec, env: Object.fromEntries(Object.entries(spec.env).reverse()) }));
+    assert.equal(isRetiredTinySearch('custom', spec), false);
+    assert.equal(isRetiredTinySearch('tinysearch', { ...spec, env: { ...spec.env, CUSTOM: 'yes' } }), false);
+    assert.equal(isRetiredTinySearch('tinysearch', { ...spec, args: [...spec.args, '--extra'] }), false);
+    for (const [name, entry] of [['custom', spec], ['tinysearch', { ...spec, env: { ...spec.env, CUSTOM: 'yes' } }]]) {
+      const custom = new McpHub({ [name]: entry });
+      let attached = false;
+      custom.attach = async () => { attached = true; };
+      await custom.connect();
+      assert.equal(attached, true);
+      assert.notEqual(custom.inventory().servers[0].status, 'retired');
+      assert.equal(custom.inventory().servers[0].bundled, false);
+      await custom.close();
+    }
+    const hub = await new McpHub({ tinysearch: spec }).connect();
+    const row = hub.inventory().servers[0];
+    assert.equal(row.status, 'retired');
+    assert.equal(row.bundled, true);
+    assert.equal(row.retry, null);
+    assert.match(row.error, /TinySearch.*retired/);
+    assert.equal(await hub.retry('tinysearch'), false);
+    assert.equal(hub.errors.length, 0);
+    await hub.close();
+  }
 });

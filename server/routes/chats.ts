@@ -5,7 +5,8 @@ import { CORPUS, toView } from '../store/index.ts';
 import { setOverride } from '../config/approval.ts';
 import { actor } from '../access/auth_gate.ts';
 import { normalizeUpload } from '../files/images.ts';
-import { attachmentNote } from '../../shared/attachment_note.ts';
+import { attachmentNote, splitAttachmentNotes } from '../../shared/attachment_note.ts';
+import { escapeVoiceMessage, isVoiceMessage, visibleVoiceMessage, wrapVoiceMessage } from '../../shared/voice_note.ts';
 import { FEATURE } from '../../shared/features.ts';
 import type { Route, RouteDeps } from './types.ts';
 import type { ServerResponse } from 'node:http';
@@ -170,15 +171,22 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       if (runs.isRunning(id)) return json(res, 409, { error: 'that chat is still working; stop it first' });
 
       const body = await readJson(req, TURN_LIMIT);
-      const { seq, message, documentIds, removeDocumentIds, images } = body;
+      const { seq, message, documentIds, removeDocumentIds, images, voiceTranscript } = body;
       const refused = refusedFeature(auth, body);
       if (refused) return json(res, 403, { error: 'feature_disabled', feature: refused });
+      if (voiceTranscript === true && !auth.features.has(FEATURE.TRANSCRIPTION)) return json(res, 403, { error: 'feature_disabled', feature: FEATURE.TRANSCRIPTION });
       const text = String(message ?? '').trim();
       if (!text) return json(res, 400, { error: 'message is required' });
       const target = store.messages.list(id).find((m) => m.seq === Number(seq));
       if (!target || target.role !== 'user') {
         return json(res, 400, { error: 'seq must name a question of your own' });
       }
+      // Text that already carries the note (a stored question sent back as it is) is unwrapped first, so the note is never added twice.
+      const plain = isVoiceMessage(text) ? visibleVoiceMessage(text).trim() : text;
+      // Asking the same dictated question again (retry) sends no flag, so an unchanged text keeps the note it was stored with.
+      const stored = splitAttachmentNotes(target.content ?? '').text;
+      const dictated = voiceTranscript === true
+        || (isVoiceMessage(stored) && plain === visibleVoiceMessage(stored).trim());
 
       store.chats.truncateFrom(id, Number(seq));
       // A document is chat-scoped, not part of the message row that just got
@@ -190,7 +198,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
         const doc = store.documents.get(docId, auth.userId);
         if (doc?.chat_id === id) store.documents.delete(docId, auth.userId);
       }
-      let content = text;
+      let content = dictated ? wrapVoiceMessage(plain) : escapeVoiceMessage(plain);
       for (const docId of Array.isArray(documentIds) ? documentIds : []) {
         const doc = store.documents.get(docId, auth.userId);
         if (doc?.chat_id === id) content += attachmentNote(doc);
@@ -252,7 +260,11 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
     // is running (send it normally) and while an automation holds the chat.
     { method: 'POST', path: /^\/api\/chats\/([\w.-]+)\/queue$/, feature: F, handle: async ({ req, res, auth, params: [chatId] }) => {
       if (!store.chats.get(chatId, auth.userId)) return noChat(res);
-      const { id, kind, message } = await readJson(req, TURN_LIMIT);
+      const body = await readJson(req, TURN_LIMIT);
+      const { id, kind, message, documentIds, images, voiceTranscript } = body;
+      const refused = refusedFeature(auth, body);
+      if (refused) return json(res, 403, { error: 'feature_disabled', feature: refused });
+      if (voiceTranscript === true && !auth.features.has(FEATURE.TRANSCRIPTION)) return json(res, 403, { error: 'feature_disabled', feature: FEATURE.TRANSCRIPTION });
       const text = String(message ?? '').trim();
       if (!text) return json(res, 400, { error: 'message is required' });
       if (!oneOf(kind, ['steer', 'followup'] as const)) return json(res, 400, { error: 'kind must be steer or followup' });
@@ -260,7 +272,21 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       const run = runs.get(chatId);
       if (!run || run.done) return json(res, 409, { error: 'nothing is running; send it as a message' });
       if (run.unattended) return json(res, 409, { error: 'an automation is running in this chat; wait for it to finish' });
-      store.chats.addQueued(chatId, { id, kind, content: text });
+      let content = voiceTranscript === true ? wrapVoiceMessage(text) : escapeVoiceMessage(text);
+      for (const docId of Array.isArray(documentIds) ? documentIds : []) {
+        if (typeof docId !== 'string') continue;
+        const doc = store.documents.get(docId, auth.userId);
+        if (doc?.chat_id === chatId) content += attachmentNote(doc);
+      }
+      const model = modelFor(auth.user?.id, auth.role);
+      if (Array.isArray(images) && images.length && !takesImages(findEntry(config(), model))) return json(res, 400, { error: NO_IMAGES });
+      const imgs = [];
+      for (const img of Array.isArray(images) ? images.slice(0, MAX_IMAGES) : []) {
+        const normalized = await normalizeUpload(img?.mime, img?.dataBase64);
+        const filename = typeof img?.filename === 'string' && img.filename ? img.filename.slice(0, 200) : null;
+        if (normalized) imgs.push(filename ? { ...normalized, filename } : normalized);
+      }
+      store.chats.addQueued(chatId, { id, kind, content, images: imgs });
       runs.announceQueue(chatId);
       return json(res, 200, { ok: true, items: store.chats.listQueued(chatId) });
     } },
@@ -282,6 +308,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       const body = await readJson(req, TURN_LIMIT);
       const { chatId, message, documentIds, images } = body;
       const refused = refusedFeature(auth, body);
+      if (body.voiceTranscript === true && !auth.features.has(FEATURE.TRANSCRIPTION)) return json(res, 403, { error: 'feature_disabled', feature: FEATURE.TRANSCRIPTION });
       if (refused) return json(res, 403, { error: 'feature_disabled', feature: refused });
       const model = modelFor(auth.user?.id, auth.role);
       if (!hasEndpoint(config(), model)) return json(res, 400, { error: 'No model is connected yet: an admin adds a connector and its models in Settings.' });
@@ -310,7 +337,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       // system-prompt change, the same idiom compact.js uses for a compacted
       // artifact -- the model sees "[Attached document: ...]" in the message
       // it's already reading and knows to call read_document on the id.
-      let content = String(message);
+      let content = body.voiceTranscript === true ? wrapVoiceMessage(String(message)) : escapeVoiceMessage(String(message));
       for (const id of Array.isArray(documentIds) ? documentIds : []) {
         if (typeof id !== 'string') continue;
         const doc = store.documents.get(id, auth.userId);

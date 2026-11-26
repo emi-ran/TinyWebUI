@@ -20,6 +20,7 @@ const included = computed(() => [
   'Your chats, with tool output and token usage',
   ...(session.can(FEATURE.FOLDERS) ? ['Folders and their instructions'] : []),
   ...(session.can(FEATURE.AUTOMATIONS) ? ['Automations'] : []),
+  ...(session.can(FEATURE.MEMORY) ? ['Your memories'] : []),
   ...(session.personal ? ['Your instructions and theme'] : [])
 ]);
 

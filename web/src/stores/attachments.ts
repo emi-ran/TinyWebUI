@@ -19,6 +19,7 @@ export type Lane = 'compose' | 'edit';
 export type Staged = {
   key: string,
   file?: File,
+  filename?: string,
   /** A document uploaded in an earlier chat, copied into this one on send. */
   existing?: Doc,
   isImage?: boolean,
@@ -39,7 +40,8 @@ const DOC_EXT = new Set([
   '.pdf', '.docx',
   '.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.log',
   '.js', '.ts', '.jsx', '.tsx', '.py', '.rb', '.go', '.rs', '.java', '.c', '.cpp', '.h',
-  '.css', '.html', '.xml', '.yaml', '.yml', '.sh', '.sql'
+  '.css', '.html', '.xml', '.yaml', '.yml', '.sh', '.sql',
+  '.webm', '.mp4', '.mp3', '.wav', '.ogg', '.opus', '.flac', '.aac', '.m4a'
 ]);
 /** For the document picker's `accept`, so it offers what can be read and nothing else. */
 export const DOC_ACCEPT = [...DOC_EXT].join(',');
@@ -61,7 +63,7 @@ function toBase64(file: File): Promise<string> {
   });
 }
 
-export const stagedName = (a: Staged) => a.existing?.filename ?? a.file?.name ?? '';
+export const stagedName = (a: Staged) => a.existing?.filename ?? a.file?.name ?? a.filename ?? '';
 
 const PASTED_NAME = 'Pasted text';
 // A paste this long (or this many lines) becomes a .txt attachment instead of
@@ -100,6 +102,15 @@ export const useAttachments = defineStore('attachments', () => {
   const remove = (a: Staged, l: Lane = 'compose') => { lane(l).value = lane(l).value.filter((x) => x.key !== a.key); };
   /** Leaving an edit: whatever was staged for it goes. */
   const clearEdit = () => { editing.value = []; };
+  /** Restore the original composer chips after an unsuccessful queue request. */
+  function restorePending(entries: Staged[]) { pending.value = [...entries, ...pending.value]; }
+  /** Restage already-normalized queue images without re-uploading their bytes. */
+  function restoreImages(images: Img[]) {
+    for (const image of images) {
+      if (!image.dataBase64) continue;
+      pending.value.push({ key: newId(), filename: image.filename || 'image', isImage: true, normalized: { mime: image.mime, data: image.dataBase64 } });
+    }
+  }
 
   /**
    * Queues a file client-side; no network yet, except that an image is
@@ -178,13 +189,14 @@ export const useAttachments = defineStore('attachments', () => {
           docs.push(data.document);
           continue;
         }
-        const file = entry.file as File; // every staged entry is a file or an existing document
+        const file = entry.file;
         if (entry.isImage) {
           await entry.ready;
           if (!entry.normalized) throw new Error(entry.error || 'could not process that image');
-          images.push({ filename: file.name, mime: entry.normalized.mime, dataBase64: entry.normalized.data });
+          images.push({ filename: stagedName(entry), mime: entry.normalized.mime, dataBase64: entry.normalized.data });
           continue;
         }
+        if (!file) throw new Error('missing file');
         const dataBase64 = await toBase64(file);
         // The chat may not exist yet: the upload route creates it, as /api/chat would.
         const data = await api.post(`/api/chats/${chatId}/documents`, { filename: file.name, mime: file.type, dataBase64 });
@@ -206,5 +218,5 @@ export const useAttachments = defineStore('attachments', () => {
     return { docs, images, failed };
   }
 
-  return { pending, editing, chatDocuments, chatImages, reset, setChatFiles, remove, clearEdit, stage, pastedFile, stageExisting, invalid, commit };
+  return { pending, editing, chatDocuments, chatImages, reset, setChatFiles, remove, clearEdit, restorePending, restoreImages, stage, pastedFile, stageExisting, invalid, commit };
 });

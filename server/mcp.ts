@@ -10,13 +10,14 @@ import { logger } from './log.ts';
 import { expandRefs } from './config/refs.ts';
 // Types only from config.ts: loading it here would fix its file paths before a caller sets them.
 import type { McpServerSpec, McpServers } from './config/config.ts';
-import { isBundled } from './config/bundled.ts';
+import { isBundled, isRetiredTinyContext, isRetiredTinySearch } from './config/bundled.ts';
 import type { ToolDef } from './harness/types.ts';
 import type { ToolArgs, ToolContext, ToolHandler } from './tools/types.ts';
 import type { McpServerStatus } from '../shared/api.ts';
 import { DISCOVERY_PRINCIPAL, identityProblems, type IdentityClaim } from './access/mcp_identity.ts';
 import { MANIFEST_MIME } from './management.ts';
 import { launchServed, serveProblems, type Served, type ServeSpec } from './mcp_serve.ts';
+import { MEMORY_SAVE, MEMORY_RECALL, MEMORY_LIST, MEMORY_UPDATE, MEMORY_DELETE } from './tools/memory_tool.ts';
 
 /** true, false, or decided per call from the arguments. */
 type Flag = boolean | ((args: ToolArgs) => unknown);
@@ -27,10 +28,14 @@ const log = logger('mcp');
 
 const SEP = '__';
 const MAX_NAME = 64;
+const RETIRED_TINYCONTEXT = 'The bundled TinyContext server is retired; use native Memory in Settings. Existing TinyContext data was left untouched.';
+const RETIRED_TINYSEARCH = 'The bundled TinySearch server is retired. Existing TinySearch data was left untouched.';
+const retiredMessage = (name: string, spec: McpServerSpec): string | null =>
+  isRetiredTinyContext(name, spec) ? RETIRED_TINYCONTEXT : isRetiredTinySearch(name, spec) ? RETIRED_TINYSEARCH : null;
 
 // Built-in tools registered after connect(). An MCP tool that flattened onto
 // one of these would be shadowed by the local handler without a word.
-const RESERVED = new Set(['expand_context', 'read_document', 'manage_automation', 'ask_user', 'manage_tasks', 'search_chats', 'manage_mcp', 'generate_image']);
+const RESERVED = new Set(['expand_context', 'read_document', 'manage_automation', 'ask_user', 'manage_tasks', 'search_chats', 'manage_mcp', 'generate_image', MEMORY_SAVE, MEMORY_RECALL, MEMORY_LIST, MEMORY_UPDATE, MEMORY_DELETE]);
 
 const expandAll = (obj: Record<string, string> | undefined, env: NodeJS.ProcessEnv = process.env): Record<string, string> | undefined =>
   obj && Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, expandRefs(v, env)]));
@@ -303,6 +308,7 @@ export class McpHub {
     for (const name of Object.keys(this.servers).sort()) {
       const spec = this.servers[name];
       if (spec.disabled) continue;
+      if (retiredMessage(name, spec)) continue;
       // Fail closed: a server meant to see each user separately is not
       // connected at all rather than connected as one shared caller.
       const problems = this.problems(name, spec);
@@ -318,7 +324,8 @@ export class McpHub {
 
   /** Why a server's configuration keeps it from being connected at all; retrying cannot help. */
   problems(name: string, spec: McpServerSpec): string[] {
-    return [...identityProblems(name, spec), ...serveProblems(name, spec)];
+    const retired = retiredMessage(name, spec);
+    return [...(retired ? [retired] : []), ...identityProblems(name, spec), ...serveProblems(name, spec)];
   }
 
   /**
@@ -707,9 +714,10 @@ export class McpHub {
 
     const servers = Object.keys(this.servers).sort().map((name) => {
       const spec = this.servers[name];
-      const status: McpServerStatus['status'] = spec.disabled ? 'disabled' : this.clients.has(name) ? 'ok' : 'error';
+      const retired = retiredMessage(name, spec);
+      const status: McpServerStatus['status'] = retired ? 'retired' : spec.disabled ? 'disabled' : this.clients.has(name) ? 'ok' : 'error';
       // Errors are recorded as "name: message"; the name is stripped back off.
-      const error = this.errors.find((e) => e.startsWith(`${name}: `))?.slice(name.length + 2) ?? null;
+      const error = status === 'retired' ? retired : this.errors.find((e) => e.startsWith(`${name}: `))?.slice(name.length + 2) ?? null;
       const instructions = this.clients.get(name)?.getInstructions() || null;
       // What to install when the server's launcher is missing: { name, url }.
       const install = status === 'error' ? this.install.get(name) || null : null;
@@ -719,7 +727,7 @@ export class McpHub {
       const tried = status === 'error' ? this.retries.get(name) : undefined;
       const retry = tried ? { attempts: tried.attempts, nextAt: tried.nextAt } : null;
       // Shipped with TinyWebUI, so the MCP page lists it apart from servers someone added.
-      const bundled = isBundled(spec);
+      const bundled = status === 'retired' || isBundled(spec);
       return { name, status, error, install, instructions, identity, retry, bundled, tools: [] as ReturnType<typeof toRow>[] };
     });
     const byName = new Map(servers.map((row) => [row.name, row]));

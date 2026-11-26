@@ -27,9 +27,6 @@ import type { IntegrationServer, IntegrationsReply, McpSaveReply, ToolsReply, To
 type ToolServer = ToolsReply['servers'][number];
 // A manifest names a kind of icon; the page draws it in its own line set, never the server's glyph.
 const ICON: Record<string, string> = { memory: 'history', search: 'search', database: 'data', globe: 'search', tool: 'mcp', plug: 'mcp' };
-// TinySuite's own servers get their mark, shipped with the page; the id only
-// picks one of these files, so a server still supplies no markup or URL.
-const LOGO: Record<string, string> = { tinycontext: '/icons/tinycontext.svg', tinysearch: '/icons/tinysearch.svg' };
 const enc = encodeURIComponent;
 
 const config = useConfig();
@@ -75,30 +72,18 @@ const cards = computed(() => {
 });
 const builtins = computed<ToolView[]>(() => toolData.value?.internal || []);
 
-/*
- * Three tiers: built into TinyWebUI, bundled with it (the TinySuite servers,
- * whose Manage pages show what each keeps, did and failed), and whatever
- * someone added after. Which servers are bundled is the server's call, read
- * off the package each runs from, not the name it was given.
- */
 type Card = { name: string, info: IntegrationServer | null, tools: ToolServer | null };
-const isBundled = (c: Card) => Boolean(c.tools?.bundled ?? c.info?.bundled);
-const tiers = computed(() => [
-  { id: 'bundled', title: 'Bundled with insights', note: 'Shipped with TinyWebUI. Manage opens what each one keeps, did and failed.', cards: cards.value.filter(isBundled) },
-  { id: 'third-party', title: 'Third-party', note: 'Servers added in the config file. Manage appears only if the server offers it.', cards: cards.value.filter((c) => !isBundled(c)) }
-  // Whoever manages the servers always sees where an added one would go.
-].filter((t) => t.cards.length || (t.id === 'third-party' && manages.value)));
+const tiers = computed(() => [{
+  id: 'third-party', title: 'Third-party',
+  note: 'Servers added in the config file. Manage appears only if the server offers it.',
+  cards: cards.value
+}].filter((t) => t.cards.length || manages.value));
 
 const status = (c: Card) => c.tools?.status || c.info?.status || 'error';
 // The same words as the server's row under Tools, never the raw status.
-const STATUS_WORD: Record<string, string> = { ok: 'connected', error: 'failed to connect', disabled: 'off' };
+const STATUS_WORD: Record<string, string> = { ok: 'connected', error: 'failed to connect', disabled: 'off', retired: 'retired' };
 const statusWord = (s: string) => STATUS_WORD[s] || s;
 const iconOf = (c: Card) => ICON[c.info?.manifest?.icon ?? 'plug'] || 'mcp';
-// The marks are TinySuite's, so only a bundled server gets one: a manifest id alone could claim it.
-const logo = (c: Card) => {
-  const m = c.info?.manifest;
-  return isBundled(c) && m && Object.hasOwn(LOGO, m.id) ? LOGO[m.id] : null;
-};
 const meta = (c: Card) => {
   const m = c.info?.manifest;
   const count = c.tools ? c.tools.tools.length : c.info?.tools;
@@ -264,16 +249,15 @@ const { isOpen } = usePanel(PANEL.MCP, {
           <p v-if="!tier.cards.length" class="mcp-tier-empty">None yet: add one in the config file.</p>
           <section v-for="c in tier.cards" :key="c.name" class="panel-card int-card">
             <div class="int-head">
-              <img v-if="logo(c)" class="int-icon int-logo" :src="logo(c) ?? undefined" alt="">
-              <span v-else class="int-icon"><Icon :name="iconOf(c)" /></span>
+              <span class="int-icon"><Icon :name="iconOf(c)" /></span>
               <div class="int-name"><h4>{{ c.info?.manifest?.title || c.name }}</h4><span class="usage">{{ meta(c) }}</span></div>
               <span class="int-chips">
-                <span class="chip" :class="status(c) === 'ok' ? 'chip-ok' : 'chip-bad'">{{ statusWord(status(c)) }}</span>
+                <span class="chip" :class="status(c) === 'ok' ? 'chip-ok' : status(c) === 'error' ? 'chip-bad' : ''">{{ statusWord(status(c)) }}</span>
                 <span v-if="state.multiUser && c.info" class="chip">{{ c.info.perUser ? 'per person' : 'shared by everyone' }}</span>
               </span>
             </div>
             <p v-if="c.info?.manifest?.description" class="int-desc">{{ c.info.manifest.description }}</p>
-            <LongError v-if="c.info?.error && !c.tools" class="int-error" :text="c.info.error" />
+            <LongError v-if="c.info?.error && !c.tools" :class="status(c) === 'retired' ? 'usage' : 'int-error'" :text="c.info.error" />
             <p v-if="c.info?.manageError" class="int-error">Management page unavailable: {{ c.info.manageError }}</p>
             <button v-if="c.info?.manifest?.views.length" type="button" class="primary" @click="manage(c.name)">Manage</button>
             <p v-else-if="!manages && status(c) === 'ok' && !c.info?.manageError" class="usage">Its tools work in chats; it offers no management page.</p>

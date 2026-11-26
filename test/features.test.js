@@ -32,6 +32,7 @@ test('a chat-only user is refused every other feature', async () => {
     ['GET', '/api/automations', undefined, 'automations'],
     ['POST', '/api/chats/c1/documents', { filename: 'a.txt', mime: 'text/plain', dataBase64: b64 }, 'attachments'],
     ['POST', '/api/images/normalize', {}, 'images'],
+    ['POST', '/api/transcribe', {}, 'transcription'],
     ['POST', '/api/chat', { message: 'hi', images: [{ mime: 'image/png', data: b64 }] }, 'images'],
     ['GET', '/api/admin/users', undefined, 'admin'],
     ['GET', '/api/admin/chats/x', undefined, 'oversight'],
@@ -54,7 +55,7 @@ test('every route declares the feature it needs', () => {
   // Dispatch and permission are one table: each entry must state a feature
   // (null meaning any signed-in caller) and only name features that exist.
   const known = new Set([null, 'settings', 'model-picker', 'tools', 'mcp', 'search', 'statistics', 'folders',
-    'automations', 'attachments', 'images', 'chat', 'admin', 'oversight', 'integrations']);
+    'automations', 'memory', 'attachments', 'images', 'transcription', 'chat', 'admin', 'oversight', 'integrations']);
   assert.ok(API_ROUTES.length > 30);
   for (const [method, re, feature] of API_ROUTES) {
     assert.ok(['GET', 'POST', 'PATCH', 'DELETE'].includes(method), `${method} ${re}`);

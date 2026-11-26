@@ -15,14 +15,109 @@
       "type": "string",
       "x-change": "editable (UI writes it back here)"
     },
-    "imageModel": { "type": "string", "x-change": "editable (UI writes it back here)" },
-    "imageBaseUrl": { "type": "string", "x-change": "editable (UI writes it back here)" },
-    "imageApiKey": { "type": "string", "x-change": "editable (UI writes it back here)" },
-    "imageSize": { "enum": ["auto", "1024x1024", "1536x1024", "1024x1536"], "x-change": "editable (UI writes it back here)" },
-    "imageQuality": { "enum": ["auto", "low", "medium", "high", "standard", "hd"], "x-change": "editable (UI writes it back here)" },
-    "imageBackground": { "enum": ["auto", "transparent", "opaque"], "x-change": "editable (UI writes it back here)" },
-    "imageDetail": { "enum": ["auto", "low", "high"], "x-change": "editable (UI writes it back here)" },
-    "imageFormat": { "enum": ["png", "jpeg", "webp"], "x-change": "editable (UI writes it back here)" },
+    "imageModel": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "imageBaseUrl": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "imageApiKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "transcriptionModel": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "transcriptionLanguage": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "transcriptionBaseUrl": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "transcriptionApiKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "embeddingBaseUrl": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "embeddingApiKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "embeddingModel": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "embeddingDimensions": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "x-change": "editable (UI writes it back here)"
+    },
+    "embeddingSearch": {
+      "type": "boolean",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "embeddingMemory": {
+      "type": "boolean",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "memoryEnabled": {
+      "type": "boolean",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "imageSize": {
+      "enum": [
+        "auto",
+        "1024x1024",
+        "1536x1024",
+        "1024x1536"
+      ],
+      "x-change": "editable (UI writes it back here)"
+    },
+    "imageQuality": {
+      "enum": [
+        "auto",
+        "low",
+        "medium",
+        "high",
+        "standard",
+        "hd"
+      ],
+      "x-change": "editable (UI writes it back here)"
+    },
+    "imageBackground": {
+      "enum": [
+        "auto",
+        "transparent",
+        "opaque"
+      ],
+      "x-change": "editable (UI writes it back here)"
+    },
+    "imageDetail": {
+      "enum": [
+        "auto",
+        "low",
+        "high"
+      ],
+      "x-change": "editable (UI writes it back here)"
+    },
+    "imageFormat": {
+      "enum": [
+        "png",
+        "jpeg",
+        "webp"
+      ],
+      "x-change": "editable (UI writes it back here)"
+    },
     "models": {
       "type": "array",
       "x-change": "editable (UI writes it back here)",
@@ -536,24 +631,16 @@
       "x-change": "file-only (restart to apply)",
       "properties": {
         "mode": {
-          "enum": [
-            "auto",
-            "lexical",
-            "dense",
-            "hybrid"
-          ],
-          "description": "auto: hybrid when the model is installed, else lexical"
+          "description": "Deprecated and ignored."
         },
         "model": {
-          "type": "string",
-          "description": "fast | balanced | quality | multilingual, or a name with modelDir"
+          "description": "Deprecated and ignored."
         },
         "modelDir": {
-          "type": "string"
+          "description": "Deprecated and ignored."
         },
         "modelSha256": {
-          "type": "string",
-          "pattern": "^([0-9a-fA-F]{64})?$"
+          "description": "Deprecated and ignored."
         },
         "denseWeight": {
           "type": "number",
@@ -565,10 +652,23 @@
           "minimum": 0
         },
         "queryPrefix": {
-          "type": "string"
+          "description": "Deprecated and ignored."
         },
         "documentPrefix": {
-          "type": "string"
+          "description": "Deprecated and ignored."
+        },
+        "chunkOverlap": {
+          "description": "Deprecated and ignored."
+        },
+        "passageSize": {
+          "type": "integer",
+          "minimum": 200,
+          "maximum": 20000
+        },
+        "passageOverlap": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Less than half of passageSize."
         }
       }
     },
@@ -624,9 +724,11 @@
                           "chat",
                           "attachments",
                           "images",
+                          "transcription",
                           "search",
                           "folders",
                           "automations",
+                          "memory",
                           "statistics",
                           "model-picker",
                           "tools",
@@ -759,9 +861,11 @@
                           "chat",
                           "attachments",
                           "images",
+                          "transcription",
                           "search",
                           "folders",
                           "automations",
+                          "memory",
                           "statistics",
                           "model-picker",
                           "tools",
@@ -898,9 +1002,11 @@
                         "chat",
                         "attachments",
                         "images",
+                        "transcription",
                         "search",
                         "folders",
                         "automations",
+                        "memory",
                         "statistics",
                         "model-picker",
                         "tools",

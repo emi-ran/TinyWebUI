@@ -3,7 +3,7 @@
 // clash the page names before overwriting it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changedPatch, keyWords } from '../web/src/panels/settings/draft.ts';
+import { buildPatch, changedPatch, fromConfig, keyWords } from '../web/src/panels/settings/draft.ts';
 
 const base = { systemPrompt: 'Be helpful.', temperature: null, keepTurns: 2, timezone: '' };
 
@@ -35,4 +35,21 @@ test('lists and objects compare by value', () => {
   assert.deepEqual(changedPatch(structuredClone(b), b, b).patch, {});
   const next = { ...b, models: [{ id: 'fast', enabled: false }] };
   assert.deepEqual(changedPatch(next, b, b).patch, { models: next.models });
+});
+
+test('embedding settings use the shared draft and keep secrets write-only', () => {
+  const draft = fromConfig({ embeddingBaseUrl: 'https://example.invalid/', embeddingModel: 'embed', embeddingDimensions: null, embeddingSearch: false, embeddingMemory: false, memoryEnabled: false, hasEmbeddingApiKey: true });
+  const options = { admin: true, lockedKeys: new Set() };
+  const base = buildPatch(draft, options);
+  assert.equal(base.embeddingDimensions, null);
+  assert.equal('embeddingApiKey' in base, false);
+  draft.form.embeddingDimensions = '768';
+  draft.form.embeddingSearch = 'true';
+  draft.form.embeddingMemory = 'true';
+  draft.form.memoryEnabled = 'true';
+  assert.deepEqual(changedPatch(buildPatch(draft, options), base, base).patch, { embeddingDimensions: 768, embeddingSearch: true, embeddingMemory: true, memoryEnabled: true });
+  draft.form.clearEmbeddingApiKey = 'true';
+  assert.equal(buildPatch(draft, options).embeddingApiKey, null);
+  assert.equal('embeddingApiKey' in buildPatch(draft, { ...options, lockedKeys: new Set(['embeddingApiKey']) }), false);
+  assert.equal('embeddingModel' in buildPatch(draft, { ...options, admin: false }), false);
 });

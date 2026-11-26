@@ -2,7 +2,7 @@
  * Where an installed TinyWebUI (npx, or npm install -g) keeps its files when
  * nothing says otherwise: one folder per user, the platform's usual place for
  * application data, rather than whichever folder the command ran in. Config,
- * keys, database and embedding models all sit there, beside the config, so
+ * keys and database all sit there, beside the config, so
  * one person has one of each and knows where to back it up or delete it.
  * A clone and the Docker image keep using the working directory and their
  * explicit paths.
