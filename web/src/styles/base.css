@@ -1969,7 +1969,7 @@ dialog#cameraDialog::backdrop { background: rgba(0, 0, 0, .62); }
 /* A voice message recorded or transcribed in a narrow edit box: the recording row
    and send share one line. The + , model chip and Cancel wait until it is done;
    the waveform gives up width first. Wider edit boxes keep the stacked row. */
-@container (max-width: 640px) {
+@container (max-width: 480px) {
   .composer-inline.voice-live .composer-bar > .composer-attach,
   .composer-inline.voice-live .composer-bar > .composer-model,
   .composer-inline.voice-live .composer-bar > .edit-cancel,
