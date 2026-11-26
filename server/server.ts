@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { watch, existsSync, type FSWatcher } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { dirname } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 import { createConfigSource, LockedError, ConfigError, configProblems, redactSecrets, type Config, type ConfigOptions, type ConfigSource, type McpServers } from './config/config.ts';
 import { McpHub, missingCommand, type Principal } from './mcp.ts';
@@ -48,6 +48,8 @@ import { transferRoutes } from './routes/transfer.ts';
 import { memoryRoutes } from './routes/memory.ts';
 import { memoryToolDefs, callMemory } from './tools/memory_tool.ts';
 import { createLibrary, type Library } from './files/library.ts';
+import { lockDatabaseInstance } from './store/instance_lock.ts';
+import { applyPendingFullRestore, cleanIncompleteRestore, pendingFullRestore, pendingRestoreTargets } from './transfer/full_pending.ts';
 import { fileRoutes } from './routes/files.ts';
 import { filePageRoutes } from './routes/file_pages.ts';
 import { createFileProcessing, type FileProcessing } from './files/processing.ts';
@@ -61,6 +63,7 @@ const log = logger('server');
 export interface App {
   version: string;
   source: ConfigSource;
+  restoreValidation: { options: ConfigOptions; host: string };
   store: Store;
   library: Library;
   fileProcessing: FileProcessing;
@@ -113,7 +116,7 @@ function routeTable(app: App): Route[] {
   // accessors rather than captured.
   const deps: RouteDeps = {
     store: app.store, library: app.library, fileProcessing: app.fileProcessing, runs: app.runs, scheduler: app.scheduler, retrieval: app.retrieval,
-    source: app.source, version: app.version,
+    source: app.source, restoreValidation: app.restoreValidation, version: app.version,
     config: () => app.cfg, hub: () => app.hub,
     saveConfig: (patch, by) => app.saveConfig(patch, by), refreshConfig: () => app.refreshConfig(),
     auditMcp: (by, before) => app.auditMcp(by, before), swapHub: (servers) => app.swapHub(servers),
@@ -147,7 +150,48 @@ const toolAvailable = (name: string, cfg: Config, features: Set<string>) =>
  */
 export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: StartOptions = {}): Promise<TinyServer> {
   const source = createConfigSource(sourceOpts);
+  let pending = source.path() && source.secretsPath() && source.mcpPath() ? pendingRestoreTargets(source.dataDir()) : null;
+  const checkPendingPaths = (candidate: NonNullable<typeof pending>) => {
+    const explicitDb = sourceOpts.dbPath || process.env.TINYWEBUI_DB || sourceOpts.config?.dbPath;
+    const files = process.env.TINYWEBUI_FILES_DIR ? resolve(process.env.TINYWEBUI_FILES_DIR) : join(dirname(resolve(candidate.database)), 'tinywebui-files');
+    if (resolve(candidate.config) !== resolve(source.path()!) || resolve(candidate.secrets) !== resolve(source.secretsPath()!)
+      || resolve(candidate.mcp) !== resolve(source.mcpPath()!) || resolve(candidate.mcpData) !== resolve(source.dataDir(), 'mcp')
+      || resolve(candidate.files) !== resolve(files) || (explicitDb && resolve(candidate.database) !== resolve(explicitDb))) {
+      throw new Error('Pending restore paths do not match this installation');
+    }
+  };
+  if (pending) checkPendingPaths(pending);
+  const preview = pending ? null : source.load({ persistSecret: false });
+  if (preview) {
+    const problems = configProblems(preview);
+    if (problems.length) throw new Error(problems.join('\n'));
+    if (preview.authMode === 'local' && !LOOPBACK_BINDS.includes(host)) {
+      throw new Error("authMode 'local' is limited to loopback; use multiuser or a trusted-header gateway for network access");
+    }
+  }
+  const dbPath = pending?.database ?? source.dbPath(preview!);
+  const releaseDatabase = lockDatabaseInstance(dbPath);
+  try {
+  if (!pending && source.path() && source.secretsPath() && source.mcpPath()) {
+    pending = pendingRestoreTargets(source.dataDir());
+    if (pending) {
+      checkPendingPaths(pending);
+      if (resolve(pending.database) !== resolve(dbPath)) throw new Error('Pending restore database changed during startup');
+    } else cleanIncompleteRestore(source.dataDir());
+  }
+  if (pending) {
+    let result: ReturnType<typeof applyPendingFullRestore>;
+    try { result = applyPendingFullRestore(pending); }
+    catch (err) {
+      if (pendingFullRestore(pending)?.phase !== 'interrupted') throw err;
+      log.warn('restore failed and was rolled back: ' + (err instanceof Error ? err.message : String(err)));
+      result = 'interrupted';
+    }
+    if (result === 'applied') audit('backup.restore_applied');
+    if (result === 'interrupted') log.warn('restore was interrupted and rolled back; cancel the pending restore before retrying');
+  }
   const initial = source.load();
+  if (source.dbPath(initial) !== dbPath) throw new Error('Restored database path does not match the target installation');
   const problems = configProblems(initial);
   if (problems.length) throw new Error(problems.join('\n'));
   if (initial.authMode === 'local' && !LOOPBACK_BINDS.includes(host)) {
@@ -185,6 +229,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   const app = {
     version: VERSION,
     source,
+    restoreValidation: { options: sourceOpts, host },
     store,
     library: createLibrary({ store, dbPath: source.dbPath(initial), config: () => app.cfg }),
     fileProcessing: null as unknown as FileProcessing,
@@ -625,6 +670,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     await Promise.allSettled([...retrieval.pending.values()]);
     retrieval.embedder?.close?.();
     store.close();
+    releaseDatabase();
     // An open stream (a page watching a chat) would hold the close forever.
     server.closeAllConnections();
     await closed;
@@ -639,4 +685,8 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
 
   server.shutdown = shutdown;
   return server;
+  } catch (err) {
+    releaseDatabase();
+    throw err;
+  }
 }

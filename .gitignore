@@ -31,6 +31,10 @@ layout/out/
 # ModelsPanel.vue out of git.
 /models/
 /tinywebui-files/
+pre-restore-*/
+.tinywebui-pending-restore/
+*.tinywebui-lock*
+*.tinywebui-restore-*
 .playwright-mcp/
 
 # Local agent notes.

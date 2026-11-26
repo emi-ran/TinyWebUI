@@ -5,17 +5,86 @@
  * (server/transfer/backup.ts); this page says so in words and reports back.
  */
 import { computed, ref } from 'vue';
-import { api } from '../../core/api.ts';
+import { api, BUFFERED_BACKUP_LIMIT, hasSavePicker } from '../../core/api.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { useSession } from '../../stores/session.ts';
 import { useChats } from '../../stores/chats.ts';
 import { useTheme } from '../../stores/theme.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
-import type { ImportReply } from '../../../../shared/api.ts';
+import Modal from '../../ui/Modal.vue';
+import Switch from '../../ui/Switch.vue';
+import type { FullBackupInfo, FullRestoreQueued, FullRestoreStatus, ImportReply } from '../../../../shared/api.ts';
 
 
 const session = useSession();
+const manager = computed(() => Boolean(session.me.isAdmin) && session.can(FEATURE.SETTINGS));
+const fullPassword = ref(''), fullRepeat = ref(''), fullBusy = ref(false), fullMessage = ref('');
+const restorePassword = ref(''), restoreFile = ref<File | null>(null), restoreDate = ref('Unknown');
+const restoreInput = ref<HTMLInputElement>(), restoreBusy = ref(false), restoreError = ref(''), restoreMessage = ref('');
+const confirmRestore = ref(false), pending = ref<FullRestoreStatus['pending']>(null);
+const passwordValid = computed(() => fullPassword.value.length >= 8 && fullPassword.value.length <= 1024 && fullPassword.value === fullRepeat.value);
+const includeFiles = ref(true), fullInfo = ref<FullBackupInfo | null>(null);
+const GIB = 1024 * 1024 * 1024, MIB = 1024 * 1024;
+const sizeText = (n: number) => n < 1024 ? `${n} B` : n < MIB ? `${(n / 1024).toFixed(1)} KB` : n < GIB ? `${(n / MIB).toFixed(1)} MB` : `${(n / GIB).toFixed(1)} GB`;
+const backupBytes = computed(() => fullInfo.value ? fullInfo.value.otherBytes + (includeFiles.value ? fullInfo.value.fileBytes : 0) : null);
+const fileNote = computed(() => fullInfo.value ? `${plural(fullInfo.value.fileCount, 'file')} · ${sizeText(fullInfo.value.fileBytes)}` : '—');
+const sizeWarning = computed(() => {
+  const bytes = backupBytes.value;
+  if (bytes === null) return '';
+  if (bytes > 4 * GIB) return 'Larger than the 4 GiB backup limit.';
+  if (!hasSavePicker() && bytes > BUFFERED_BACKUP_LIMIT) return 'This browser can only download backups up to 256 MiB.';
+  return '';
+});
+async function loadFullInfo() {
+  try { fullInfo.value = await api.get<FullBackupInfo>('/api/full-backup'); }
+  catch { fullInfo.value = null; }
+}
+
+async function downloadFull() {
+  fullBusy.value = true; fullMessage.value = '';
+  try {
+    await api.fullBackup(fullPassword.value, includeFiles.value);
+    fullPassword.value = ''; fullRepeat.value = '';
+    fullMessage.value = 'Backup downloaded.';
+  } catch (err) { if (!(err instanceof DOMException && err.name === 'AbortError')) fullMessage.value = "Couldn't download: " + err.message; }
+  finally { fullBusy.value = false; }
+}
+async function refreshPending() {
+  if (!manager.value) return;
+  try { pending.value = (await api.get<FullRestoreStatus>('/api/full-restore')).pending; }
+  catch (err) { restoreError.value = "Couldn't check restore status: " + err.message; }
+}
+async function selectRestore() {
+  const input = restoreInput.value, file = input?.files?.[0];
+  if (input) input.value = '';
+  restoreFile.value = file ?? null; restoreDate.value = 'Unknown'; restoreError.value = '';
+  if (!file) return;
+  try {
+    const header = await file.slice(0, 43).arrayBuffer(), view = new DataView(header);
+    if (view.byteLength < 43 || view.getUint32(0, true) !== 0x04034b50 || view.getUint16(26, true) !== 13) return;
+    const length = view.getUint32(18, true);
+    if (length > 4096 || new TextDecoder().decode(header.slice(30, 43)) !== 'manifest.json') return;
+    const manifest = JSON.parse(await file.slice(43, 43 + length).text());
+    if (typeof manifest.date === 'string' && !Number.isNaN(Date.parse(manifest.date))) restoreDate.value = new Date(manifest.date).toLocaleString();
+  } catch { /* The server validates the archive and its date after upload. */ }
+}
+async function doRestore() {
+  if (!restoreFile.value) return;
+  confirmRestore.value = false; restoreBusy.value = true; restoreError.value = ''; restoreMessage.value = '';
+  try {
+    await api.uploadFullBackup<FullRestoreQueued>(restoreFile.value, restorePassword.value);
+    restorePassword.value = ''; restoreFile.value = null;
+    await refreshPending();
+  } catch (err) { restoreError.value = "Couldn't restore: " + err.message; }
+  finally { restoreBusy.value = false; }
+}
+async function cancelPending() {
+  restoreBusy.value = true; restoreError.value = ''; restoreMessage.value = '';
+  try { await api.del('/api/full-restore'); await refreshPending(); restoreMessage.value = 'Pending restore cancelled.'; }
+  catch (err) { restoreError.value = "Couldn't cancel: " + err.message; }
+  finally { restoreBusy.value = false; }
+}
 const included = computed(() => [
   'Your chats, with tool output and token usage',
   ...(session.can(FEATURE.FOLDERS) ? ['Folders and their instructions'] : []),
@@ -78,15 +147,51 @@ async function onFile() {
   }
 }
 
-const { isOpen } = usePanel(PANEL.DATA, { onOpen: () => { exportMsg.value = ''; importErr.value = ''; result.value = null; } });
+const { isOpen } = usePanel(PANEL.DATA, { onOpen: () => { exportMsg.value = ''; importErr.value = ''; result.value = null; void refreshPending(); if (manager.value) void loadFullInfo(); } });
 </script>
 
 <template>
   <section :id="PANEL.DATA" class="set-panel" :class="{ open: isOpen }" aria-label="Data">
     <div class="panel-head"><h2>Data</h2></div>
     <div class="settings-content">
+      <section v-if="manager" class="set-group">
+        <header><h3>Full backup</h3><p>Chats, images, files, settings, keys, R2 connection and accounts.</p></header>
+        <p class="data-note">Files in R2 stay in R2. Environment variables are not included. A forgotten password cannot be recovered.</p>
+        <div class="set-grid">
+          <div><label for="fullBackupIncludeFiles">Include files</label><Switch id="fullBackupIncludeFiles" :on="includeFiles" label="Include files" :toggle="async (next: boolean) => { includeFiles = next; }" />
+            <small>{{ includeFiles ? fileNote : 'Files stay out of the backup. Restoring it keeps the files already on that installation; on another computer they are listed but cannot be opened.' }}</small></div>
+          <div><label for="fullBackupEstimate">Estimated size</label><output id="fullBackupEstimate">{{ backupBytes === null ? '—' : 'About ' + sizeText(backupBytes) }}</output>
+            <small v-if="sizeWarning" role="status">{{ sizeWarning }}</small></div>
+        </div>
+        <div class="set-grid">
+          <div><label for="fullBackupPassword">Password</label><input id="fullBackupPassword" v-model="fullPassword" type="password" autocomplete="new-password">
+            <small>{{ fullPassword && fullPassword.length < 8 ? 'Use at least 8 characters.' : 'At least 8 characters.' }}</small></div>
+          <div><label for="fullBackupRepeat">Repeat password</label><input id="fullBackupRepeat" v-model="fullRepeat" type="password" autocomplete="new-password">
+            <small v-if="fullRepeat && fullRepeat !== fullPassword">Passwords do not match.</small></div>
+        </div>
+        <div class="pw-actions"><button type="button" class="primary" :disabled="!passwordValid || fullBusy" @click="downloadFull">{{ fullBusy ? 'Preparing…' : 'Download full backup' }}</button>
+          <span class="pw-msg" role="status">{{ fullMessage }}</span></div>
+      </section>
+      <section v-if="manager" class="set-group">
+        <header><h3>Restore</h3><p>Replaces this installation's data and settings with the backup's. The current ones are kept in a pre-restore folder. Only restore a backup you made.</p></header>
+        <div class="pw-actions"><button type="button" :disabled="restoreBusy || !!pending" @click="restoreInput?.click()">Choose backup…</button>
+          <input ref="restoreInput" type="file" accept=".zip,application/zip" hidden @change="selectRestore">
+          <span v-if="restoreFile" class="backup-file-name">{{ restoreFile.name }}</span></div>
+        <div class="set-grid"><div><label for="restorePassword">Password</label><input id="restorePassword" v-model="restorePassword" type="password" autocomplete="new-password" :disabled="restoreBusy || !!pending"></div></div>
+        <div class="pw-actions"><button type="button" class="primary" :disabled="restoreBusy || !!pending || !restoreFile || restorePassword.length < 8" @click="confirmRestore = true">Restore</button>
+          <button v-if="pending && (pending.phase === 'ready' || pending.phase === 'interrupted')" type="button" :disabled="restoreBusy" @click="cancelPending">Cancel pending restore</button></div>
+        <p v-if="pending" class="data-note" role="status">{{ pending.phase === 'ready' ? 'Restart TinyWebUI to finish restoring.' : pending.phase === 'interrupted' ? 'The restore was interrupted and rolled back. Cancel it before trying again.' : 'A restore is ' + pending.phase + '.' }}</p>
+        <p v-if="pending && pending.includesFiles === false" class="data-note">This backup has no files. The files on this installation are kept.</p>
+        <p v-if="restoreBusy" role="status">Preparing restore…</p>
+        <p v-if="restoreMessage" role="status">{{ restoreMessage }}</p>
+        <p v-if="restoreError" role="alert">{{ restoreError }}</p>
+      </section>
+      <Modal v-if="confirmRestore && restoreFile" labelledby="restoreTitle" title="Replace and restore?" danger @close="confirmRestore = false">
+        <div class="modal-body"><p class="backup-file-name">Replace this installation using {{ restoreFile.name }}?</p><p>Backup date: {{ restoreDate }}.</p>
+          <div class="dialog-actions"><button type="button" @click="confirmRestore = false">Cancel</button><button type="button" class="primary danger-solid" @click="doRestore">Replace and restore</button></div></div>
+      </Modal>
       <section class="set-group">
-        <header><h3>Export</h3><p>One file you can keep, or import here or on another TinyWebUI.</p></header>
+        <header><h3>{{ manager ? 'Your chats (JSON)' : 'Export' }}</h3><p>One file you can keep, or import here or on another TinyWebUI.</p></header>
         <ul class="data-list">
           <li v-for="item in included" :key="item">{{ item }}</li>
         </ul>
@@ -111,3 +216,7 @@ const { isOpen } = usePanel(PANEL.DATA, { onOpen: () => { exportMsg.value = ''; 
     </div>
   </section>
 </template>
+
+<style scoped>
+.backup-file-name { min-width: 0; overflow-wrap: anywhere; }
+</style>

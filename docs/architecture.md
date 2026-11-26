@@ -53,6 +53,44 @@ never its tables. Configuration lives in files rather than the database:
 `tinywebui.config.json` for the deployment's shape, and the owner-only
 `tinywebui.secrets.json` for keys.
 
+The store can make a consistent SQLite snapshot while the database is open.
+The full-installation backup and restore routes are available to administrators;
+a staged restore is applied before the database opens on restart. Its archive module writes a ZIP with an authenticated encrypted
+payload; the current format rejects archives at the 4 GiB ZIP limit. Staging
+checks the database and its referenced local blobs before clearing sessions in
+the staged copy. A restore application primitive keeps the prior files in a
+pre-restore directory and can roll back an interrupted swap. A verified restore can be queued or cancelled;
+the queue retains this installation's data paths rather than the backup's.
+A backup can leave out the local file contents (`includeFiles: false`, the page's
+"Include files" switch, or `backup --no-files`); its manifest then says `includesFiles: false`
+(absent means true) and the R2 location markers stay. The Data panel reads the
+size of a backup with `GET /api/full-backup`, from stat calls only. Restoring such a backup
+never removes a file on the target: the swapped-in library folder holds hard links
+to the files already there (copies where links are impossible), and it lists those hashes
+in `.kept-blobs.json`, which the library sweep never deletes from, so a row the
+restored database no longer references cannot take a target file with it. A file the
+restored database names but this computer never had opens with a clear error, and an
+upload of the same content puts it back.
+Any prior SQLite WAL, shared-memory or rollback journal is kept beside the old
+database in that directory instead of being applied to the restored database.
+The staged configuration is checked against startup rules before queueing,
+and a failed swap that rolled back leaves the prior installation available.
+Older supported database schemas can be staged and migrate when opened;
+newer schemas and incomplete current blob inventories are refused.
+Its creator
+collects configuration files, local library blobs and R2 location markers,
+and the managed MCP data directory, excluding re-downloadable model bundles.
+SQLite databases in that directory are snapshotted with their WAL contents;
+their original WAL, shared-memory and rollback-journal files are excluded.
+Servers take a cooperative per-database lock so a second TinyWebUI process
+cannot apply a restore while the first still owns that database. An interrupted
+empty restore reservation is cleaned on startup; unknown files are preserved.
+The lock is a separate SQLite connection, released by the OS on process exit.
+Restore refuses symbolic links in the data it would replace or copy.
+MCP data paths must be portable file names, with no traversal, control
+characters or platform-reserved names; a backup fails if they are not.
+The Data panel wraps long backup file names in the restore form and dialog.
+
 Moving a library file into a scope that already has the same content merges it
 into the existing file. Pages, summaries and attachment references are carried
 over in the same transaction, and the destination file keeps its identity.

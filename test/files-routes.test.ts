@@ -90,7 +90,7 @@ test('a missing local blob is a clean 404, and oversized uploads get a 413 the c
     const missing = await fetch(`${base}/api/files/${file.id}/content`, { headers });
     assert.equal(missing.status, 404);
     assert.match(String(missing.headers.get('content-type')), /application\/json/);
-    assert.equal((await missing.json() as { error: string }).error, 'File blob not found');
+    assert.equal((await missing.json() as { error: string }).error, 'This file is not stored on this computer');
 
     const declared = await fetch(`${base}/api/files?name=big.txt`, { method: 'POST', headers: { ...headers, 'content-type': 'text/plain', origin: base }, body: 'x'.repeat(2 * 1024 * 1024) });
     assert.equal(declared.status, 413);

@@ -519,3 +519,11 @@ export interface ImportReply {
   theme: string | null;
   notes: string[];
 }
+/** What a full backup would carry now: local file contents, and everything else (database, settings, MCP data without models). Sizes in bytes. */
+export interface FullBackupInfo { fileCount: number; fileBytes: number; otherBytes: number }
+/** Status of an installation-wide restore staged for the next restart. */
+export interface FullRestoreStatus {
+  pending: { phase: 'preparing' | 'ready' | 'applying' | 'done' | 'interrupted'; date: string; includesFiles: boolean } | null;
+}
+export interface FullRestoreQueued { pending: true; date: string; includesFiles: boolean }
+export interface FullRestoreCancelled { cancelled: boolean }

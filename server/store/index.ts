@@ -15,6 +15,7 @@ import { ThemeStore } from './themes.ts';
 import { MemoryStore } from './memory.ts';
 import { FileStore } from './files.ts';
 import { ProjectStore } from './projects.ts';
+import { snapshotDatabase } from './full_backup.ts';
 
 export { SCHEMA_VERSION } from './schema.ts';
 export { ALL_USERS } from './scope.ts';
@@ -118,6 +119,11 @@ export class Store {
 
   schemaVersion(): number {
     return this.db.prepare('PRAGMA user_version').get()!.user_version as number;
+  }
+
+  /** Snapshot the live connection without copying a potentially incomplete WAL. */
+  snapshot(destination: string): void {
+    snapshotDatabase(this.db, destination);
   }
 
   /** Gives pre-account, unowned data to the first local administrator. */
