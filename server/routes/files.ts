@@ -1,5 +1,5 @@
 import { pipeline } from 'node:stream/promises';
-import { json, HttpError, FRAMEABLE_HEADERS } from '../http.ts';
+import { json, HttpError, RAW_TYPE } from '../http.ts';
 import { documentConnection } from '../files/library.ts';
 import { buildBody, streamChunks } from '../harness/provider.ts';
 import { FEATURE } from '../../shared/features.ts';
@@ -82,7 +82,7 @@ export function fileRoutes({ library, store, config, fileProcessing }: Pick<Rout
       // known type, and the page then gets nothing. Neither is said here.
       if (url.searchParams.has('raw')) {
         const bytes = await library.open(file.hash);
-        res.writeHead(200, { 'content-type': 'application/x-tinywebui-bytes', 'content-length': file.size, 'x-content-type-options': 'nosniff' });
+        res.writeHead(200, { 'content-type': RAW_TYPE, 'content-length': file.size, 'x-content-type-options': 'nosniff' });
         return pipeline(bytes, res);
       }
       const extension = file.name.toLowerCase().match(/\.([^.]+)$/)?.[1] || '';
@@ -92,7 +92,6 @@ export function fileRoutes({ library, store, config, fileProcessing }: Pick<Rout
       const type = inline ? file.mime : 'application/octet-stream';
       const name = encodeURIComponent(file.name).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
       const stream = await library.open(file.hash);
-      if (inline && type === 'application/pdf') for (const [key, value] of Object.entries(FRAMEABLE_HEADERS)) res.setHeader(key, value);
       res.writeHead(200, { 'content-type': type, 'content-length': file.size, 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`, 'x-content-type-options': 'nosniff' });
       await pipeline(stream, res);
     } },

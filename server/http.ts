@@ -100,6 +100,8 @@ export const SECURITY_HEADERS = {
     "style-src 'self' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob:", "object-src 'none'", "base-uri 'none'",
+    // The file viewer frames a PDF the page holds in memory; no URL may be framed.
+    'frame-src blob:',
     "frame-ancestors 'none'", "form-action 'self'"
   ].join('; '),
   'x-content-type-options': 'nosniff',
@@ -108,15 +110,8 @@ export const SECURITY_HEADERS = {
   'cross-origin-opener-policy': 'same-origin'
 };
 
-/**
- * The two framing headers, loosened for a file the page itself frames (a PDF
- * in the file viewer): its own origin may embed it, nobody else. Set over
- * SECURITY_HEADERS on that one response only.
- */
-export const FRAMEABLE_HEADERS = {
-  'content-security-policy': SECURITY_HEADERS['content-security-policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
-  'x-frame-options': 'SAMEORIGIN'
-};
+/** File bytes for the page's own code: a type no browser or download manager acts on. */
+export const RAW_TYPE = 'application/x-tinywebui-bytes';
 
 /**
  * Cross-site request forgery guard for anything that changes state. Browsers
