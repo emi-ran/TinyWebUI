@@ -52,6 +52,20 @@ test('JSON base64 and JPEG/WebP magic are accepted; invalid arguments use defaul
   }
 });
 
+test('optional reference arguments sent blank or null count as unused', async () => {
+  await withServer(async (req, res) => {
+    let body = ''; for await (const chunk of req) body += chunk;
+    assert.equal('image' in JSON.parse(body), false);
+    res.writeHead(200, { 'content-type': 'image/png' }); res.end(png);
+  }, async base => {
+    for (const unused of ['', '  ', null]) {
+      const { result, images } = await invoke(base, { prompt: 'a cat', reference: unused, image_url: unused });
+      assert.match(result, /generated/i);
+      assert.equal(images.length, 1);
+    }
+  });
+});
+
 test('rejects URL-only, invalid base64 and invalid magic without attaching', async () => {
   for (const body of [JSON.stringify({ data: [{ url: 'http://127.0.0.1/never-fetch' }] }), JSON.stringify({ data: [{ b64_json: '!!!!' }] }), JSON.stringify({ data: [{ b64_json: Buffer.from('not an image').toString('base64') }] }), 'not json']) {
     await withServer((_req, res) => res.end(body), async base => {

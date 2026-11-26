@@ -19,7 +19,7 @@ export function imageToolDef(): ToolDef {
     type: 'function',
     function: {
       name: GENERATE_IMAGE,
-      description: 'Generate or edit an image and attach it to the conversation. For an edit such as adding glasses to a cat, choose attached for the latest user message with images, or generated for the latest image generated in this chat. Use image_url only for a URL written by the user in this chat. References are sent to the image endpoint.',
+      description: 'Generate or edit an image and attach it to the conversation. When the user asks for an image to be generated, use this whatever it shows, diagrams included. It cannot make SVG: when they ask for SVG, or for a diagram or chart without asking for a generated image, draw it as an svg code fence in the reply instead. For an edit such as adding glasses to a cat, choose attached for the latest user message with images, or generated for the latest image generated in this chat. Use image_url only for a URL written by the user in this chat. References are sent to the image endpoint.',
       parameters: {
         type: 'object',
         properties: {
@@ -102,10 +102,12 @@ export async function callGenerateImage(args: ToolArgs, { config, attachImage, s
   if (typeof args.prompt !== 'string' || !args.prompt.trim()) return 'Image generation failed: a prompt is required.';
   if (!config.imageModel?.trim()) return 'Image generation failed: no image model is configured.';
   if (!attachImage) return 'Image generation failed: image attachments are unavailable for this run.';
-  const reference = args.reference ?? 'none';
+  // Some models send every optional argument, blank or null when unused.
+  const unused = (value: unknown) => value == null || (typeof value === 'string' && !value.trim());
+  const reference = unused(args.reference) ? 'none' : args.reference;
   if (reference !== 'none' && reference !== 'attached' && reference !== 'generated') return 'Image generation failed: invalid reference selection.';
-  const hasUrl = args.image_url !== undefined;
-  if (hasUrl && (typeof args.image_url !== 'string' || !args.image_url || args.image_url.length > 8192)) return 'Image generation failed: image_url must be an HTTP(S) URL of at most 8192 characters.';
+  const hasUrl = !unused(args.image_url);
+  if (hasUrl && (typeof args.image_url !== 'string' || args.image_url.length > 8192)) return 'Image generation failed: image_url must be an HTTP(S) URL of at most 8192 characters.';
   if ((reference !== 'none' || hasUrl) && (!store || !chatId || userId === undefined)) return 'Image generation failed: reference access is unavailable for this run.';
   const references: string[] = [];
   if (reference !== 'none') {

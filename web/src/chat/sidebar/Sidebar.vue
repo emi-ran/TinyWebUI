@@ -205,6 +205,27 @@ function openProject(folder: string) {
   void panels.openPanel(PANEL.PROJECT);
 }
 
+function isProjectOpen(folder: string) {
+  const project = chats.projects.find((p) => p.name === folder);
+  return panels.open === PANEL.PROJECT && !!project && chats.selectedProjectId === project.id;
+}
+
+function flipFolder(folder: string) {
+  if (chats.expanded.has(folder)) chats.expanded.delete(folder); else chats.expanded.add(folder);
+}
+
+function projectHome(folder: string) {
+  folderMenu.value = null;
+  chats.expanded.add(folder);
+  openProject(folder);
+}
+
+// One click only folds, so looking inside a project never takes the reader off their chat; a double click goes
+// to its page. The second click of that pair is skipped, or the row would fold straight back first.
+function onProjectRow(folder: string, e: MouseEvent) {
+  if (e.detail < 2) flipFolder(folder);
+}
+
 function toggleFolder(folder: string, e: Event) {
   const open = (e.target as HTMLDetailsElement).open;
   if (open) chats.expanded.add(folder); else chats.expanded.delete(folder);
@@ -411,6 +432,7 @@ function rowKey(e: KeyboardEvent, go: () => void) {
             <!-- Anchored to the heading's height, not the folder: open, the folder runs on under its chats. -->
             <div v-if="folderMenu === g.folder" class="row-anchor">
             <Popover side="right" class="row-menu folder-menu" :aria-label="`Folder “${g.folder}”`">
+              <button type="button" class="pop-item" role="menuitem" @click="projectHome(g.folder)"><Icon name="folder" /><span class="pop-name">Project home</span></button>
               <button type="button" class="pop-item" role="menuitem" @click="newChatIn(g.folder)"><Icon name="new" /><span class="pop-name">New chat here</span></button>
               <button type="button" class="pop-item" role="menuitem" @click="openFolderDialog(g.folder, 'chats')"><Icon name="folderOpen" /><span class="pop-name">Add or take out chats</span></button>
               <button type="button" class="pop-item" role="menuitem" @click="openFolderDialog(g.folder, 'edit')"><Icon name="edit" /><span class="pop-name">Name and instructions</span></button>
@@ -419,15 +441,17 @@ function rowKey(e: KeyboardEvent, go: () => void) {
             </Popover>
             </div>
             <details class="chat-folder" :open="chats.expanded.has(g.folder)" @toggle="toggleFolder(g.folder, $event)">
-              <summary class="chat-folder-heading">
+              <summary class="chat-folder-heading" :class="{ active: isProjectOpen(g.folder) }"
+                       :aria-current="isProjectOpen(g.folder) ? 'page' : undefined" @click.prevent="onProjectRow(g.folder, $event)"
+                       @dblclick.prevent="projectHome(g.folder)">
                 <Icon class="folder-icon" :name="chats.expanded.has(g.folder) ? 'folderOpen' : 'folder'" />
-                <button type="button" class="chat-folder-name project-open" @click.prevent.stop="openProject(g.folder)">{{ g.folder }}</button>
+                <span class="chat-folder-name">{{ g.folder }}</span>
                 <span v-if="chats.prompts[g.folder]" class="folder-mark" title="Has its own instructions"><Icon name="instructions" size=".75rem" /></span>
                 <span class="chat-folder-count" :aria-label="`${g.count} chats`">{{ g.count }}</span>
                 <span class="folder-actions">
                   <button class="folder-action folder-options" type="button" title="Project options"
                           :aria-label="`Options for project “${g.folder}”`" aria-haspopup="menu" :aria-expanded="folderMenu === g.folder"
-                          @click.prevent.stop="folderMenu = folderMenu === g.folder ? null : g.folder" @keydown.stop><Icon name="more" /></button>
+                          @click.prevent.stop="folderMenu = folderMenu === g.folder ? null : g.folder" @dblclick.stop @keydown.stop><Icon name="more" /></button>
                 </span>
               </summary>
               <div class="chat-folder-content">
@@ -492,7 +516,9 @@ function rowKey(e: KeyboardEvent, go: () => void) {
 </template>
 
 <style scoped>
-.project-open { border: 0; background: none; color: inherit; padding: 0; min-height: 0; text-align: left; }
+/* A double click opens the page: it must not select the name or zoom a touch screen. */
+.chat-folder-heading { user-select: none; touch-action: manipulation; }
+.chat-folder-heading.active { background: var(--accent-soft); }
 .folder-dialog-enter-active, .folder-dialog-leave-active { transition: opacity var(--t-fast) var(--ease); }
 .folder-dialog-enter-from, .folder-dialog-leave-to { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .folder-dialog-enter-active, .folder-dialog-leave-active { transition: none; } }

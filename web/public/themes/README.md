@@ -211,7 +211,11 @@ for themes:
 
 - the palette and scale variables in `web/src/styles/base.css` (`--bg`,
   `--panel`, `--line`, `--fg`, `--muted`, `--faint`, `--accent`, `--tool`,
-  `--err`, `--raise`, `--mono`, `--sans`, the `--r-*` radii and `--fs-*` sizes)
+  `--err`, `--raise`, `--mono`, `--sans`, the `--r-*` radii and `--fs-*` sizes),
+  and `--figure-filter`: the CSS filter on a reply's SVG figures, which are
+  drawn for white. The app flips it when the system is dark; a theme that is
+  dark either way sets `invert(.9) hue-rotate(180deg)`, one that is light either
+  way sets `none`
 - `<html data-theme>`, `data-busy` and `data-empty`
 - the ids `#side`, `#log`, `#wrap`, `#input`, `#send`, `#status`
 - in the transcript: `.msg.user .body` (a question), `.turn` (an answer turn),

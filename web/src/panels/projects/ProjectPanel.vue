@@ -81,7 +81,7 @@ function closed() { dialog.value = undefined; if (!project.value) panels.closeAl
 .project-instructions { display: flex; align-items: baseline; gap: .5rem; margin: .75rem 0; color: var(--muted); font-size: var(--fs-small); }
 .project-instructions p { margin: 0; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .project-instructions button { padding: 0; border: 0; background: none; }
-.project-tabs { display: flex; gap: 1rem; border-bottom: 1px solid var(--line); }
+.project-tabs { display: flex; gap: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
 .project-tabs button { background: transparent; box-shadow: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
 .project-tabs button[aria-selected="true"] { border-bottom-color: var(--fg); }
 .project-tab-forward-enter-active, .project-tab-forward-leave-active, .project-tab-back-enter-active, .project-tab-back-leave-active { transition: opacity var(--t-med) var(--ease), transform var(--t-med) var(--ease); }

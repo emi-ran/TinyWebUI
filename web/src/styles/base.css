@@ -37,6 +37,10 @@
      red reads as an error, not as "model 3". */
   --chart-1: #2a78d6; --chart-2: #eb6834; --chart-3: #1baf7a; --chart-4: #eda100;
   --chart-5: #e87ba4; --chart-6: #008300; --chart-7: #6250d6; --chart-8: #e34948;
+
+  /* A reply's SVG figure is drawn for white paper, inside an <img> that CSS
+     cannot restyle; a dark theme flips its lightness and keeps its hues. */
+  --figure-filter: none;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -45,6 +49,7 @@
     --raise: #20252f;
     --chart-1: #3987e5; --chart-2: #d95926; --chart-3: #199e70; --chart-4: #c98500;
     --chart-5: #d55181; --chart-6: #008300; --chart-7: #9085e9; --chart-8: #e66767;
+    --figure-filter: invert(.9) hue-rotate(180deg);
   }
 }
 * { box-sizing: border-box; }
@@ -551,17 +556,23 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
 .automation-switch input, .set-switch input { position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
 .automation-switch .switch-track, .set-switch .switch-track {
   /* Off is a mid grey, not the divider colour: a switch that is off must still read as a control. */
-  width:2.25rem; height:1.25rem; border-radius:var(--r-pill); background:color-mix(in srgb, var(--faint) 60%, var(--line)); position:relative; transition:background var(--t-fast, .14s);
+  width:2.25rem; height:1.25rem; border-radius:var(--r-pill); background:color-mix(in srgb, var(--faint) 60%, var(--line)); position:relative; transition:background var(--t-fast, .14s), box-shadow var(--t-fast, .14s);
 }
+/* The knob is --bg when on: --accent is near-white in the dark theme, so a white knob would vanish on it. */
 .automation-switch .switch-track::after, .set-switch .switch-track::after {
   content:''; position:absolute; top:.1875rem; left:.1875rem; width:.875rem; height:.875rem;
-  border-radius:50%; background:#fff; transition:transform var(--t-fast, .14s);
+  border-radius:50%; background:#fff; box-shadow:0 1px 2px rgb(0 0 0 / 25%); transition:transform var(--t-fast, .14s);
 }
 .automation-switch input:checked + .switch-track, .set-switch input:checked + .switch-track { background:var(--accent); }
-.automation-switch input:checked + .switch-track::after, .set-switch input:checked + .switch-track::after { transform:translateX(1rem); }
+.automation-switch input:checked + .switch-track::after, .set-switch input:checked + .switch-track::after { transform:translateX(1rem); background:var(--bg); }
 .automation-switch input:focus-visible + .switch-track, .set-switch input:focus-visible + .switch-track { box-shadow:0 0 0 3px var(--accent-soft); }
-.set-switch input:disabled { cursor:default; }
-.set-switch input:disabled + .switch-track { opacity:.5; }
+/* Hover ring only where a pointer can hover, and never over the focus ring. */
+@media (hover: hover) {
+  .automation-switch:hover input:not(:disabled):not(:focus-visible) + .switch-track,
+  .set-switch:hover input:not(:disabled):not(:focus-visible) + .switch-track { box-shadow:0 0 0 4px color-mix(in srgb, var(--fg) 10%, transparent); }
+}
+.automation-switch input:disabled, .set-switch input:disabled { cursor:default; }
+.automation-switch input:disabled + .switch-track, .set-switch input:disabled + .switch-track { opacity:.5; }
 
 /* Inline create/edit form: one column, instructions full width. */
 .automation-editor { display:flex; flex-direction:column; gap:.75rem; }
@@ -1553,7 +1564,7 @@ button.pop-item:active:not(:disabled) { transform: none; }
 .switch {
   position: relative; flex-shrink: 0; width: 2rem; height: 1.125rem; min-height: 0; padding: 0;
   border: 0; border-radius: var(--r-pill); background: var(--line); cursor: pointer;
-  transition: background var(--t-fast);
+  transition: background var(--t-fast), box-shadow var(--t-fast);
 }
 .switch::after {
   content: ""; position: absolute; top: .125rem; left: .125rem; width: .875rem; height: .875rem;
@@ -1563,7 +1574,10 @@ button.pop-item:active:not(:disabled) { transform: none; }
 .switch[aria-checked="true"] { background: var(--fg); }
 .switch[aria-checked="true"]::after { transform: translateX(.875rem); }
 .switch[aria-checked="true"]::after { background: var(--bg); }
-.switch:disabled { opacity: .5; }
+@media (hover: hover) {
+  .switch:hover:not(:disabled):not(:focus-visible) { box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 10%, transparent); }
+}
+.switch:disabled { opacity: .5; cursor: default; }
 .switch:active:not(:disabled) { transform: none; }
 
 .pop-search { margin-bottom: .375rem; min-height: 2.25rem; }
@@ -2057,6 +2071,7 @@ dialog.viewer::backdrop { background: rgb(0 0 0 / 70%); }
 .viewer-body { flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
 .viewer-body.is-image { display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--fg) 6%, var(--bg)); }
 .viewer-body.is-image img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--r-xs); }
+.viewer-body.is-image img.is-figure { background: #fff; filter: var(--figure-filter); }
 .viewer-body.is-pdf { overflow: hidden; }
 .viewer-body iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .viewer-doc { max-width: var(--measure); margin: 0 auto; padding: 1.5rem; }

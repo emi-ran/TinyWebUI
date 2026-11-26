@@ -89,10 +89,23 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'ArrowLeft') { e.preventDefault(); viewer.step(-1); }
   if (e.key === 'ArrowRight') { e.preventDefault(); viewer.step(1); }
 }
+
+// A click on empty space closes: the backdrop (the dialog itself is its target)
+// or the room around a picture. It must also have been pressed there, so a text
+// selection dragged out of the file does not close it.
+let pressed: EventTarget | null = null;
+function onPress(e: PointerEvent) {
+  const el = e.target as Element;
+  pressed = el.matches('dialog, .viewer-body.is-image') ? el : null;
+}
+function onClick(e: MouseEvent) {
+  if (pressed && e.target === pressed) viewer.close();
+  pressed = null;
+}
 </script>
 
 <template>
-  <Modal labelledby="viewerTitle" class="viewer" @close="viewer.close()">
+  <Modal labelledby="viewerTitle" class="viewer" @close="viewer.close()" @pointerdown="onPress" @click="onClick">
     <div class="viewer-frame" tabindex="-1" @keydown="onKey">
       <header class="viewer-head">
         <Icon :name="item.kind === 'image' ? 'image' : 'doc'" />
@@ -102,7 +115,7 @@ function onKey(e: KeyboardEvent) {
         <button type="button" class="icon-btn" aria-label="Close" title="Close (Esc)" @click="viewer.close()"><Icon name="x" /></button>
       </header>
       <div class="viewer-body" :class="`is-${mode}`">
-        <img v-if="mode === 'image' && item.kind === 'image'" :src="item.src" :alt="item.name">
+        <img v-if="mode === 'image' && item.kind === 'image'" :class="{ 'is-figure': item.src.startsWith('data:image/svg+xml') }" :src="item.src" :alt="item.name">
         <p v-else-if="error" class="viewer-msg" role="alert">{{ error }}</p>
         <p v-else-if="loading" class="viewer-msg">Loading…</p>
         <iframe v-else-if="mode === 'pdf'" :src="pdfUrl" :title="item.name" />
