@@ -284,7 +284,7 @@ async function mockLibrary(page, empty = false, canRead = true) {
 }
 async function projectPage(page, shape) {
   await showSidebar(page, shape);
-  await page.locator('.chat-folder-name').first().click();
+  await page.locator('.chat-folder-name').first().dblclick();
   await page.locator('#project.open').waitFor();
 }
 

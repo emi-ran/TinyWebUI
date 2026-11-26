@@ -10,7 +10,7 @@
 .math-block { display: block; max-width: 100%; overflow-x: auto; text-align: center; padding: .5rem 0; }
 .katex-error { color: var(--err); }
 .study-error { color: var(--err); font-size: var(--fs-meta); padding: .5rem .75rem; }
-.study-image { background: #fff; padding: 1rem; text-align: center; overflow: auto; }
+.study-image { background: #fff; filter: var(--figure-filter); padding: 1rem; text-align: center; overflow: auto; }
 .study-image img { max-width: 100%; height: auto; display: inline-block; }
 .study-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .75rem; margin: 1rem 0; }
 .study-card { min-width: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); padding: 1rem; overflow-wrap: anywhere; }
