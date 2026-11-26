@@ -7,6 +7,19 @@ export const FILE_KINDS = Object.freeze(['pdf', 'image', 'text', 'audio', 'docum
 export const MEMORY_MODES = Object.freeze(['shared', 'isolated'] as const);
 export const MAX_PAGES_PER_READ = 10;
 
+export function fileExtension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 ? name.slice(dot) : '';
+}
+
+export function validUploadFileName(name: unknown): name is string {
+  return typeof name === 'string' && !!name.trim() && name.trim().length <= 255 && !/[\x00-\x1f\x7f]/.test(name);
+}
+
+export function validFileName(name: unknown): name is string {
+  return validUploadFileName(name) && !/[\\/\x80-\x9f]/.test(name);
+}
+
 export type FileStatus = typeof FILE_STATUSES[number];
 export type PageStatus = typeof PAGE_STATUSES[number];
 export type ReadMode = typeof READ_MODES[number];

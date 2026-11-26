@@ -112,7 +112,7 @@ export class Store {
     this.users = new UserStore(db);
     this.themes = new ThemeStore(db);
     this.memories = new MemoryStore(db);
-    this.files = new FileStore(db, (id, userId) => this.projects.get(id, userId) !== null, this.embeddings, this.documents);
+    this.files = new FileStore(db, (id, userId) => this.projects.get(id, userId) !== null, this.embeddings, this.documents, this.messages);
     this.projects = new ProjectStore(db, { chats: this.chats, files: this.files, memories: this.memories });
   }
 

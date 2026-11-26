@@ -7,7 +7,8 @@ import { acquireTranscription, isAudioMime, transcribeAudio } from '../transcrip
 import type { Route, RouteDeps } from './types.ts';
 import type { SignedIn } from '../access/auth_gate.ts';
 import { Readable } from 'node:stream';
-import { fileKind } from '../../shared/files.ts';
+import { fileKind, fileExtension, validFileName } from '../../shared/files.ts';
+import type { RenameDocumentReply } from '../../shared/api.ts';
 
 const log = logger('retrieval');
 
@@ -113,6 +114,23 @@ export function documentRoutes({ config, retrieval, store, library }: Pick<Route
       }
       if (!doc!.existing) ingest(doc!);
       return json(res, 200, { chatId: chat.id, document: doc });
+    } },
+
+    { method: 'PATCH', path: /^\/api\/documents\/([\w.-]+)$/, feature: FEATURE.ATTACHMENTS, handle: async ({ req, res, auth, params: [id] }) => {
+      const doc = store.documents.get(id, auth.userId);
+      if (!doc) return json(res, 404, { error: 'no such document' });
+      const { name } = await readJson(req);
+      if (!validFileName(name) || fileExtension(name.trim()) !== fileExtension(doc.filename) || !name.trim().slice(0, name.trim().length - fileExtension(name.trim()).length).trim()) return json(res, 400, { error: 'A valid file name with the original extension is required' });
+      if (doc.file_id) {
+        const file = store.files.get(doc.file_id, auth.userId);
+        if (!file) return json(res, 404, { error: 'no such file' });
+        const stem = name.trim().slice(0, name.trim().length - fileExtension(name.trim()).length);
+        const fileName = stem + fileExtension(file.name);
+        if (!validFileName(fileName)) return json(res, 400, { error: 'File name is too long' });
+        try { store.files.rename(file.id, fileName, auth.userId); }
+        catch (err) { if (err instanceof Error && err.message === 'File name is too long') return json(res, 400, { error: err.message }); throw err; }
+      } else store.documents.rename(id, name.trim(), auth.userId);
+      return json(res, 200, { name: name.trim() } satisfies RenameDocumentReply);
     } },
 
     // Lets the "files" rail open a document's full extracted text -- the

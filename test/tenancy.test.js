@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { trustedServer } from './trusted-helpers.js';
 
-const { srv, as, seedChat } = await trustedServer();
+const { srv, base, as, seedChat } = await trustedServer();
 test.after(() => srv.shutdown());
 
 const alice = as({ id: 'sub-alice', email: 'alice@example.com', role: 'admin' });
@@ -78,4 +78,50 @@ test('the earlier-files picker lists only the caller\'s own, and attaching copie
   assert.equal(status, 200);
   assert.notEqual(data.document.id, bobDoc.id);
   assert.equal(data.chatId, 'bob-second');
+});
+
+test('GET /api/documents rows carry a fileId (null or string)', async () => {
+  const rows = (await bob('/api/documents')).data.documents;
+  assert.ok(rows.length > 0);
+  for (const d of rows) assert.ok(d.fileId === null || typeof d.fileId === 'string', `fileId on ${d.id}`);
+});
+
+test('renaming files and documents preserves extensions and ownership', async () => {
+  const linked = (await bob(`/api/documents/${bobDoc.id}`)).data;
+  assert.ok(linked.fileId);
+  const filePath = `/api/files/${linked.fileId}`;
+  const docPath = `/api/documents/${bobDoc.id}`;
+  for (const path of [filePath, docPath]) {
+    assert.equal((await alice(path, { method: 'PATCH', body: { name: 'stolen.txt' } })).status, 404);
+    for (const name of ['', 'changed.pdf', 'bad/name.txt', 'bad\\name.txt', 'bad\nname.txt']) {
+      assert.equal((await bob(path, { method: 'PATCH', body: { name } })).status, 400, `${path}: ${JSON.stringify(name)}`);
+    }
+  }
+  const hidden = await fetch(`${base}/api/files?name=.pdf`, { method: 'POST', headers: { 'content-type': 'application/pdf', 'x-tinysuite-user-id': 'sub-bob', 'x-tinysuite-email': 'bob@example.com' }, body: 'hidden' });
+  const hiddenPath = `/api/files/${(await hidden.json()).file.id}`;
+  assert.equal((await bob(hiddenPath, { method: 'PATCH', body: { name: 'renamed.txt' } })).status, 400);
+  assert.equal((await bob(hiddenPath, { method: 'PATCH', body: { name: 'renamed.pdf' } })).status, 200);
+  assert.equal((await bob(filePath, { method: 'PATCH', body: { name: 'new.txt' } })).status, 200);
+  assert.equal((await bob(docPath)).data.filename, 'new.txt');
+  assert.equal((await bob(docPath, { method: 'PATCH', body: { name: 'again.txt' } })).status, 200);
+  assert.equal((await bob('/api/files')).data.files.find(f => f.id === linked.fileId).name, 'again.txt');
+  const standalone = (await bob('/api/chats/rename-pending/documents', { method: 'POST', body: {
+    filename: 'pending.txt', mime: 'text/plain', dataBase64: Buffer.from('unique pending rename').toString('base64')
+  } })).data.document;
+  const standalonePath = `/api/documents/${standalone.id}`;
+  assert.equal((await alice(standalonePath, { method: 'PATCH', body: { name: 'x.txt' } })).status, 404);
+  assert.equal((await bob(standalonePath, { method: 'PATCH', body: { name: 'renamed.txt' } })).status, 200);
+  assert.equal((await bob(standalonePath)).data.filename, 'renamed.txt');
+});
+
+
+test('page text is ordered and private to the file owner', async () => {
+  const upload = await fetch(`${base}/api/files?name=private.pdf`, { method: 'POST', headers: { 'content-type': 'application/pdf', 'x-tinysuite-user-id': 'sub-bob', 'x-tinysuite-email': 'bob@example.com' }, body: 'pdf' });
+  assert.equal(upload.status, 200);
+  const fileId = (await upload.json()).file.id;
+  for (const page of [2, 1]) assert.equal((await bob(`/api/files/${fileId}/pages/${page}`, { method: 'PUT', body: { text: `text ${page}`, needsImage: false } })).status, 200);
+  const own = await bob(`/api/files/${fileId}/pages/text/1`);
+  assert.equal(own.status, 200);
+  assert.deepEqual(own.data.pages.map(p => [p.page, p.text]), [[1, 'text 1'], [2, 'text 2']]);
+  assert.equal((await alice(`/api/files/${fileId}/pages/text/1`)).status, 404);
 });

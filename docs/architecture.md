@@ -56,6 +56,16 @@ never its tables. Configuration lives in files rather than the database:
 Moving a library file into a scope that already has the same content merges it
 into the existing file. Pages, summaries and attachment references are carried
 over in the same transaction, and the destination file keeps its identity.
+Renaming a library file updates its linked document names in the same transaction,
+preserving each extension; for a chat's image it also renames the message images
+that hold the same bytes. Old message attachment notes keep their original text;
+content-addressed blobs, passages and embeddings do not move or change. A document
+with no library file is renamed alone. Only a person renames: no model tool does.
+
+The Space page lists library files and chat attachments (documents and images) as
+one list, with one row for a file that is both. A document pairs with its library
+file by the stored file id. A message image stores no such id, so it pairs by chat
+and name, which is why a rename has to reach the message.
 
 A project is a folder with a stable ID and a memory mode. Shared is the default;
 isolated projects restrict model access to their own chats, memories and files,
@@ -205,7 +215,10 @@ not part of `npm test`; run it before shipping a change to the page.
     `blob:` URL, the only thing the CSP lets the page frame). The bytes come
     from `?raw=1`, which names no file and no known type, so a download manager
     does not take the PDF over; Download is the ordinary request, and may be
-    taken;
+    taken. When there is extracted text, a PDF / Text switch shows it page by
+    page, with a button that copies it; the viewer requests and displays pages
+    in batches of 25, including unread and failed page states. A `.pdf` document
+    whose bytes are not a PDF is shown as its text;
   - any other file as the text the model reads, with the original one
     Download away.
 

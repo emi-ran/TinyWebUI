@@ -3,10 +3,37 @@
 // attached to another chat; documents from before that fall back to the text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { Store, ALL_USERS } from '../server/store/index.ts';
 import { servingFor } from '../server/files/documents.ts';
 
 const blobs = (store) => store.db.prepare('SELECT COUNT(*) AS n FROM document_blobs').get().n;
+
+test('renaming a library file updates linked document stems and keeps each extension', () => {
+  const store = new Store(':memory:');
+  const chat = store.chats.create({}, null);
+  const file = store.files.add({ projectId: null, name: 'old.txt', mime: 'text/plain', kind: 'text', hash: 'abc', size: 1, storage: 'local', source: 'upload' }, null).file;
+  const a = store.documents.add(chat.id, { filename: 'old.txt', content: 'a' });
+  const b = store.documents.add(chat.id, { filename: 'other.pdf', content: 'b' });
+  store.documents.linkFile(a.id, file.id, null); store.documents.linkFile(b.id, file.id, null);
+  store.files.rename(file.id, 'new.txt', null);
+  assert.equal(store.documents.get(a.id, null).filename, 'new.txt');
+  assert.equal(store.documents.get(b.id, null).filename, 'new.pdf');
+  assert.equal(store.files.get(file.id, null).hash, 'abc');
+  store.close();
+});
+
+test('renaming a library image renames the message images with the same bytes, and only those', () => {
+  const store = new Store(':memory:');
+  const chat = store.chats.create({}, null);
+  const bytes = Buffer.from('first picture'), other = Buffer.from('second picture');
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  store.messages.add(chat.id, { role: 'user', content: 'look', images: [bytes, other].map(b => ({ mime: 'image/png', data: b.toString('base64'), filename: 'image.png' })) });
+  const file = store.files.add({ projectId: null, name: 'image.png', mime: 'image/png', kind: 'image', hash, size: bytes.length, storage: 'local', source: 'upload', chatId: chat.id }, null).file;
+  store.files.rename(file.id, 'diagram.png', null);
+  assert.deepEqual(store.messages.imageLibrary(null).map(i => i.filename).sort(), ['diagram.png', 'image.png']);
+  store.close();
+});
 
 test('the original bytes round-trip and go away with the last document that names them', () => {
   const store = new Store(':memory:');

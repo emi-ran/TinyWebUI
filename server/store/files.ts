@@ -5,6 +5,8 @@ import { parseColumn } from './wire.ts';
 import type { FileKind, FileSource, FileStatus, PageStatus, ReadMode } from '../../shared/files.ts';
 import { CORPUS, type EmbeddingStore } from './embeddings.ts';
 import type { DocumentStore } from './documents.ts';
+import type { MessageStore } from './messages.ts';
+import { fileExtension } from '../../shared/files.ts';
 
 export interface BlobRow { hash: string; size: number; storage: 'local' | 'r2'; created_at: number }
 export interface FileRow {
@@ -31,8 +33,9 @@ export class FileStore {
   projectExists: (id: string, userId: Scope) => boolean;
   embeddings: EmbeddingStore;
   documents: DocumentStore;
-  constructor(db: DatabaseSync, projectExists: (id: string, userId: Scope) => boolean, embeddings: EmbeddingStore, documents: DocumentStore) {
-    this.db = db; this.projectExists = projectExists; this.embeddings = embeddings; this.documents = documents;
+  messages: MessageStore;
+  constructor(db: DatabaseSync, projectExists: (id: string, userId: Scope) => boolean, embeddings: EmbeddingStore, documents: DocumentStore, messages: MessageStore) {
+    this.db = db; this.projectExists = projectExists; this.embeddings = embeddings; this.documents = documents; this.messages = messages;
   }
   claimUnowned(userId: string): void { this.db.prepare('UPDATE files SET user_id = ? WHERE user_id IS NULL').run(userId); }
   add(input: NewFile, userId: Scope): { file: FileRow; existing: boolean } {
@@ -67,6 +70,17 @@ export class FileStore {
     const keys = (['name','status','error','page_count','read_mode','outline_json'] as const).filter(k => patch[k] !== undefined);
     if (keys.length) this.db.prepare(`UPDATE files SET ${keys.map(k => k+'=?').join(',')}, updated_at=? WHERE id=?`).run(...keys.map(k => patch[k] as SQLInputValue), Date.now(), id);
     return this.get(id, userId);
+  }
+  rename(id: string, name: string, userId: Scope): FileRow | null {
+    const file = this.get(id, userId); if (!file) return null;
+    this.db.exec('SAVEPOINT rename_file');
+    try {
+      this.documents.renameFileDocuments(id, name.slice(0, name.length - fileExtension(name).length), userId);
+      if (file.kind === 'image' && file.chat_id) this.messages.renameImages(file.chat_id, file.hash, name, userId);
+      const result = this.set(id, { name }, userId);
+      this.db.exec('RELEASE rename_file');
+      return result;
+    } catch (err) { this.db.exec('ROLLBACK TO rename_file'); this.db.exec('RELEASE rename_file'); throw err; }
   }
   outline(file: FileRow): unknown { return file.outline_json ? parseColumn(file.outline_json, 'object') : null; }
   move(id: string, projectId: string | null, userId: Scope): boolean {

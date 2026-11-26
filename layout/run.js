@@ -281,6 +281,12 @@ async function mockLibrary(page, empty = false, canRead = true) {
     if (u.pathname.endsWith('/read-estimate')) return route.fulfill({ json: { pages: 40, model: 'reader', estimatedInputTokens: 60000, estimatedOutputTokens: 40000 } });
     return route.continue();
   });
+  // The chat documents and images share the Space list, so the empty state empties them too.
+  if (empty) {
+    await page.route(/\/api\/(documents|images)$/, route => (route.request().method() === 'GET'
+      ? route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/documents') ? { documents: [] } : { images: [] } })
+      : route.continue()));
+  }
 }
 async function projectPage(page, shape) {
   await showSidebar(page, shape);
