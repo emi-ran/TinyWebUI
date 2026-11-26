@@ -1,0 +1,39 @@
+﻿.study-code, .study-figure, .study-quiz { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; margin: 1rem 0; min-width: 0; }
+.study-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .75rem; color: var(--muted); font-size: var(--fs-meta); background: var(--panel); }
+.study-head span, .study-head strong { min-width: 0; overflow-wrap: anywhere; }
+.study-head button { display: inline-flex; align-items: center; gap: .3rem; flex: none; }
+.study-head .ic, .study-option-status .ic { width: 1em; height: 1em; }
+.study-copy-enter-active, .study-copy-leave-active { transition: opacity var(--t-fast); }
+.study-copy-enter-from, .study-copy-leave-to { opacity: 0; }
+.study-code pre { margin: 0; border: 0; border-radius: 0; overflow-x: auto; }
+.study-copy-source { position: fixed; left: -9999px; top: 0; }
+.math-block { display: block; max-width: 100%; overflow-x: auto; text-align: center; padding: .5rem 0; }
+.katex-error { color: var(--err); }
+.study-error { color: var(--err); font-size: var(--fs-meta); padding: .5rem .75rem; }
+.study-image { background: #fff; padding: 1rem; text-align: center; overflow: auto; }
+.study-image img { max-width: 100%; height: auto; display: inline-block; }
+.study-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .75rem; margin: 1rem 0; }
+.study-card { min-width: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); padding: 1rem; overflow-wrap: anywhere; }
+.study-card h4 { margin: 0 0 .5rem; font-size: var(--fs-meta); }
+.study-card h4 span { display: inline-block; border: 1px solid var(--line); border-radius: var(--r-pill); padding: .15rem .55rem; background: var(--raise); }
+.study-card p, .study-card .md { margin: 0; white-space: pre-wrap; }
+.study-pending { color: var(--faint); font-size: var(--fs-meta); margin: .75rem 0; }
+.study-question { padding: 1rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.study-question:first-of-type { border-top: 0; }
+.study-options { display: grid; gap: .4rem; margin-top: .65rem; }
+.study-option { display: flex; justify-content: space-between; align-items: center; gap: .75rem; width: 100%; text-align: left; overflow-wrap: anywhere; transition: color var(--t-fast), border-color var(--t-fast), background var(--t-fast); }
+/* A locked question: the options nobody picked read as spent, not as open. The
+   chosen and correct ones keep their marked look (below) at full contrast. */
+.study-option[aria-disabled="true"]:not(.correct):not(.chosen) { cursor: default; color: var(--muted); border-color: var(--line); background: transparent; }
+.study-option[aria-disabled="true"]:not(.correct):not(.chosen):hover { border-color: var(--line); }
+.study-option[aria-disabled="true"]:not(.correct):not(.chosen):active:not(:disabled) { transform: none; }
+.study-option.correct { border-color: var(--ok); color: var(--ok); }
+.study-option.chosen:not(.correct) { border-color: var(--err); color: var(--err); }
+.study-option-status { display: inline-flex; align-items: center; gap: .25rem; flex: none; font-size: var(--fs-meta); }
+.study-expand { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--t-med) var(--ease); }
+.study-expand.open { grid-template-rows: 1fr; }
+.study-expand > div { overflow: hidden; min-height: 0; }
+.study-expand p { margin: .75rem 0 0; color: var(--muted); }
+.study-score { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem; border-top: 1px solid var(--line); }
+@container (max-width: 480px) { .study-cards { grid-template-columns: 1fr; } .study-option { flex-wrap: wrap; } }
+@media (prefers-reduced-motion: reduce) { .study-option, .study-expand, .study-copy-enter-active, .study-copy-leave-active { transition: none; } }

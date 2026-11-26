@@ -2,6 +2,27 @@
 
 What the page costs a browser. The latest measurement comes first; the one below it is the baseline from the move to Vue 3 + Vite. A change to how the transcript renders or streams is worth measuring again the same way.
 
+## 2026-11-26: study blocks and math
+
+Compared the page before study blocks with the current page on Windows, using headless Chromium 158. Both builds used the same current dependencies and other working-tree changes. The baseline used the `HEAD` versions of the six page files changed for the study renderer; the current build used the working tree. This isolates those page changes but is not a comparison of two complete commits.
+
+| | Before | Study blocks |
+| --- | ---: | ---: |
+| Main JS chunk, decoded / gzip | 208.18 / 69.12 kB | 220.91 / 73.46 kB |
+| Main CSS, decoded / gzip | 104.28 / 20.05 kB | 107.30 / 20.59 kB |
+| KaTeX JS, decoded / gzip | — | 263.34 / 77.47 kB, loaded on math |
+| Streaming: JavaScript | ~23 ms | ~22 ms |
+| Streaming: style recalculation | ~78 ms | ~116 ms |
+| Streaming: layout | ~96 ms | ~94 ms |
+| Streaming: all renderer tasks | ~793 ms | ~1,109 ms |
+| Reopening until the last heading | ~89 ms | ~95 ms |
+| DOM nodes, reopened | 1,577 | 2,327 |
+| JS heap, reopened | 4.90 MB | 5.98 MB |
+
+The additional nodes include the interactive code-block controls and Vue's block wrappers. Streaming style and total task time increased in this run. Reopening and timing readings varied substantially, so the differences are approximate rather than a guarantee for other machines. Currency detection and support for code inside lists and quotations followed the timing run; the chunk sizes include them, but the timing and DOM figures do not. The other lazy page chunks did not materially change in size.
+
+How: `layout/study-performance.mjs` served each built page locally and proxied ordinary API requests to a server with a fresh temporary database. A local synthetic event stream supplied the same 9,681-character answer, in 40-character chunks every 12 ms; no model provider was called. As in the method below, the answer has 30 sections with paragraphs, lists, code and tables, and CDP `Performance.getMetrics` gives streaming deltas and reopened node and heap counts after garbage collection. Three runs per build were alternated; the table gives the median. The local proxy did not compress resources, so chunk sizes are Vite's build output rather than transfer measurements. Idle page prefetch varied between runs and is excluded from the load comparison.
+
 ## 2026-11-12: marked, chat titles, the queue
 
 Measured `ef50921` (the "after" of the entry below) against `post-update-optimizations` after `1617979` (with the change below), the same way as below. The browser was Playwright's headless Chromium 158, driven from WSL Ubuntu with Node 22.23, so the absolute figures are not comparable with the table below (headless Edge on Windows); the two columns here are. Both builds used the current `node_modules`. Three runs per build, alternating.

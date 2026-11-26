@@ -23,9 +23,11 @@ import type { RestoredMessage } from '../store/messages.ts';
 import type { Scope } from '../store/scope.ts';
 import type { Role } from '../harness/types.ts';
 import { ProfileBudgetError, type Memory, type MemoryKind } from '../store/memory.ts';
+import type { MemoryMode } from '../../shared/files.ts';
 
 export const BACKUP_FORMAT = 'tinywebui-backup';
-export const BACKUP_VERSION = 1;
+// Older readers ignore project scope, so they must reject backups carrying it.
+export const BACKUP_VERSION = 2;
 
 const ROLES: readonly Role[] = ['system', 'user', 'assistant', 'tool'];
 const TASK_STATUSES: readonly TaskStatus[] = ['pending', 'in_progress', 'completed'];
@@ -41,10 +43,10 @@ export interface Backup {
   exportedAt: string;
   app: string;
   chats: BackupChat[];
-  folders?: { name: string; prompt: string }[];
+  folders?: { name: string; prompt: string; id?: string; memoryMode?: MemoryMode }[];
   automations?: BackupAutomation[];
   preferences?: { instructions: string | null; theme: string | null };
-  memories?: Memory[];
+  memories?: (Memory & { projectId?: string | null })[];
 }
 
 interface BackupChat {
@@ -137,8 +139,7 @@ export interface BackupParts {
 export function buildBackup(store: Store, chats: ChatRow[], { userId, app, parts }: { userId: Scope; app: string; parts: BackupParts | null }): Backup {
   const backup: Backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), app, chats: chats.map((c) => chatRecord(store, c)) };
   if (parts?.folders) {
-    const prompts = store.chats.folderPrompts(userId);
-    backup.folders = store.chats.listFolders(userId).map((name) => ({ name, prompt: prompts[name] || '' }));
+    backup.folders = store.projects.list(userId).map((p) => ({ name: p.name, prompt: p.prompt, id: p.id, memoryMode: p.memory_mode }));
   }
   if (parts?.automations) {
     // Only the ones whose chat is in the file: an automation posts into its chat and means nothing without it.
@@ -146,7 +147,7 @@ export function buildBackup(store: Store, chats: ChatRow[], { userId, app, parts
     backup.automations = store.automations.list(userId).filter((a) => ids.has(a.chatId))
       .map((a) => ({ chatId: a.chatId, name: a.name, prompt: a.prompt, cron: a.cron, timezone: a.timezone, enabled: a.enabled }));
   }
-  if (parts?.memories) backup.memories = store.memories.list(userId);
+  if (parts?.memories) backup.memories = store.memories.listWithProjects(userId).map(({ projectName: _name, ...memory }) => memory);
   if (parts?.preferences) backup.preferences = parts.preferences;
   return backup;
 }
@@ -286,8 +287,18 @@ export function readBackup(doc: unknown) {
     ids.add(c.originalId);
   }
   const folders = (Array.isArray(doc.folders) ? doc.folders : []).filter(isObj)
-    .map((f) => ({ name: text(f.name, 'a folder name', 200)?.trim().slice(0, 40) || '', prompt: text(f.prompt, 'a folder prompt', 20000)?.trim() || '' }))
+    .map((f) => {
+      const id = f.id === undefined ? undefined : requiredText(f.id, 'a folder id', 64);
+      if (id !== undefined && !CHAT_ID.test(id)) throw new BackupError('invalid folder id');
+      if (f.memoryMode !== undefined && f.memoryMode !== 'shared' && f.memoryMode !== 'isolated') throw new BackupError('invalid folder memory mode');
+      return { name: text(f.name, 'a folder name', 200)?.trim().slice(0, 40) || '', prompt: text(f.prompt, 'a folder prompt', 20000)?.trim() || '', id, memoryMode: f.memoryMode as MemoryMode | undefined };
+    })
     .filter((f) => f.name);
+  const folderIds = new Set<string>();
+  for (const f of folders) if (f.id) {
+    if (folderIds.has(f.id)) throw new BackupError('folder id appears twice');
+    folderIds.add(f.id);
+  }
   const automations = (Array.isArray(doc.automations) ? doc.automations : []).filter(isObj).map((a, i) => ({
     chatId: String(a.chatId ?? ''), name: requiredText(a.name, `automation ${i + 1}: name`, 120),
     prompt: requiredText(a.prompt, `automation ${i + 1}: prompt`, 12000), cron: String(a.cron ?? ''), timezone: String(a.timezone ?? '')
@@ -298,13 +309,15 @@ export function readBackup(doc: unknown) {
     theme: typeof p.theme === 'string' ? p.theme : null
   };
   if (doc.memories !== undefined && !Array.isArray(doc.memories)) throw new BackupError('memories must be a list');
-  const memories: Memory[] = (Array.isArray(doc.memories) ? doc.memories : []).map((m, i) => {
+  const memories: (Memory & { projectId: string | null })[] = (Array.isArray(doc.memories) ? doc.memories : []).map((m, i) => {
     if (!isObj(m)) throw new BackupError(`memory ${i + 1} is invalid`);
     const id = requiredText(m.id, `memory ${i + 1}: id`, 64);
     if (!CHAT_ID.test(id)) throw new BackupError(`memory ${i + 1}: invalid id`);
     const content = requiredText(m.content, `memory ${i + 1}: content`, 4000).trim();
     if (!content || (m.kind !== 'profile' && m.kind !== 'episodic') || !int(m.createdAt, 0) || !int(m.updatedAt, 0)) throw new BackupError(`memory ${i + 1} is invalid`);
-    return { id, content, kind: m.kind as MemoryKind, createdAt: m.createdAt, updatedAt: m.updatedAt };
+    const projectId = m.projectId == null ? null : requiredText(m.projectId, `memory ${i + 1}: project id`, 64);
+    if (projectId !== null && !CHAT_ID.test(projectId)) throw new BackupError(`memory ${i + 1}: invalid project id`);
+    return { id, content, kind: m.kind as MemoryKind, createdAt: m.createdAt, updatedAt: m.updatedAt, projectId };
   });
   return { chats, folders, automations, preferences, memories };
 }
@@ -351,15 +364,23 @@ export function importBackup(store: Store, doc: unknown, opts: ImportOptions): I
   }
 
   const knownFolders = new Set(store.chats.listFolders(userId));
+  const projectIds = new Map<string, string>();
   if (opts.folders) {
     const prompts = store.chats.folderPrompts(userId);
     for (const f of data.folders) {
+      const existed = knownFolders.has(f.name);
       const name = store.chats.createFolder(f.name, userId);
       if (!name) continue;
       if (!knownFolders.has(name)) result.folders++;
       knownFolders.add(name);
       // A folder's own instructions are never overwritten, only filled in where it has none.
       if (f.prompt && !prompts[name]) store.chats.updateFolder(name, { prompt: f.prompt }, userId);
+      let project = store.projects.getByName(name, userId);
+      if (!existed && project && f.memoryMode === 'isolated') {
+        store.projects.update(project.id, { memoryMode: 'isolated' }, userId);
+        project = store.projects.get(project.id, userId);
+      }
+      if (f.id && f.memoryMode && project && project.memory_mode === f.memoryMode) projectIds.set(f.id, project.id);
     }
   } else if (data.folders.length || toWrite.some((c) => c.folder)) {
     result.notes.push('Folders were left out: your role does not include folders.');
@@ -382,15 +403,18 @@ export function importBackup(store: Store, doc: unknown, opts: ImportOptions): I
   }
 
   if (opts.memories) {
-    let overLimit = 0;
+    let overLimit = 0, missingProject = 0;
     for (const m of data.memories) {
-      try { store.memories.restore(m, userId); }
+      const projectId = m.projectId ? projectIds.get(m.projectId) : null;
+      if (m.projectId && !projectId) { missingProject++; continue; }
+      try { store.memories.restore(m, userId, projectId ?? null); }
       catch (err) {
         if (!(err instanceof ProfileBudgetError)) throw err;
         overLimit++;
       }
     }
     if (overLimit) result.notes.push(`${overLimit} profile memories were skipped because the profile memory limit was reached; existing memories were not changed.`);
+    if (missingProject) result.notes.push(`${missingProject} project memories were skipped because their projects could not be restored with the same memory mode.`);
   } else if (data.memories.length) result.notes.push('Memories were left out: your role does not include memory.');
   if (data.automations.length && !opts.automations) result.notes.push('Automations were left out: your role does not include automations.');
   if (opts.automations) {

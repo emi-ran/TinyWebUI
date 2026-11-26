@@ -13,6 +13,8 @@ import { SearchStore } from './search.ts';
 import { UserStore } from './users.ts';
 import { ThemeStore } from './themes.ts';
 import { MemoryStore } from './memory.ts';
+import { FileStore } from './files.ts';
+import { ProjectStore } from './projects.ts';
 
 export { SCHEMA_VERSION } from './schema.ts';
 export { ALL_USERS } from './scope.ts';
@@ -71,6 +73,8 @@ export class Store {
   users: UserStore;
   themes: ThemeStore;
   memories: MemoryStore;
+  files: FileStore;
+  projects: ProjectStore;
 
   /**
    * `migrate: false` refuses to touch an existing database that is behind
@@ -108,6 +112,8 @@ export class Store {
     this.users = new UserStore(db);
     this.themes = new ThemeStore(db);
     this.memories = new MemoryStore(db);
+    this.files = new FileStore(db, (id, userId) => this.projects.get(id, userId) !== null, this.embeddings, this.documents);
+    this.projects = new ProjectStore(db, { chats: this.chats, files: this.files, memories: this.memories });
   }
 
   schemaVersion(): number {
@@ -123,6 +129,7 @@ export class Store {
       this.messages.claimUnownedArtifacts(userId);
       this.automations.claimUnowned(userId);
       this.memories.claimUnowned(userId);
+      this.files.claimUnowned(userId);
       if (removeUserId) this.users.removePasswordless(removeUserId);
       this.db.exec('COMMIT');
     } catch (err) { this.db.exec('ROLLBACK'); throw err; }

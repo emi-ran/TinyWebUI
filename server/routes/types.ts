@@ -15,6 +15,8 @@ import type { Runs } from '../chat/runs.ts';
 import type { Scheduler } from '../automations/scheduler.ts';
 import type { ToolDef } from '../harness/types.ts';
 import type { ConfigReply, ToolsReply } from '../../shared/api.ts';
+import type { Library } from '../files/library.ts';
+import type { FileProcessing } from '../files/processing.ts';
 
 export interface RouteContext<A extends Auth = Auth> {
   req: IncomingMessage;
@@ -55,6 +57,8 @@ export type ToolsView = ToolsReply;
  */
 export interface RouteDeps {
   store: Store;
+  library: Library;
+  fileProcessing: FileProcessing;
   runs: Runs;
   scheduler: Scheduler;
   retrieval: Retrieval;

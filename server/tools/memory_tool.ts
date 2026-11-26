@@ -93,17 +93,32 @@ async function recall(store: ToolContext['store']['memories'], userId: Scope, me
   return JSON.stringify({ memories: result });
 }
 
-export async function callMemory(name: string, args: ToolArgs, ctx: Pick<ToolContext, 'store' | 'userId' | 'budget'>, embedder: MemoryEmbedder | null = null): Promise<string> {
+export async function callMemory(name: string, args: ToolArgs, ctx: Pick<ToolContext, 'store' | 'userId' | 'budget'> & { chatId?: string }, embedder: MemoryEmbedder | null = null): Promise<string> {
   // A missing identity is not permission to access other people's memories.
   const userId: Scope = ctx.userId ?? null;
   const store = ctx.store.memories;
+  const chat = ctx.chatId ? ctx.store.chats.get(ctx.chatId, userId) : null;
+  if (ctx.chatId && !chat) return 'Error: conversation not found.';
+  const projectForTurn = () => {
+    const current = ctx.chatId ? ctx.store.chats.get(ctx.chatId, userId) : null;
+    const project = current ? ctx.store.projects.projectFor(current) : null;
+    return project?.memory_mode === 'isolated' ? project.id : null;
+  };
+  const visible = () => store.visible(userId, projectForTurn());
   if (name === MEMORY_RECALL || name === MEMORY_LIST) {
     const query = name === MEMORY_RECALL && typeof args.query === 'string' ? args.query.trim().slice(0, 2000) : '';
-    return recall(store, userId, store.list(userId), query, embedder);
+    const initial = visible();
+    const result = await recall(store, userId, initial, query, embedder);
+    if (ctx.chatId && !ctx.store.chats.get(ctx.chatId, userId)) return 'Error: conversation not found.';
+    const current = visible();
+    if (initial.length !== current.length || initial.some((m) => !current.some((n) => n.id === m.id && n.content === m.content))) {
+      return recall(store, userId, current, query, null);
+    }
+    return result;
   }
   if (name === MEMORY_DELETE) {
     if (typeof args.id !== 'string' || !args.id) return 'Error: id is required.';
-    return JSON.stringify({ deleted: store.delete(args.id, userId) });
+    return JSON.stringify({ deleted: visible().some((m) => m.id === args.id) && store.delete(args.id, userId) });
   }
   if (name === MEMORY_SAVE || name === MEMORY_UPDATE) {
     if (name === MEMORY_UPDATE && (typeof args.id !== 'string' || !args.id)) return 'Error: id is required.';
@@ -111,8 +126,9 @@ export async function callMemory(name: string, args: ToolArgs, ctx: Pick<ToolCon
     if ((name === MEMORY_SAVE || args.content !== undefined) && (!content || content.length > 4000)) return 'Error: content must be 1–4000 characters.';
     if ((name === MEMORY_SAVE || args.kind !== undefined) && args.kind !== 'profile' && args.kind !== 'episodic') return 'Error: kind must be profile or episodic.';
     try {
-      if (name === MEMORY_SAVE) return JSON.stringify(store.save(content!, args.kind as MemoryKind, userId));
-      const memory = store.update(args.id, { content, kind: args.kind as MemoryKind | undefined }, userId);
+      if (name === MEMORY_SAVE) return JSON.stringify(store.save(content!, args.kind as MemoryKind, userId, { projectId: projectForTurn() }));
+      if (!visible().some((m) => m.id === args.id)) return 'Error: memory not found.';
+      const memory = store.update(args.id, { content, kind: args.kind as MemoryKind | undefined }, userId, projectForTurn());
       return memory ? JSON.stringify({ memory }) : 'Error: memory not found.';
     } catch (err) {
       if (err instanceof ProfileBudgetError) return `Error: ${err.message}`;

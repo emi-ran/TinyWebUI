@@ -23,6 +23,9 @@ export const PANEL = Object.freeze({
   MODEL_DEFAULTS: 'model-defaults',
   CHAT: 'chat-behaviour',
   EMBEDDINGS: 'embeddings',
+  STORAGE: 'storage',
+  DOCUMENTS: 'documents',
+  PROJECT: 'project',
   ADMIN: 'admin',
   MCP: 'mcp',
   FILES: 'files'
@@ -46,6 +49,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { panel: PANEL.MODEL_DEFAULTS, label: 'Model defaults', icon: 'defaults', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
   { panel: PANEL.CHAT, label: 'Chat behaviour', icon: 'chat', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
   { panel: PANEL.EMBEDDINGS, label: 'Embeddings', icon: 'defaults', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
+  { panel: PANEL.STORAGE, label: 'Storage', icon: 'files', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
+  { panel: PANEL.DOCUMENTS, label: 'Documents', icon: 'files', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
   { panel: PANEL.ADMIN, label: 'People & roles', icon: 'admin', group: 'workspace', visible: (s) => s.can(FEATURE.ADMIN) }
 ];
 const GROUP_TITLES: Record<SettingsGroup, string> = { you: 'You', workspace: 'Workspace' };

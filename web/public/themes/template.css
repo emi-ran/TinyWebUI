@@ -23,6 +23,7 @@
   --accent-soft: color-mix(in srgb, var(--fg) 6%, transparent); /* hover and selected rows */
   --tool: #0f6e66;    /* tool calls in the transcript */
   --err: #b3261e;     /* errors */
+  --ok: #187340;
   --focus: #3b6fe0;   /* the keyboard focus ring */
 
   /* Fonts. Only ones already on the viewer's computer: a theme can't load fonts. */
@@ -52,6 +53,7 @@
     --accent: #ececef;
     --tool: #5fd4c4;
     --err: #f4a19a;
+    --ok: #78d59b;
     --focus: #86a8ff;
   }
 }

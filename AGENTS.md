@@ -21,7 +21,7 @@ A small, dependency-light chat UI for any OpenAI-compatible endpoint, with MCP t
 server/
   server.ts      wiring: builds `app`, the route table, reload and shutdown
   http.ts        json(), readJson() + body limits, security headers, static files
-  store/         the only module that talks to SQLite (see "Store" below)
+  store/         the only module that talks to SQLite, including projects and files (see "Store" below)
   routes/        one file per API area, each a list of { method, path, feature, handle };
                  types.ts (Route, RouteDeps)
   harness/       model-facing core, imports nothing from the app: agent.ts (the loop),
@@ -37,13 +37,14 @@ server/
   config/        config loading/saving and the Config type (config.ts), model catalog,
                  tool-approval rules
   automations/   scheduled runs: automation.ts (tool + cron), scheduler.ts
-  files/         turning uploads into text or wire-safe images
+  files/         documents.ts and images.ts normalize uploads; library.ts stores blobs,
+                 r2.ts handles R2, processing.ts reads scanned pages with the document model
   transfer/      export and import: backup.ts (the backup file, its checks, import that
                  never overwrites), markdown.ts (a chat as a readable transcript)
   mcp.ts         MCP client hub; mcp_serve.ts starts local servers over HTTP (serve);
                  log.ts; audit.ts; cli.ts
 bin/tinywebui.ts the CLI entry
-shared/          imported by the server and the page (events, features, usage, origins,
+shared/          imported by the server and the page (events, features, files, usage, origins,
                  settings value lists, attachment_note, declined, api: typed reply shapes);
                  imports nothing
 web/             the page: Vue 3 + TS, built by Vite (vite.config.ts) into dist/
@@ -56,13 +57,13 @@ web/             the page: Vue 3 + TS, built by Vite (vite.config.ts) into dist/
                  is its own chunk, fetched on first open or once the browser is idle,
                  and mounted only once opened (the panels store's `seen`)
   src/core/      api.ts (every JSON call), sse.ts (stream frames), md.ts (the only HTML
-                 from outside text), id.ts
+                 from outside text), study.ts, pdf_processing.ts, image_processing.ts, id.ts
   src/model/     turn_model.ts: the transcript as data, a pure reducer over stream events
                  (history replays through it too); no Vue, no DOM
   src/stores/    Pinia: session (who, can()), config, chats (sidebar), chat (the open chat,
                  its run, queue, held input), attachments, panels (PANEL), ui, theme, admin,
-                 viewer (the file open in the in-app viewer)
-  src/chat/      ChatView.vue (the chat screen), Markdown.vue (also used by panels), and
+                 viewer (the file open in the in-app viewer), file_processing (resumable PDF jobs)
+  src/chat/      ChatView.vue (the chat screen), Markdown.vue (also used by panels), StudyBlock.vue, and
                  sidebar/ (chat list with forks under their originals, folders and their
                  instructions (FolderDialog), account menu),
                  transcript/ (turns, activity, approvals, questions, outline, HistoryDialog: what an
@@ -73,7 +74,8 @@ web/             the page: Vue 3 + TS, built by Vite (vite.config.ts) into dist/
   src/panels/    one folder per panel (<name>/<Name>Panel.vue plus its parts);
                  usePanel.ts; settings/ holds the settings draft (draft.ts) and its store
                  (draft_store.ts), shared by models/, Model defaults and Chat behaviour;
-                 SettingsHead (title, status) and SaveBar (the one Save, shown while unsaved)
+                 SettingsHead (title, status) and SaveBar (the one Save, shown while unsaved);
+                 files/, projects/ and memory/ hold the library, project and memory panels
   src/auth/      sign-in and the waiting room
   src/ui/        app-agnostic widgets: Icon, Modal (given a title, the small dialogs' card),
                  Popover, Switch
@@ -127,6 +129,7 @@ See [docs/architecture.md](docs/architecture.md#page-design) for the why; the ru
 - `tinywebui.config.json` is the deployment's shape and never holds a secret: keys are `${NAME}` references or live in `tinywebui.secrets.json` (`config/secrets.ts`). The secrets file and the database are owner-only (0600).
 - Every read of user-owned rows passes a scope (`Scope`: a user id, `null`, or `ALL_USERS`); `undefined` does not compile, and throws on purpose if it gets through anyway.
 - Model-written text reaches the page as text (`{{ }}` interpolation) or through `chat/Markdown.vue`, whose `renderMarkdown` escapes first. `v-html` appears nowhere else (the sidebar's `markSnippet`, which escapes too, aside), and no `innerHTML` anywhere (a test enforces both).
+- `pdfjs-dist` is pinned to an exact version and loaded lazily through `stores/file_processing.ts`; keep its worker and assets compatible with the existing CSP, without relaxing it.
 - TS in, no build in dev: server code is `.ts` that Node strips and runs, so only erasable syntax (no `enum`, `namespace` or constructor parameter properties; `tsconfig.json` enforces it). Relative imports name the `.ts` file; type-only imports use `import type`. Types go on module boundaries: exports, factory parameters, row shapes. Outside JSON stays `unknown`/loose until it is checked; prefer narrowing to `!` and `as`, and say why when one is needed. `shared/` is the same kind of `.ts`, imported by both sides. The page (`web/`) is TS that Vite strips, checked by `vue-tsc` (on TypeScript 6, since vue-tsc needs the classic compiler API that TypeScript 7 dropped); the same erasable-syntax rule holds there. The page must work under the server's CSP (`script-src 'self'`, `style-src 'self'`, no `unsafe-*`): no runtime template compiler, no inline scripts or `style` attributes in markup (Vue `:style` bindings are fine).
 - File names: modules are snake_case (`tool_executor.ts`, `turn_model.ts`), Vue components PascalCase (`ChatView.vue`), and tests are named in kebab-case after what they check (`page-structure.test.js`).
 - The page's measured cost (download, DOM size, memory, streaming CPU) is in `docs/performance.md`, with the method. A change to how the transcript renders or streams is measured again that way, and the doc updated if the numbers move.

@@ -6,12 +6,14 @@ import { CORPUS } from '../store/index.ts';
 import { acquireTranscription, isAudioMime, transcribeAudio } from '../transcription.ts';
 import type { Route, RouteDeps } from './types.ts';
 import type { SignedIn } from '../access/auth_gate.ts';
+import { Readable } from 'node:stream';
+import { fileKind } from '../../shared/files.ts';
 
 const log = logger('retrieval');
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-export function documentRoutes({ config, retrieval, store }: Pick<RouteDeps, 'config' | 'retrieval' | 'store'>): Route[] {
+export function documentRoutes({ config, retrieval, store, library }: Pick<RouteDeps, 'config' | 'retrieval' | 'store' | 'library'>): Route[] {
   // Uploads and attaches land before the first message exists, so the chat is
   // created lazily, the same way /api/chat does for a brand-new conversation.
   // Null when the id is someone else's: "no such chat", never a key clash.
@@ -70,6 +72,13 @@ export function documentRoutes({ config, retrieval, store }: Pick<RouteDeps, 'co
       const already = store.documents.findInChat(chat.id, buf);
       if (already) return json(res, 200, { chatId: chat.id, document: already });
       const doc = store.documents.add(chat.id, { filename: String(filename), mime: typeof mime === 'string' && mime ? mime : null, content: text, original: typeof mime === 'string' && isAudioMime(mime) && config().transcriptionModel?.trim() ? undefined : buf }, retrieval.passageSettings());
+      if (!chat.folder && store.messages.nextSeq(chat.id) === 0) store.documents.markPending(doc.id, auth.userId);
+      if (chat.folder || store.messages.nextSeq(chat.id) > 0) try {
+        const type = typeof mime === 'string' && mime ? mime : 'application/octet-stream';
+        const saved = await library.save(Readable.from([buf]), { projectId: store.projects.projectFor(chat)?.id ?? null,
+          chatId: chat.id, name: String(filename), mime: type, kind: fileKind(type, String(filename)), source: 'upload' }, auth.userId);
+        store.documents.linkFile(doc.id, saved.id, auth.userId);
+      } catch { log.warn('chat document could not be saved to the file library; the chat attachment was kept'); }
       ingest(doc);
       return json(res, 200, { chatId: chat.id, document: doc });
     } },
@@ -91,6 +100,17 @@ export function documentRoutes({ config, retrieval, store }: Pick<RouteDeps, 'co
       const chat = chatFor(chatId, auth, source.filename);
       if (!chat) return json(res, 404, { error: 'no such chat' });
       const doc = store.documents.copyToChat(documentId, chat.id, auth.userId, retrieval.passageSettings());
+      if (doc && !doc.existing && !chat.folder && store.messages.nextSeq(chat.id) === 0) store.documents.markPending(doc.id, auth.userId);
+      if (doc && !doc.existing && source.file_id && (chat.folder || store.messages.nextSeq(chat.id) > 0)) {
+        try {
+          const sourceFile = store.files.get(source.file_id, auth.userId), original = store.documents.original(source.id, auth.userId);
+          if (sourceFile && original) {
+            const saved = await library.save(Readable.from([original]), { projectId: store.projects.projectFor(chat)?.id ?? null,
+              chatId: chat.id, name: source.filename, mime: source.mime || 'application/octet-stream', kind: sourceFile.kind, source: 'upload' }, auth.userId);
+            store.documents.linkFile(doc.id, saved.id, auth.userId);
+          }
+        } catch { log.warn('reattached document could not be saved to the file library; the chat attachment was kept'); }
+      }
       if (!doc!.existing) ingest(doc!);
       return json(res, 200, { chatId: chat.id, document: doc });
     } },
@@ -102,7 +122,7 @@ export function documentRoutes({ config, retrieval, store }: Pick<RouteDeps, 'co
     { method: 'GET', path: /^\/api\/documents\/([\w.-]+)$/, feature: FEATURE.ATTACHMENTS, handle: ({ res, auth, params: [id] }) => {
       const doc = store.documents.get(id, auth.userId);
       if (!doc) return json(res, 404, { error: 'no such document' });
-      return json(res, 200, { filename: doc.filename, mime: doc.mime, content: doc.content });
+      return json(res, 200, { filename: doc.filename, mime: doc.mime, content: doc.content, fileId: doc.file_id });
     } },
 
     // What the file viewer opens: the file as uploaded. Documents stored

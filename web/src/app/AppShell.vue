@@ -78,6 +78,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
               :aria-expanded="ui.narrow ? ui.drawerOpen : !ui.collapsed" @click="onMenu">
         <Icon name="sidebar" />
       </button>
+      <component :is="LAZY[PANEL.PROJECT]" v-if="panels.seen.has(PANEL.PROJECT)" />
       <component :is="LAZY[PANEL.FILES]" v-if="panels.seen.has(PANEL.FILES)" />
       <component :is="LAZY[PANEL.MCP]" v-if="panels.seen.has(PANEL.MCP)" />
       <ChatView />

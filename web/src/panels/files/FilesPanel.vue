@@ -18,6 +18,7 @@ import { usePanels, PANEL } from '../../stores/panels.ts';
 import { useViewer } from '../../stores/viewer.ts';
 import type { Doc } from '../../model/turn_model.ts';
 import Icon from '../../ui/Icon.vue';
+import LibraryTable from './LibraryTable.vue';
 import { usePanel } from '../usePanel.ts';
 
 type DocRow = Doc & { mime: string | null, created_at: number, chatId: string, chatTitle: string };
@@ -106,13 +107,15 @@ async function useImage(i: ImageRow) {
 </script>
 
 <template>
-  <section id="files" :class="{ open: isOpen }" aria-label="Files">
+  <section id="files" :class="{ open: isOpen }" aria-label="Space">
     <div class="panel-head">
-      <h2>Files</h2>
-      <span v-if="rows" class="files-count">{{ rows.length }}</span>
-      <button type="button" class="icon-btn panel-close" aria-label="Close Files" title="Close" @click="toNewChat"><Icon name="x" /></button>
+      <h2>Space</h2>
+      <button type="button" class="icon-btn panel-close" aria-label="Close Space" title="Close" @click="toNewChat"><Icon name="x" /></button>
     </div>
     <div class="files-content">
+      <LibraryTable v-if="canDocs" :active="isOpen" />
+      <template v-if="rows && rows.length">
+      <h3>Earlier attachments</h3>
       <input v-model="filter" class="files-filter" type="search" autocomplete="off"
              placeholder="Filter by name, type or chat" aria-label="Filter files">
       <div v-if="error" class="pop-note pop-warn files-error">{{ error }}</div>
@@ -156,6 +159,7 @@ async function useImage(i: ImageRow) {
           </tr>
         </tbody>
       </table>
+      </template>
     </div>
   </section>
 </template>

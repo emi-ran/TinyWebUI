@@ -20,6 +20,9 @@ export interface Secrets {
   apiKey?: string;
   imageApiKey?: string;
   transcriptionApiKey?: string;
+  r2AccessKeyId?: string;
+  r2SecretAccessKey?: string;
+  documentModelApiKey?: string;
   embeddingApiKey?: string;
   sessionSecret?: string;
   googleClientSecret?: string;

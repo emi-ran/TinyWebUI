@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { FEATURE } from '../../../../shared/features.ts';
+import { stripStudySnippet } from '../../../../shared/study_results.ts';
 import { markSnippet } from '../../core/md.ts';
 import { useSession } from '../../stores/session.ts';
 import { useChats, type ChatRow, type SearchHit } from '../../stores/chats.ts';
@@ -115,7 +116,7 @@ type Group = { folder: string | null, rows: Row[], count: number };
 // itself is what shows you are there.
 const isDraft = computed(() => !chat.chatId && !chat.loading);
 // Files and MCP sit over the chat, so while one is open it is where you are, not the chat.
-const pageOpen = computed(() => panels.open === PANEL.FILES || panels.open === PANEL.MCP);
+const pageOpen = computed(() => panels.open === PANEL.FILES || panels.open === PANEL.MCP || panels.open === PANEL.PROJECT);
 const onNewChat = computed(() => isDraft.value && !pageOpen.value);
 
 // Pinned chats leave their folder and day for a section of their own above
@@ -197,6 +198,13 @@ const canFolder = computed(() => session.can(FEATURE.FOLDERS));
 const empty = computed(() => !chats.chats.length && !chats.folders.length);
 const currentId = computed(() => (pageOpen.value ? null : chat.loading || chat.chatId));
 
+function openProject(folder: string) {
+  const project = chats.projects.find((p) => p.name === folder);
+  if (!project) return;
+  chats.selectedProjectId = project.id;
+  void panels.openPanel(PANEL.PROJECT);
+}
+
 function toggleFolder(folder: string, e: Event) {
   const open = (e.target as HTMLDetailsElement).open;
   if (open) chats.expanded.add(folder); else chats.expanded.delete(folder);
@@ -210,11 +218,11 @@ const SEARCH_ROLE_LABEL: Record<string, string> = { user: 'You', assistant: 'Ass
 // title alone shows, with the match marked in it.
 const plainText = (s: string) => s.replace(/[‹›…]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const repeatsTitle = (r: SearchHit) => {
-  const snippet = plainText(r.snippet);
+  const snippet = plainText(stripStudySnippet(r.snippet));
   return !snippet || plainText(r.chatTitle).includes(snippet);
 };
 // The snippet carries the marks; it can stand in for a title it spells out whole.
-const titleIsSnippet = (r: SearchHit) => plainText(r.chatTitle) === plainText(r.snippet) && !r.snippet.includes('…');
+const titleIsSnippet = (r: SearchHit) => plainText(r.chatTitle) === plainText(stripStudySnippet(r.snippet)) && !r.snippet.includes('…');
 // Results show from the first keystroke; until the ones for this query land,
 // the last ones stay, dimmed, under "Searching…", rather than passing as current.
 const searching = computed(() => Boolean(chats.query.trim()));
@@ -357,7 +365,7 @@ function rowKey(e: KeyboardEvent, go: () => void) {
                 :aria-current="onNewChat ? 'page' : undefined" @click="newChat"><Icon name="new" /><span>New chat</span></button>
         <button v-if="showFiles" id="toggle-files" class="nav-item" type="button"
                 :class="{ active: panels.open === PANEL.FILES }" @click="panels.toggle(PANEL.FILES)">
-          <Icon name="files" /><span>Files</span>
+          <Icon name="files" /><span>Space</span>
         </button>
         <button v-if="showMcp" id="toggle-mcp" class="nav-item" type="button"
                 :class="{ active: panels.open === PANEL.MCP }" @click="panels.toggle(PANEL.MCP)">
@@ -376,12 +384,12 @@ function rowKey(e: KeyboardEvent, go: () => void) {
             <div class="t">
               <div class="hit-title">
                 <!-- markSnippet escapes everything but its own <mark>. -->
-                <span v-if="titleIsSnippet(r)" class="hit-name" v-html="markSnippet(r.snippet.trim())" />
+                <span v-if="titleIsSnippet(r)" class="hit-name" v-html="markSnippet(stripStudySnippet(r.snippet).trim())" />
                 <span v-else class="hit-name">{{ r.chatTitle }}</span>
                 <span v-if="r.matches > 1" class="hit-count" :title="`${r.matches} messages in this chat match`">{{ r.matches }} matches</span>
               </div>
               <div v-if="!repeatsTitle(r)" class="hit-snippet">
-                <span class="hit-who">{{ SEARCH_ROLE_LABEL[r.role] || r.role }}:</span> <span v-html="markSnippet(r.snippet)" />
+                <span class="hit-who">{{ SEARCH_ROLE_LABEL[r.role] || r.role }}:</span> <span v-html="markSnippet(stripStudySnippet(r.snippet))" />
               </div>
             </div>
           </div>
@@ -392,10 +400,10 @@ function rowKey(e: KeyboardEvent, go: () => void) {
             <div class="side-label"><span>Pinned</span></div>
             <ChatItem v-for="c in pinned" :key="`pin:${c.id}`" :chat="c" :active="c.id === currentId" @open="openChat(c.id)" />
           </template>
-          <template v-if="folderGroups.length">
+          <template v-if="folderGroups.length || canFolder">
             <div class="side-label">
-              <span>Folders</span>
-              <button v-if="canFolder" id="newFolder" class="icon-btn" type="button" aria-label="New folder" title="New folder"
+              <span>Projects</span>
+              <button v-if="canFolder" id="newFolder" class="icon-btn" type="button" aria-label="New project" title="New project"
                       @click="openFolderDialog(null, 'new')"><Icon name="folderPlus" /></button>
             </div>
             <div v-for="g in folderGroups" :key="g.folder" class="chat-folder-wrap" :class="{ 'menu-open': folderMenu === g.folder }">
@@ -407,18 +415,18 @@ function rowKey(e: KeyboardEvent, go: () => void) {
               <button type="button" class="pop-item" role="menuitem" @click="openFolderDialog(g.folder, 'chats')"><Icon name="folderOpen" /><span class="pop-name">Add or take out chats</span></button>
               <button type="button" class="pop-item" role="menuitem" @click="openFolderDialog(g.folder, 'edit')"><Icon name="edit" /><span class="pop-name">Name and instructions</span></button>
               <hr class="pop-sep">
-              <button type="button" class="pop-item pop-danger" role="menuitem" @click="openFolderDialog(g.folder, 'delete')"><Icon name="trash" /><span class="pop-name">Delete folder</span></button>
+              <button type="button" class="pop-item pop-danger" role="menuitem" @click="openFolderDialog(g.folder, 'delete')"><Icon name="trash" /><span class="pop-name">Delete project</span></button>
             </Popover>
             </div>
             <details class="chat-folder" :open="chats.expanded.has(g.folder)" @toggle="toggleFolder(g.folder, $event)">
               <summary class="chat-folder-heading">
                 <Icon class="folder-icon" :name="chats.expanded.has(g.folder) ? 'folderOpen' : 'folder'" />
-                <span class="chat-folder-name">{{ g.folder }}</span>
+                <button type="button" class="chat-folder-name project-open" @click.prevent.stop="openProject(g.folder)">{{ g.folder }}</button>
                 <span v-if="chats.prompts[g.folder]" class="folder-mark" title="Has its own instructions"><Icon name="instructions" size=".75rem" /></span>
                 <span class="chat-folder-count" :aria-label="`${g.count} chats`">{{ g.count }}</span>
                 <span class="folder-actions">
-                  <button class="folder-action folder-options" type="button" title="Folder options"
-                          :aria-label="`Options for folder “${g.folder}”`" aria-haspopup="menu" :aria-expanded="folderMenu === g.folder"
+                  <button class="folder-action folder-options" type="button" title="Project options"
+                          :aria-label="`Options for project “${g.folder}”`" aria-haspopup="menu" :aria-expanded="folderMenu === g.folder"
                           @click.prevent.stop="folderMenu = folderMenu === g.folder ? null : g.folder" @keydown.stop><Icon name="more" /></button>
                 </span>
               </summary>
@@ -439,15 +447,12 @@ function rowKey(e: KeyboardEvent, go: () => void) {
           <!-- With no folders yet, New folder rides on the first heading there is. -->
           <div v-if="!looseRows.length && !folderGroups.length" class="side-label">
             <span>Chats</span>
-            <button v-if="canFolder" id="newFolder" class="icon-btn" type="button" aria-label="New folder" title="New folder"
-                    @click="openFolderDialog(null, 'new')"><Icon name="folderPlus" /></button>
           </div>
           <div v-if="empty" class="empty">No saved chats yet</div>
           <template v-for="(row, i) in looseRows" :key="row.key">
             <div v-if="row.kind === 'heading'" class="side-label">
               <span>{{ row.label }}</span>
-              <button v-if="i === 0 && canFolder && !folderGroups.length" id="newFolder" class="icon-btn" type="button" aria-label="New folder" title="New folder"
-                      @click="openFolderDialog(null, 'new')"><Icon name="folderPlus" /></button>
+
             </div>
             <ChatItem v-else :chat="row.chat" :depth="row.depth" :active="row.chat.id === currentId"
                       @open="openChat(row.chat.id)" />
@@ -482,6 +487,13 @@ function rowKey(e: KeyboardEvent, go: () => void) {
     </div>
     <div id="side-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize chat history"
          title="Drag to resize, double-click to reset" @pointerdown="startResize" @dblclick="resetSideWidth" @keydown="resizeKey" />
-    <FolderDialog v-if="folderDialog" :folder="folderDialog.folder" :mode="folderDialog.mode" @close="folderDialog = undefined" />
+    <Transition name="folder-dialog"><FolderDialog v-if="folderDialog" :folder="folderDialog.folder" :mode="folderDialog.mode" @close="folderDialog = undefined" /></Transition>
   </aside>
 </template>
+
+<style scoped>
+.project-open { border: 0; background: none; color: inherit; padding: 0; min-height: 0; text-align: left; }
+.folder-dialog-enter-active, .folder-dialog-leave-active { transition: opacity var(--t-fast) var(--ease); }
+.folder-dialog-enter-from, .folder-dialog-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .folder-dialog-enter-active, .folder-dialog-leave-active { transition: none; } }
+</style>

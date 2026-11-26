@@ -33,6 +33,7 @@ export interface ChatRow {
 
 export type ChatListing = Pick<ChatRow, 'id' | 'title' | 'updated_at' | 'epoch' | 'boundary_seq' | 'folder' | 'unread_at' | 'parent_id' | 'fork_seq' | 'pinned_at'>;
 export type ChatPatch = Partial<Pick<ChatRow, 'title' | 'epoch' | 'boundary_seq' | 'window_seq' | 'checkpoint_json'>>;
+export interface FolderRow { id: string; name: string; user_id: string | null; prompt: string; memory_mode: 'shared' | 'isolated'; created_at: number }
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed';
 export interface Task { id: string; title: string; status: TaskStatus; created_at: number; updated_at: number }
@@ -191,8 +192,9 @@ export class ChatStore {
     const owner = ownerOf(userId);
     this.db.exec('BEGIN');
     try {
+      const folder = chat.folder ? this.createFolder(chat.folder, owner) : null;
       this.db.prepare(`INSERT INTO chats (id, title, created_at, updated_at, user_id, folder, tags_json, parent_id, fork_seq, epoch, window_seq, checkpoint_json, pinned_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(chat.id, chat.title, chat.createdAt, chat.updatedAt, owner, chat.folder, chat.tagsJson,
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(chat.id, chat.title, chat.createdAt, chat.updatedAt, owner, folder, chat.tagsJson,
         chat.parentId, chat.forkSeq, chat.epoch, chat.windowSeq, chat.checkpointJson, chat.pinnedAt);
       for (const m of chat.messages) {
         const artifactId = m.artifact ? this.messages.restoreArtifact(chat.id, m.artifact, owner) : null;
@@ -238,10 +240,12 @@ export class ChatStore {
   }
 
   organize(id: string, { folder = null, tags }: { folder?: unknown; tags?: unknown } = {}, userId: Scope): ChatRow | null {
-    if (!this.get(id, userId)) return null;
+    const chat = this.get(id, userId);
+    if (!chat) return null;
     const clean = (items: unknown, max: number) => [...new Set((Array.isArray(items) ? items : [])
       .map((v) => String(v).trim().slice(0, max)).filter(Boolean))].slice(0, 10);
     const cleanFolder = folder == null ? null : String(folder).trim().slice(0, 40) || null;
+    if (cleanFolder) this.createFolder(cleanFolder, chat.user_id);
     const tagsJson = tags === undefined ? null : JSON.stringify(clean(tags, 32));
     const result = this.db.prepare('UPDATE chats SET folder = ?, tags_json = COALESCE(?, tags_json) WHERE id = ?')
       .run(cleanFolder, tagsJson, id);
@@ -253,6 +257,16 @@ export class ChatStore {
   listFolders(userId: Scope): string[] {
     const s = scope(userId);
     return this.db.prepare(`SELECT name FROM folders WHERE ${s.sql}`).all(...s.params).map((r) => r.name as string).sort((a, b) => a.localeCompare(b));
+  }
+
+  folderRows(userId: Scope): FolderRow[] {
+    const s = scope(userId);
+    return this.db.prepare(`SELECT id,name,user_id,prompt,memory_mode,created_at FROM folders WHERE ${s.sql} ORDER BY name`).all(...s.params) as unknown as FolderRow[];
+  }
+
+  setFolderMemoryMode(id: string, mode: FolderRow['memory_mode'], userId: Scope): void {
+    const s = scope(userId);
+    this.db.prepare(`UPDATE folders SET memory_mode = ? WHERE id = ? AND ${s.sql}`).run(mode, id, ...s.params);
   }
 
   /** The folders that have instructions of their own: name -> prompt. */
@@ -283,15 +297,15 @@ export class ChatStore {
     const to = rename === undefined ? name : rename.trim().slice(0, 40);
     if (!to) return 'missing';
     if (to !== name && has(to)) return 'taken';
-    this.db.exec('BEGIN');
+    this.db.exec('SAVEPOINT update_folder');
     try {
       if (prompt !== undefined) this.db.prepare(`UPDATE folders SET prompt = ? WHERE name = ? AND ${s.sql}`).run(prompt.trim().slice(0, 20000), name, ...s.params);
       if (to !== name) {
         this.db.prepare(`UPDATE folders SET name = ? WHERE name = ? AND ${s.sql}`).run(to, name, ...s.params);
         this.db.prepare(`UPDATE chats SET folder = ? WHERE folder = ? AND ${s.sql}`).run(to, name, ...s.params);
       }
-      this.db.exec('COMMIT');
-    } catch (err) { this.db.exec('ROLLBACK'); throw err; }
+      this.db.exec('RELEASE update_folder');
+    } catch (err) { this.db.exec('ROLLBACK TO update_folder'); this.db.exec('RELEASE update_folder'); throw err; }
     return to;
   }
 
@@ -368,8 +382,8 @@ export class ChatStore {
     const s = scope(owner);
     const exists = this.db.prepare(`SELECT 1 FROM folders WHERE name = ? AND ${s.sql}`).get(clean, ...s.params);
     if (!exists) {
-      this.db.prepare('INSERT INTO folders (name, user_id, created_at) VALUES (?, ?, ?)')
-        .run(clean, owner, Date.now());
+      this.db.prepare('INSERT INTO folders (name, user_id, created_at, id) VALUES (?, ?, ?, ?)')
+        .run(clean, owner, Date.now(), randomUUID());
     }
     return clean;
   }
@@ -521,12 +535,13 @@ export class ChatStore {
     { chat: ChatRow; documentIds: string[] } | null {
     const src = this.get(chatId, userId);
     if (!src) return null;
+    const folder = src.folder ? this.createFolder(src.folder, src.user_id) : null;
     const rows = this.messages.list(chatId).filter((r) => r.seq <= throughSeq);
     const id = randomUUID();
     this.db.exec('BEGIN');
     try {
       this.create({ id, title: `${src.title} (fork)` }, userId);
-      this.db.prepare('UPDATE chats SET parent_id = ?, fork_seq = ?, folder = ? WHERE id = ?').run(chatId, throughSeq, src.folder, id);
+      this.db.prepare('UPDATE chats SET parent_id = ?, fork_seq = ?, folder = ? WHERE id = ?').run(chatId, throughSeq, folder, id);
       // Tool rows point at artifacts by id; each gets its own copy in the fork.
       const artifacts = new Map<string, string | null>();
       for (const r of rows) {

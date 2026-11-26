@@ -41,7 +41,7 @@ test('a cross-site mutation is refused; same-origin and non-browser clients are 
   assert.equal((await post({ origin: 'null' })).status, 403);
   assert.equal((await post({ 'sec-fetch-site': 'cross-site' })).status, 403);
   assert.equal((await post({ origin: base })).status, 200);
-  assert.equal((await post({})).status, 200, 'scripts and curl send no Origin');
+  assert.equal((await post({})).status, 409, 'scripts and curl pass origin checks; the folder already exists');
   // Reads are never blocked: a GET cannot change anything.
   assert.equal((await fetch(`${base}/api/folders`, { headers: { origin: 'https://evil.example' } })).status, 200);
 });

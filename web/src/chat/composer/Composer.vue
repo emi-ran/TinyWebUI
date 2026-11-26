@@ -13,8 +13,10 @@ import QueueBar from './QueueBar.vue';
 import AttachmentTray from './AttachmentTray.vue';
 import ComposerBar from './ComposerBar.vue';
 import VoiceRecorder from './VoiceRecorder.vue';
+import { preserveStudyMarker, stripStudyMarker } from '../../../../shared/study_results.ts';
 
 const chat = useChat();
+const visibleDraft = computed({ get: () => stripStudyMarker(chat.draft), set: (value: string) => { chat.draft = preserveStudyMarker(value, chat.draft); } });
 const ui = useUi();
 
 const input = ref<HTMLTextAreaElement>();
@@ -48,7 +50,7 @@ onMounted(() => { if (!ui.narrow) input.value?.focus(); });
   <form id="form" class="composer" @submit.prevent="voice?.active ? voice.submit() : chat.send()" @dragover.prevent @dragenter.prevent @drop.prevent="bar?.stageAll($event.dataTransfer?.files)">
     <QueueBar />
     <AttachmentTray />
-    <textarea id="input" ref="input" v-model="chat.draft" class="composer-input" rows="1" aria-label="Message"
+    <textarea id="input" ref="input" v-model="visibleDraft" class="composer-input" rows="1" aria-label="Message"
               :placeholder="chat.busy ? 'Add a message to this turn…' : 'Ask anything…'" @keydown="onKey" @paste="bar?.onPaste($event)" />
     <ComposerBar ref="bar" :centred="chat.empty">
       <VoiceRecorder ref="voice" />

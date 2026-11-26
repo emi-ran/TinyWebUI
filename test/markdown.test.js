@@ -3,7 +3,7 @@
 // these are injection tests first and rendering tests second.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown, renderBlocks, markSnippet } from '../web/src/core/md.ts';
+import { renderMarkdown, renderBlocks, markSnippet, loadMath, renderInlineMath } from '../web/src/core/md.ts';
 
 // No tag the renderer does not make itself, and no attribute outside a quoted value.
 const OWN_TAGS = new Set(['p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
@@ -123,4 +123,19 @@ test('read again only from its end, a growing answer still renders as the whole 
     const text = answer.slice(0, n);
     assert.equal(renderBlocks(text, cache).join('\n'), renderMarkdown(text), `after ${n} characters`);
   }
+});
+
+// The page's CSP has no 'unsafe-inline' for styles, and KaTeX writes its error
+// colour as a style attribute, so the math it draws must carry none.
+test('broken TeX renders with no style attribute, and normal math is unchanged', async () => {
+  await loadMath();
+  const broken = renderInlineMath('before $\\frac{$ and $\\text{"x}$ after');
+  assert.match(broken, /katex-error/);
+  assert.doesNotMatch(broken, /\sstyle=/i);
+  assert.doesNotMatch(renderMarkdown('$$\\frac{$$'), /\sstyle=/i);
+  const ok = renderInlineMath('$x^2$');
+  assert.match(ok, /<math/);
+  assert.match(ok, /annotation encoding="application\/x-tex">x\^2</);
+  assert.doesNotMatch(ok, /katex-error/);
+  assert.equal(renderInlineMath('plain $5 and $10'), 'plain $5 and $10');
 });

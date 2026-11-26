@@ -45,6 +45,19 @@ export interface Config {
   transcriptionLanguage: string;
   transcriptionBaseUrl: string;
   transcriptionApiKey: string;
+  r2Endpoint: string;
+  r2Bucket: string;
+  r2AccessKeyId: string;
+  r2SecretAccessKey: string;
+  r2ThresholdMb: number;
+  storageQuotaMb: number;
+  fileMaxMb: number;
+  pdfMaxPages: number;
+  pdfAutoReadPages: number;
+  keepOriginalImages: boolean;
+  documentModel: string;
+  documentModelBaseUrl: string;
+  documentModelApiKey: string;
   embeddingBaseUrl: string;
   embeddingApiKey: string;
   embeddingModel: string;
@@ -192,6 +205,9 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   transcriptionLanguage: '',
   transcriptionBaseUrl: '',
   transcriptionApiKey: '',
+  r2Endpoint: '', r2Bucket: '', r2AccessKeyId: '', r2SecretAccessKey: '',
+  r2ThresholdMb: 10, storageQuotaMb: 0, fileMaxMb: 100, pdfMaxPages: 1000, pdfAutoReadPages: 30,
+  keepOriginalImages: false, documentModel: '', documentModelBaseUrl: '', documentModelApiKey: '',
   embeddingBaseUrl: '',
   embeddingApiKey: '',
   embeddingModel: '',
@@ -693,6 +709,10 @@ export function configProblems(raw: Record<string, any>): string[] {
       if (!(Number.isInteger(value) && value >= 0)) problems.push('askUserTimeoutSeconds must be a whole number of seconds >= 0 (0: no timeout)');
       continue;
     }
+    if (['r2ThresholdMb', 'storageQuotaMb', 'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages'].includes(key)) {
+      if (!(Number.isInteger(value) && value >= (key === 'fileMaxMb' || key === 'pdfMaxPages' ? 1 : 0))) problems.push(`${key} must be a whole number in range`);
+      continue;
+    }
     if (key === 'embeddingDimensions' && value !== null && !(Number.isInteger(value) && value > 0)) {
       problems.push('embeddingDimensions must be a positive whole number or null');
       continue;
@@ -713,6 +733,8 @@ export const WRITABLE = new Set([
   'model', 'systemPrompt', 'temperature', 'maxTokens', 'maxToolRounds', 'askUserTimeoutSeconds',
   'imageModel', 'imageBaseUrl', 'imageApiKey', 'imageSize', 'imageQuality', 'imageBackground', 'imageDetail', 'imageFormat',
   'transcriptionModel', 'transcriptionLanguage', 'transcriptionBaseUrl', 'transcriptionApiKey',
+  'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb',
+  'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey',
   'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled',
   'cacheTtl', 'cacheMode', 'compactThreshold', 'keepTurns', 'maxInlineChars',
   'compactMinSaved', 'maxTurnChars', 'maxHistoryTokens', 'timezone', 'theme',
@@ -738,6 +760,7 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
   if ('apiKey' in out) out.apiKey = Boolean(out.apiKey);
   if ('imageApiKey' in out) out.imageApiKey = Boolean(out.imageApiKey);
   if ('transcriptionApiKey' in out) out.transcriptionApiKey = Boolean(out.transcriptionApiKey);
+  for (const key of ['r2AccessKeyId', 'r2SecretAccessKey', 'documentModelApiKey']) if (key in out) out[key] = Boolean(out[key]);
   if ('embeddingApiKey' in out) out.embeddingApiKey = Boolean(out.embeddingApiKey);
   if (Array.isArray(out.connectors)) {
     out.connectors = out.connectors.map((c: any) => (c && typeof c === 'object' && 'apiKey' in c ? { ...c, apiKey: Boolean(c.apiKey) } : c));
@@ -746,7 +769,7 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
 }
 
 export function publicConfig(cfg: Config) {
-  const { apiKey, imageApiKey, transcriptionApiKey, embeddingApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
+  const { apiKey, imageApiKey, transcriptionApiKey, embeddingApiKey, r2AccessKeyId, r2SecretAccessKey, documentModelApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
   return {
     ...rest,
     connectors: (Array.isArray(connectors) ? connectors : []).map(({ apiKey: key, ...c }) => ({ ...c, hasApiKey: Boolean(key), keyHint: keyHint(key) })),
@@ -757,6 +780,9 @@ export function publicConfig(cfg: Config) {
     imageKeyHint: keyHint(imageApiKey),
     hasTranscriptionApiKey: Boolean(transcriptionApiKey),
     transcriptionKeyHint: keyHint(transcriptionApiKey),
+    hasR2AccessKeyId: Boolean(r2AccessKeyId), r2AccessKeyIdHint: keyHint(r2AccessKeyId),
+    hasR2SecretAccessKey: Boolean(r2SecretAccessKey), r2SecretAccessKeyHint: keyHint(r2SecretAccessKey),
+    hasDocumentModelApiKey: Boolean(documentModelApiKey), documentModelKeyHint: keyHint(documentModelApiKey),
     hasEmbeddingApiKey: Boolean(embeddingApiKey),
     embeddingKeyHint: keyHint(embeddingApiKey),
     // Whether the default model's turns have an endpoint to go to.

@@ -30,6 +30,7 @@ layout/out/
 # Anchored: a bare "models/" also matched web/src/panels/models/ and kept
 # ModelsPanel.vue out of git.
 /models/
+/tinywebui-files/
 .playwright-mcp/
 
 # Local agent notes.

@@ -1239,14 +1239,14 @@ footer::before {
    Neutral greys; the send button's ink is the only strong mark on the page. */
 :root {
   --bg: #ffffff; --panel: #f7f7f8; --line: #e7e7ea; --fg: #18181b;
-  --muted: #5f5f68; --faint: #75757e; --accent: #18181b; --tool: #0f6e66; --err: #b3261e;
+  --muted: #5f5f68; --faint: #75757e; --accent: #18181b; --tool: #0f6e66; --err: #b3261e; --ok: #187340;
   --raise: #ffffff; --accent-soft: color-mix(in srgb, var(--fg) 6%, transparent);
   --focus: #3b6fe0;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #161618; --panel: #1e1e21; --line: #2e2e33; --fg: #ececef;
-    --muted: #a6a6ae; --faint: #8c8c95; --accent: #ececef; --tool: #5fd4c4; --err: #f4a19a;
+    --muted: #a6a6ae; --faint: #8c8c95; --accent: #ececef; --tool: #5fd4c4; --err: #f4a19a; --ok: #78d59b;
     --raise: #232327; --focus: #86a8ff;
   }
 }
@@ -1375,6 +1375,8 @@ button.nav-item:active:not(:disabled) { transform: none; }
 .msg.user .body {
   background: var(--panel); border: 0; border-radius: var(--r-bubble);
   padding: .625rem 1rem; font-weight: 400;
+  /* The person's own line breaks stay; a long word or URL wraps instead of pushing the bubble wide. */
+  white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .msg-tools { justify-content: flex-end; padding-left: 0; }
 /* The question shrinks to its bubble; with the bubble hidden for editing it

@@ -12,8 +12,14 @@ import type { Route, RouteDeps } from './types.ts';
 import type { ServerResponse } from 'node:http';
 import type { Auth } from '../access/auth_gate.ts';
 import type { Scope } from '../store/scope.ts';
+import { Readable } from 'node:stream';
+import { logger } from '../log.ts';
+import { fileKind } from '../../shared/files.ts';
+import { createHash } from 'node:crypto';
+import type { ChatImageFileReply } from '../../shared/api.ts';
 
 const MAX_IMAGES = 8;
+const fileLog = logger('files');
 
 const NO_IMAGES = 'this model does not take images: pick another model, or ask an admin to switch images on for it';
 
@@ -28,7 +34,7 @@ function refusedFeature(auth: Auth, { images, documentIds }: { images?: unknown;
   return null;
 }
 
-export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs, saveConfig, store, toolsFor }: Pick<RouteDeps, 'config' | 'instructionsFor' | 'modelFor' | 'retrieval' | 'runs' | 'saveConfig' | 'store' | 'toolsFor'>): Route[] {
+export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs, saveConfig, store, toolsFor, library }: Pick<RouteDeps, 'config' | 'instructionsFor' | 'modelFor' | 'retrieval' | 'runs' | 'saveConfig' | 'store' | 'toolsFor' | 'library'>): Route[] {
   const noChat = (res: ServerResponse) => json(res, 404, { error: 'no such chat' });
   const BUSY = 'that chat is still working; stop it first';
 
@@ -44,8 +50,34 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
   // Search reads turns live, so a removed one is gone from it at once; an
   // edited one has its vector redone in the background.
   const reindex = (id: string) => { retrieval.ingest(CORPUS.CHATS, id).catch(() => {}); };
+  // Short-lived association for the browser to attach originals after a turn is accepted.
+  // The digest identifies bytes, not a user-supplied filename, even on deduplication.
+  const imageFiles = new Map<string, string>();
+  const saveImages = async (chatId: string, userId: Scope, images: { mime: string; data: string; filename?: string | null }[]) => {
+    const chat = store.chats.get(chatId, userId); if (!chat) return;
+    const projectId = store.projects.projectFor(chat)?.id ?? null;
+    for (const image of images) {
+      try {
+        const bytes = Buffer.from(image.data, 'base64');
+        const saved = await library.save(Readable.from([bytes]), { projectId, chatId, name: image.filename || 'image',
+          mime: image.mime, kind: 'image', source: 'upload' }, userId);
+        const key = `${chatId}:${createHash('sha256').update(bytes).digest('hex')}`;
+        imageFiles.delete(key); imageFiles.set(key, saved.id);
+        if (imageFiles.size > 1024) imageFiles.delete(imageFiles.keys().next().value!);
+      } catch { fileLog.warn('chat image could not be saved to the file library; the chat attachment was kept'); }
+    }
+  };
 
   return [
+    { method: 'POST', path: /^\/api\/chats\/([\w.-]+)\/image-file$/, feature: FEATURE.ATTACHMENTS, handle: async ({ req, res, auth, params: [id] }) => {
+      if (!store.chats.get(id, auth.userId)) return noChat(res);
+      const body = await readJson(req, TURN_LIMIT);
+      if (typeof body.dataBase64 !== 'string' || !body.dataBase64) return json(res, 400, { error: 'image data is required' });
+      const hash = createHash('sha256').update(Buffer.from(body.dataBase64, 'base64')).digest('hex');
+      const fileId = imageFiles.get(`${id}:${hash}`);
+      if (!fileId || !store.files.get(fileId, auth.userId)) return json(res, 404, { error: 'image file not found' });
+      return json(res, 200, { fileId } satisfies ChatImageFileReply);
+    } },
     // Each question's seq, so a view drawn from a live stream (which has none)
     // can edit and delete without reloading the whole transcript.
     { method: 'GET', path: /^\/api\/chats\/([\w.-]+)\/questions$/, feature: F, handle: ({ res, auth, params: [id] }) => {
@@ -206,6 +238,14 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       const kept = Array.isArray(images) ? images.filter((img) => img?.mime && img?.data) : [];
       const model = modelFor(auth.user?.id, auth.role);
       if (kept.length && !takesImages(findEntry(config(), model))) return json(res, 400, { error: NO_IMAGES });
+      if (auth.features.has(FEATURE.ATTACHMENTS)) {
+        const normalized = [];
+        for (const img of kept.slice(0, MAX_IMAGES)) {
+          const image = await normalizeUpload(img.mime, img.data);
+          if (image) normalized.push({ ...image, filename: typeof img.filename === 'string' ? img.filename.slice(0, 200) : null });
+        }
+        await saveImages(id, auth.userId, normalized);
+      }
       store.messages.add(id, { role: 'user', content, ...(kept.length ? { images: kept } : {}) });
 
       // The run is started but not streamed back here. The client reloads the
@@ -286,6 +326,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
         const filename = typeof img?.filename === 'string' && img.filename ? img.filename.slice(0, 200) : null;
         if (normalized) imgs.push(filename ? { ...normalized, filename } : normalized);
       }
+      if (auth.features.has(FEATURE.ATTACHMENTS)) await saveImages(chatId, auth.userId, imgs);
       store.chats.addQueued(chatId, { id, kind, content, images: imgs });
       runs.announceQueue(chatId);
       return json(res, 200, { ok: true, items: store.chats.listQueued(chatId) });
@@ -323,14 +364,47 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       const owned = chatId ? store.chats.get(chatId, auth.userId) : null;
       // Someone else's id is "no such chat", never a primary-key clash.
       if (chatId && !owned && store.chats.byId(chatId)) return noChat(res);
-      let chat = owned || store.chats.create({ id: chatId ?? undefined, title: String(message).slice(0, 60) }, auth.userId)!;
       // A chat started inside a folder is filed there before its first turn runs, so that turn already reads the
       // folder's instructions. Only on the first message (an upload may have made the chat a moment before), and
       // only into a folder of this person's: later moves go through the folder.
       const { folder } = body;
+      const hasFiles = (Array.isArray(documentIds) && documentIds.length > 0) || (Array.isArray(images) && images.length > 0);
+      // Without the folders feature the folder is ignored, as it always was, so no refusal here.
+      if (auth.features.has(FEATURE.ATTACHMENTS) && auth.features.has(FEATURE.FOLDERS) && hasFiles && folder != null && (typeof folder !== 'string' || (folder && (!owned || store.messages.nextSeq(owned.id) === 0)
+          && !store.chats.listFolders(auth.userId).includes(folder)))) {
+        return json(res, 400, { error: 'folder must name an accessible project' });
+      }
+      // Without folders the folder is still ignored, except that an isolated project must not be bypassed:
+      // its files would land in the general library. Refuse before anything is created.
+      if (auth.features.has(FEATURE.ATTACHMENTS) && !auth.features.has(FEATURE.FOLDERS) && hasFiles && typeof folder === 'string' && folder
+          && (!owned || store.messages.nextSeq(owned.id) === 0)
+          && store.projects.isolated(auth.userId).some(p => p.name === folder)) {
+        return json(res, 400, { error: 'folder must name an accessible project' });
+      }
+      let chat = owned || store.chats.create({ id: chatId ?? undefined, title: String(message).slice(0, 60) }, auth.userId)!;
       if (typeof folder === 'string' && folder && auth.features.has(FEATURE.FOLDERS) && store.messages.nextSeq(chat.id) === 0
           && store.chats.listFolders(auth.userId).includes(folder)) {
         chat = store.chats.organize(chat.id, { folder }, auth.userId) ?? chat;
+      }
+      // An attachment may have created the chat before its first message assigned a project.
+      const projectId = store.projects.projectFor(chat)?.id ?? null;
+      for (const docId of auth.features.has(FEATURE.ATTACHMENTS) && Array.isArray(documentIds) ? documentIds : []) {
+        const doc = typeof docId === 'string' ? store.documents.get(docId, auth.userId) : null;
+        if (!doc || doc.chat_id !== chat.id) continue;
+        store.documents.clearPending(doc.id, auth.userId);
+        const linked = doc.file_id ? store.files.get(doc.file_id, auth.userId) : null;
+        if (linked?.project_id === projectId) continue;
+        try {
+          if (linked && linked.chat_id === chat.id && store.documents.fileOnlyInChat(linked.id, chat.id)) {
+            if (!store.files.move(linked.id, projectId, auth.userId)) throw new Error('move failed');
+          } else {
+            const original = store.documents.original(doc.id, auth.userId);
+            if (!original) throw new Error('original unavailable');
+            const saved = await library.save(Readable.from([original]), { projectId, chatId: chat.id, name: doc.filename,
+              mime: doc.mime || 'application/octet-stream', kind: linked?.kind ?? fileKind(doc.mime || '', doc.filename), source: 'upload' }, auth.userId);
+            store.documents.linkFile(doc.id, saved.id, auth.userId);
+          }
+        } catch { fileLog.warn('chat document could not be linked to its project library; the chat attachment was kept'); }
       }
 
       // Attachments are surfaced as plain text inline notes rather than a
@@ -358,6 +432,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
         if (normalized) imgs.push(filename ? { ...normalized, filename } : normalized);
       }
 
+      if (auth.features.has(FEATURE.ATTACHMENTS)) await saveImages(chat.id, auth.userId, imgs);
       // The chat's first message names it (autoTitle). Not `content`: the attachment notes say nothing of what it is about.
       const titleFrom = store.messages.nextSeq(chat.id) === 0 ? String(message) : null;
       store.messages.add(chat.id, { role: 'user', content, ...(imgs.length ? { images: imgs } : {}) });

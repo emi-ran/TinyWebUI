@@ -15,6 +15,8 @@
  * (search_chats), so both are said where the instructions are written.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { api } from '../../core/api.ts';
+import type { ProjectInfo, ProjectReply, ProjectsReply } from '../../../../shared/api.ts';
 import { useChats } from '../../stores/chats.ts';
 import { useChat } from '../../stores/chat.ts';
 import Modal from '../../ui/Modal.vue';
@@ -25,7 +27,11 @@ const props = defineProps<{ folder: string | null, mode: FolderDialogMode }>();
 const emit = defineEmits<{ close: [] }>();
 const chats = useChats();
 const current = useChat();
-const deleteChats = ref(false);
+const project = computed(() => chats.projects.find((p) => p.name === props.folder));
+const filesAction = ref<'move' | 'delete'>('move');
+const deletionInfo = ref<ProjectInfo>();
+const loadingCounts = ref(props.mode === 'delete');
+const memoryMode = ref<'shared' | 'isolated'>(project.value?.memoryMode || 'shared');
 
 const step = ref<1 | 2>(props.mode === 'chats' ? 2 : 1);
 const name = ref(props.folder || '');
@@ -58,19 +64,19 @@ function remove(id: string) { picked.value = picked.value.filter((p) => p !== id
 /* ---------- words ---------- */
 
 const title = computed(() => {
-  if (props.mode === 'new') return 'New folder';
+  if (props.mode === 'new') return 'New project';
   if (props.mode === 'delete') return `Delete “${props.folder}”?`;
   return props.mode === 'edit' ? 'Name and instructions' : `Chats in “${props.folder}”`;
 });
 const subtitle = computed(() => {
   if (props.mode === 'new') return step.value === 1 ? 'Step 1 of 2: what it is' : 'Step 2 of 2: bring in chats, or skip this';
   if (props.mode === 'edit') return props.folder || '';
-  if (props.mode === 'delete') return before.length ? `${n(before.length)} in it` : 'It has no chats';
+  if (props.mode === 'delete') return loadingCounts.value ? 'Loading counts...' : deletionInfo.value ? `${deletionInfo.value.chatCount} ${deletionInfo.value.chatCount === 1 ? 'chat' : 'chats'}, ${deletionInfo.value.fileCount} ${deletionInfo.value.fileCount === 1 ? 'file' : 'files'}` : 'Counts unavailable';
   return `${n(picked.value.length)} in it`;
 });
 const submitLabel = computed(() => {
-  if (props.mode === 'new') return step.value === 1 ? 'Next' : picked.value.length ? `Create with ${n(picked.value.length)}` : 'Create folder';
-  if (props.mode === 'delete') return deleteChats.value && before.length ? `Delete folder and ${n(before.length)}` : 'Delete folder';
+  if (props.mode === 'new') return step.value === 1 ? 'Next' : picked.value.length ? `Create with ${n(picked.value.length)}` : 'Create project';
+  if (props.mode === 'delete') return 'Delete project';
   return 'Save';
 });
 const icon = computed(() => ({ new: 'folderPlus', edit: 'folder', chats: 'folderOpen', delete: 'trash' })[props.mode]);
@@ -82,9 +88,9 @@ function focusStep() { nextTick(() => (step.value === 1 ? nameEl.value : findEl.
 async function submit() {
   error.value = '';
   if (step.value === 1) {
-    if (!name.value.trim()) { error.value = 'Give the folder a name.'; nameEl.value?.focus(); return; }
+    if (!name.value.trim()) { error.value = 'Give the project a name.'; nameEl.value?.focus(); return; }
     if (props.mode === 'new') {
-      if (chats.folders.includes(name.value.trim())) { error.value = 'There is already a folder with that name.'; nameEl.value?.focus(); return; }
+      if (chats.folders.includes(name.value.trim())) { error.value = 'There is already a project with that name.'; nameEl.value?.focus(); return; }
       step.value = 2;
       focusStep();
       return;
@@ -93,24 +99,29 @@ async function submit() {
   saving.value = true;
   try {
     if (props.mode === 'delete' && props.folder) {
-      const folder = props.folder;
-      const gone = deleteChats.value && before.length > 0;
-      await chats.deleteFolder(folder, gone);
-      // The chat on screen went with it, or was about to start in it: start over outside any folder.
-      if ((gone && current.chatId && before.includes(current.chatId)) || (!current.chatId && current.draftFolder === folder)) current.newChat();
+      if (!deletionInfo.value) throw new Error('Project details are unavailable.');
+      await api.del(`/api/projects/${encodeURIComponent(deletionInfo.value.id)}?files=${filesAction.value}`);
+      chats.expanded.delete(props.folder);
+      await chats.load();
+      if (!current.chatId && current.draftFolder === props.folder) current.newChat();
     } else if (props.mode === 'edit' && props.folder) {
-      const unchanged = name.value.trim() === props.folder && prompt.value.trim() === (chats.prompts[props.folder] || '');
-      if (!unchanged) await chats.saveFolder(props.folder, { rename: name.value.trim(), prompt: prompt.value });
+      if (!project.value) throw new Error('Project details are unavailable.');
+      await api.patch(`/api/projects/${encodeURIComponent(project.value.id)}`, { name: name.value.trim(), prompt: prompt.value, memoryMode: memoryMode.value });
+      if (chats.expanded.delete(props.folder)) chats.expanded.add(name.value.trim());
+      if (!current.chatId && current.draftFolder === props.folder) current.draftFolder = name.value.trim();
+      await chats.load();
     } else if (props.mode === 'chats' && props.folder) {
       if (!sameChats.value) await chats.setFolderChats(props.folder, picked.value);
     } else {
-      const folder = await chats.createFolder(name.value.trim(), prompt.value);
+      const { project: created } = await api.post<ProjectReply>('/api/projects', { name: name.value.trim(), prompt: prompt.value, memoryMode: memoryMode.value });
+      const folder = created.name;
+      await chats.load();
       if (picked.value.length) await chats.setFolderChats(folder, picked.value);
       chats.expanded.add(folder);
     }
     emit('close');
   } catch (err) {
-    error.value = err.message || 'Could not save the folder.';
+    error.value = err.message || 'Could not save the project.';
   } finally {
     saving.value = false;
   }
@@ -118,26 +129,28 @@ async function submit() {
 
 function back() { step.value = 1; error.value = ''; focusStep(); }
 
-onMounted(() => { if (props.mode !== 'delete') focusStep(); });
+onMounted(async () => {
+  if (props.mode !== 'delete') { focusStep(); return; }
+  try {
+    const reply = await api.get<ProjectsReply>('/api/projects');
+    deletionInfo.value = reply.projects.find((item) => item.id === project.value?.id);
+    if (!deletionInfo.value) throw new Error('Project details are unavailable.');
+  } catch (err) { error.value = (err as Error).message || 'Could not load project counts.'; }
+  finally { loadingCounts.value = false; }
+});
 </script>
 
 <template>
   <Modal id="folderDialog" labelledby="folderDialogTitle" :icon="icon" :danger="mode === 'delete'"
-         :title="title" :subtitle="subtitle" @close="emit('close')">
+         :title="title" :subtitle="subtitle" @close="!saving && emit('close')">
     <form id="folderForm" class="modal-body" @submit.prevent="submit">
       <template v-if="mode === 'delete'">
-        <fieldset v-if="before.length" class="choice-list">
-          <legend>Its chats</legend>
-          <label class="choice">
-            <input v-model="deleteChats" type="radio" name="folderChats" :value="false">
-            <span><b>Keep them</b><small>{{ n(before.length) }} move to Chats, outside any folder</small></span>
-          </label>
-          <label class="choice">
-            <input v-model="deleteChats" type="radio" name="folderChats" :value="true">
-            <span><b>Delete them too</b><small>With their documents and images. This can't be undone.</small></span>
-          </label>
+        <p>Chats stay and leave the project. {{ project?.memoryMode === 'isolated' ? 'Project-only memories are deleted.' : 'Its memories are kept and become general memories.' }}</p>
+        <fieldset class="choice-list">
+          <legend>Its files</legend>
+          <label class="choice"><input v-model="filesAction" type="radio" name="projectFiles" value="move"><span><b>Move files to Space</b></span></label>
+          <label class="choice"><input v-model="filesAction" type="radio" name="projectFiles" value="delete"><span><b>Delete files</b></span></label>
         </fieldset>
-        <p class="folder-delete-note">{{ chats.prompts[folder || ''] ? 'Its instructions are deleted with it.' : 'Only the folder goes.' }}</p>
       </template>
 
       <template v-else-if="step === 1">
@@ -145,23 +158,27 @@ onMounted(() => { if (props.mode !== 'delete') focusStep(); });
           <label class="field-label" for="folderName">Name</label>
           <input id="folderName" ref="nameEl" v-model="name" maxlength="40" autocomplete="off" placeholder="e.g. Thesis, Client work">
         </div>
+        <fieldset class="choice-list">
+          <legend>Memory</legend>
+          <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="shared"><span><b>Default memory</b><small>Uses global memories and memories from shared projects.</small></span></label>
+          <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="isolated"><span><b>Project-only memory</b><small>Uses only this project?s memories, not global memories.</small></span></label>
+        </fieldset>
         <div class="field">
           <label class="field-label" for="folderPrompt">Instructions <span class="field-optional">optional</span></label>
           <textarea id="folderPrompt" v-model="prompt" rows="5" maxlength="20000"
                     placeholder="e.g. Answer as a reviewer of my thesis on coastal erosion. Cite sources." />
-          <p class="field-hint">Added to every request in this folder's chats, after the system prompt and your own instructions.
-            The model's search of earlier chats looks only at the other chats in this folder.</p>
+          <p class="field-hint">Added to every request in this project's chats, after the system prompt and your own instructions.</p>
         </div>
       </template>
 
       <template v-else>
         <div class="field">
-          <span id="folderPickedLabel" class="field-label">In this folder <span class="field-optional">{{ picked.length }}</span></span>
+          <span id="folderPickedLabel" class="field-label">In this project <span class="field-optional">{{ picked.length }}</span></span>
           <ul v-if="pickedRows.length" class="folder-picked" aria-labelledby="folderPickedLabel">
             <li v-for="c in pickedRows" :key="c.id">
               <Icon name="chat" class="folder-picked-icon" aria-hidden="true" />
               <span class="folder-picked-title" :title="c.title">{{ c.title }}</span>
-              <button type="button" class="folder-picked-remove" :aria-label="`Take “${c.title}” out of this folder`" title="Take out"
+              <button type="button" class="folder-picked-remove" :aria-label="`Take “${c.title}” out of this project`" title="Take out"
                       @click="remove(c.id)"><Icon name="x" /></button>
             </li>
           </ul>
@@ -172,26 +189,32 @@ onMounted(() => { if (props.mode !== 'delete') focusStep(); });
           <input ref="findEl" v-model="filter" type="search" autocomplete="off" placeholder="Find a chat" aria-label="Find a chat to add">
           <ul class="folder-chats" aria-labelledby="folderAddLabel">
             <li v-for="c in available" :key="c.id">
-              <button type="button" class="folder-chat" :title="c.folder ? `Now in ${c.folder}; adding moves it here` : 'Add to this folder'" @click="add(c.id)">
+              <button type="button" class="folder-chat" :title="c.folder ? `Now in ${c.folder}; adding moves it here` : 'Add to this project'" @click="add(c.id)">
                 <Icon name="plus" class="folder-chat-add" aria-hidden="true" />
                 <span class="folder-chat-title">{{ c.title }}</span>
                 <span v-if="c.folder" class="folder-chat-from">{{ c.folder }}</span>
               </button>
             </li>
             <li v-if="!available.length" class="folder-chats-empty">
-              {{ filter.trim() ? 'No chat matches.' : chats.chats.length ? 'Every chat is in this folder.' : 'No chats yet.' }}
+              {{ filter.trim() ? 'No chat matches.' : chats.chats.length ? 'Every chat is in this project.' : 'No chats yet.' }}
             </li>
           </ul>
-          <p class="field-hint">A chat from another folder moves here. One taken out goes back to no folder.</p>
+          <p class="field-hint">A chat from another project moves here. One taken out leaves its project.</p>
         </div>
       </template>
 
       <div v-if="error" class="organize-error" role="alert">{{ error }}</div>
       <div class="dialog-actions">
         <button v-if="mode === 'new' && step === 2" type="button" class="dialog-back" @click="back"><Icon name="arrowLeft" /> Back</button>
-        <button type="button" @click="emit('close')">Cancel</button>
-        <button type="submit" class="primary" :class="{ 'danger-solid': mode === 'delete' }" :disabled="saving">{{ submitLabel }}</button>
+        <button type="button" :disabled="saving" @click="emit('close')">Cancel</button>
+        <button type="submit" class="primary" :class="{ 'danger-solid': mode === 'delete' }" :disabled="saving || (mode === 'delete' && !deletionInfo)">{{ submitLabel }}</button>
       </div>
     </form>
   </Modal>
 </template>
+
+<style scoped>
+#folderDialog[open] { display: flex; flex-direction: column; max-height: calc(100dvh - 2rem); }
+#folderDialog :deep(.modal-head) { flex: none; }
+#folderForm { min-height: 0; overflow-y: auto; }
+</style>

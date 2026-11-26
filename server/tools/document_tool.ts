@@ -99,8 +99,19 @@ export async function callReadDocument(args: ToolArgs, { store, retrieval = null
 
   const doc = store.documents.get(id, ALL_USERS);
   if (!doc) return `Error: no document "${id}". Ids appear in the "[Attached document: ...]" note.`;
-  if (doc.chat_id !== chatId) return `Error: document "${id}" does not belong to this conversation.`;
+  const asking = store.chats.byId(chatId);
+  const target = store.chats.byId(doc.chat_id);
+  if (!asking || !target || !store.projects.canReadChat(asking, target)) return `Error: document "${id}" does not belong to this conversation or an accessible project.`;
+  if (asking.id !== target.id && !target.folder && store.messages.nextSeq(target.id) === 0 && store.documents.isPending(doc.id, target.user_id)) {
+    return `Error: document "${id}" does not belong to this conversation or an accessible project.`;
+  }
 
-  if (args.query) return queryView(store, retrieval, doc, String(args.query), budget);
+  if (args.query) {
+    const result = await queryView(store, retrieval, doc, String(args.query), budget);
+    const current = store.chats.byId(chatId), owner = store.chats.byId(doc.chat_id);
+    if (!current || !owner || !store.projects.canReadChat(current, owner)
+      || (current.id !== owner.id && !owner.folder && store.messages.nextSeq(owner.id) === 0 && store.documents.isPending(doc.id, owner.user_id))) return `Error: document "${id}" is no longer accessible.`;
+    return result;
+  }
   return windowView(doc, Number(args.offset) || 0, Number(args.limit) || 0, budget);
 }

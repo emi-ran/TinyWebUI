@@ -6,10 +6,11 @@
  */
 import { computed } from 'vue';
 import { useChat } from '../../stores/chat.ts';
+import { stripStudyMarker } from '../../../../shared/study_results.ts';
 
 const chat = useChat();
 const questions = computed(() => chat.model.items.flatMap((i) => (i.kind === 'user'
-  ? [{ id: i.id, text: (i.text || '(attached document)').replace(/\s+/g, ' ').trim() }] : [])));
+  ? [{ id: i.id, text: (stripStudyMarker(i.text) || '(attached document)').replace(/\s+/g, ' ').trim() }] : [])));
 function jump(id: string) {
   const el = document.querySelector(`[data-item="${id}"]`);
   if (!el) return;

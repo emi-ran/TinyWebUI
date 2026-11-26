@@ -102,7 +102,8 @@ export async function runChat({
   const instructions = hub?.instructionsBlock?.();
   const harness = harnessBlock({
     maxRounds, hasTools: tools.length > 0, timeZone: cfg.timezone,
-    canAsk: tools.some((t) => t.function?.name === ASK_USER)
+    canAsk: tools.some((t) => t.function?.name === ASK_USER),
+    canSearchFiles: tools.some((t) => t.function?.name === 'search_files')
   });
   const owner = (name: string | undefined) => hub?.routes?.get(name!)?.server || 'built-ins';
 

@@ -43,6 +43,58 @@
       "type": "string",
       "x-change": "editable (UI writes it back here)"
     },
+    "r2Endpoint": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "r2Bucket": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "r2AccessKeyId": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "r2SecretAccessKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "r2ThresholdMb": {
+      "type": "number",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "storageQuotaMb": {
+      "type": "number",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "fileMaxMb": {
+      "type": "number",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "pdfMaxPages": {
+      "type": "number",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "pdfAutoReadPages": {
+      "type": "number",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "keepOriginalImages": {
+      "type": "boolean",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "documentModel": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "documentModelBaseUrl": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "documentModelApiKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
     "embeddingBaseUrl": {
       "type": "string",
       "x-change": "editable (UI writes it back here)"

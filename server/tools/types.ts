@@ -22,10 +22,12 @@ export type AskOutcome =
 export interface ToolContext {
   store: Store;
   chatId: string;
+  timeZone?: string;
   /** First transcript sequence available to an isolated run, if any. */
   historyFromSeq?: number | null;
   /** Characters one result may return. */
   budget: number;
+  fileReadBudget?: { remaining: number };
   /** No one is there to ask: an automation run. */
   unattended: boolean;
   askUser: ((request: AskRequest) => Promise<AskOutcome>) | null;

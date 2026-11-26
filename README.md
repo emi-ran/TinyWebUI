@@ -31,16 +31,16 @@ Part of [TinySuite](https://tinysuite.dev), with native per-user memory availabl
 
 ---
 
-TinyWebUI is the chat interface of [TinySuite](https://tinysuite.dev), a set of small, local-first tools for AI agents. Bring an endpoint (OpenRouter, OpenAI, Groq, Ollama, vLLM, LM Studio, or anything else that speaks the OpenAI API), pick a model and a system prompt, and start working. Chats, documents and tool output stay in one SQLite file on your machine. There is no hosted backend and no account to create, and `npx tinywebui` needs no build step: the page ships prebuilt.
+TinyWebUI is the chat interface of [TinySuite](https://tinysuite.dev), a set of small, local-first tools for AI agents. Bring an endpoint (OpenRouter, OpenAI, Groq, Ollama, vLLM, LM Studio, or anything else that speaks the OpenAI API), pick a model and a system prompt, and start working. Chats and tool output live in SQLite; library files live on disk or in configured Cloudflare R2 storage. There is no hosted backend, and `npx tinywebui` needs no build step: the page ships prebuilt.
 
 Connect MCP servers explicitly to add tools; none is bundled, and web search needs a server you run yourself. Native memory is available separately and is off by default.
 
 ## Highlights
 
-- **Durable conversations.** Edit, retry, rewind, fork, full-text search, and folders with instructions of their own (a chat in a folder also searches only that folder's chats). A running turn belongs to the server, so you can reload and come back to it.
+- **Durable conversations.** Edit, retry, rewind, fork, search past chats by topic or date, and group them into projects with instructions of their own. A running turn belongs to the server, so you can reload and come back to it.
 - **Steer a turn while it runs.** Press Enter to reach the model at the next safe point, or Alt+Enter to hold a follow-up.
 - **MCP over stdio, Streamable HTTP or SSE.** Calls that can change something wait for your approval.
-- **Attachments.** Text and source files, PDFs, DOCX and images.
+- **Attachments and files.** Text and source files, PDFs, DOCX and images, in Space or a project library. Study packs can show figures, math, cards and interactive quizzes.
 - **Search and memory.** Keyword search over documents and past chats, with optional remote embeddings for hybrid search; native, per-user memory can be enabled separately.
 - **Long chats that stay affordable.** Cache-friendly prefixes, one-time compaction of large tool results, and per-round token statistics.
 - **Automations.** Cron-scheduled prompts that run in a chat of your choice.
@@ -75,6 +75,14 @@ A connector that needs a key takes `"apiKey": "${NAME}"`, filled in from the env
 An administrator can enable Memory and configure an OpenAI-compatible embeddings endpoint, key, model and optional dimensions in Settings. Chat/document search and memory embeddings have separate switches, both off by default; without embeddings or if the provider fails, search uses keywords. Enabling search embeddings sends search queries and indexed chat/document text to that provider; enabling memory embeddings sends memory text and recall queries. Check your provider's privacy terms: a free tier may use submitted text. Provider failures and recovery are reported in the server log with sanitized diagnostic details; API responses remain generic. The embedding key is a secret or an environment reference. Changing endpoint, model or dimensions creates a separate vector space and requires re-indexing.
 
 Memory is stored per user in the main database and included in backups. People can review, edit and delete their memories in Settings → Memory; roles need the memory feature. Existing TinyContext data is left untouched and is not automatically imported. Unchanged former bundled TinyContext and TinySearch entries are retired without rewriting `mcp.json`; modified or custom servers continue to work.
+
+Projects are folders with stable IDs. Their memory mode is `shared` by default; an `isolated` project's chats can access only that project's memories, chats and files, and other chats cannot access them. When deleting a project, its chats leave the project; isolated memories are deleted and shared memories become general memories. Choose whether its files are deleted or moved to Space.
+
+The file library stores content in `tinywebui-files` beside the database, or in `TINYWEBUI_FILES_DIR`. Content is deduplicated by SHA-256. Configure `r2Endpoint`, `r2Bucket`, `r2AccessKeyId` and `r2SecretAccessKey` to store new files larger than `r2ThresholdMb` (default 10 MiB) in Cloudflare R2 instead of locally. Without R2 configuration they stay local. `storageQuotaMb` limits stored content (0 means unlimited); `fileMaxMb` limits each upload. The R2 keys are secrets or environment references. Model file tools can search and read accessible files and create new text files, but cannot delete, overwrite, rename or move files; reading has a 30-page per-turn budget.
+
+PDF text is extracted page by page in the browser and can resume. With a document model configured, up to 30 unread scanned pages are read automatically by default; larger jobs ask how to proceed. `pdfAutoReadPages` changes that limit. A blank `documentModel` disables automatic reading. Set `documentModelBaseUrl` and the secret `documentModelApiKey` for a separate endpoint; the main model key is reused only for the same origin. Failed or incomplete PDF downloads are retried and then reported.
+
+For still images the browser applies orientation, removes EXIF metadata and resizes to at most 2048 pixels, using WebP or JPEG fallback while keeping PNG as PNG. Animated GIF and WebP are kept as sent. Formats the browser cannot decode go through the server normalizer. “Keep original images” is off by default.
 
 To enable generated images, set an image model under Settings → Model defaults (for example `cx/gpt-image-2.6-sunburst`), or set `imageModel` in the config. Blank disables the tool. `imageSize`, `imageQuality`, `imageBackground`, `imageDetail` and `imageFormat` default to `auto`, `auto`, `auto`, `high` and `png`. Provider support for sizes and backgrounds varies. When `imageBaseUrl` and `imageApiKey` are blank, the default chat model's connection is used. A separate `imageBaseUrl` never receives the chat connection's key; configure `imageApiKey` separately if needed. The image key is stored as a secret or may be an environment reference, like a connector key. Roles also need the images feature to use the tool.
 

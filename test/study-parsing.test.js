@@ -1,0 +1,70 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { hasMath, loadMath, renderMarkdown, renderInlineMath } from '../web/src/core/md.ts';
+import { parseStudyBlocks, parseCards, parseQuiz, parseSvg } from '../web/src/core/study.ts';
+import { findStudyResult, preserveStudyMarker, readStudyResult, stripStudyMarker, stripStudySnippet, studyQuizKey, writeStudyResult } from '../shared/study_results.ts';
+
+test('math respects money and code and preserves TeX', async () => {
+  await loadMath();
+  assert.equal(hasMath('Costs $5 and $10'), false);
+  assert.equal(hasMath('Costs $5 or $10'), false);
+  assert.equal(hasMath('`$x$`'), false);
+  assert.equal(hasMath('```tex\n$x$\n```'), false);
+  assert.equal(hasMath('| A |\n|---|\n| $x$ |'), true);
+  assert.equal(hasMath('$5 + x$'), true);
+  assert.equal(hasMath('A \\(x_1\\) and $y$'), true);
+  assert.match(renderMarkdown('A \\(x_1\\)'), /<math/);
+  assert.match(renderMarkdown('$$\\frac{x_1}{y_2}$$'), /<mfrac>/);
+  assert.match(renderInlineMath('<img> $x$'), /&lt;img&gt;.*<math/);
+});
+test('study fences validate and conceal partial JSON', () => {
+  assert.equal(parseStudyBlocks('```quiz\n{"questions":')[0].type, 'pending');
+  assert.equal(parseStudyBlocks('```quiz')[0].type, 'pending');
+  assert.equal(parseStudyBlocks('```quiz\n{"questions":', new Map(), false)[0].type, 'code');
+  assert.equal(parseStudyBlocks('```quiz\n{}\n```')[0].type, 'code');
+  assert.equal(parseCards('{"cards":[{"label":"A","body":"B"}]}')?.length, 1);
+  assert.equal(parseCards('{"cards":[{"label":"A","body":"B","tone":"bad"}]}'), null);
+  assert.equal(parseQuiz('{"questions":[{"question":"Q","options":["A","B"],"answer":2}]}'), null);
+  assert.equal(parseQuiz('{"questions":[{"question":"Q","options":["A"],"answer":0}]}'), null);
+  assert.equal(parseSvg('<svg><script/></svg>'), null);
+  assert.equal(parseSvg('<svg><image href="https://example.com/a"/></svg>'), null);
+  assert.equal(parseSvg(`<svg>${'a'.repeat(200001)}</svg>`), null);
+  assert.match(parseSvg('<svg><title>Hi</title></svg>').text, /xmlns=/);
+});
+test('study text is escaped and the cache discards streaming fragments', () => {
+  const cache = new Map();
+  for (let i = 1; i <= 80; i++) parseStudyBlocks(`<img src=x onerror=alert(1)> ${'a'.repeat(i)}`, cache);
+  const part = parseStudyBlocks('<img src=x onerror=alert(1)>', cache)[0];
+  assert.equal(part.type, 'markdown');
+  assert.match(part.html, /&lt;img/);
+  assert.doesNotMatch(part.html, /<img/);
+  assert.ok(cache.size <= 2);
+});
+test('fences inside lists and quotations use study blocks while streaming and after completion', () => {
+  const partial = parseStudyBlocks('> ```quiz\n> {"questions":');
+  assert.equal(partial[0].type, 'quote');
+  assert.equal(partial[0].blocks[0].type, 'pending');
+  assert.equal(JSON.stringify(partial).includes('questions'), false);
+  const finishedInvalid = parseStudyBlocks('> ```quiz\n> {"questions":', new Map(), false);
+  assert.equal(finishedInvalid[0].blocks[0].type, 'code');
+  const nested = parseStudyBlocks('- Example\n\n  ```js\n  alert(1)\n  ```\n\n  > ```cards\n  > {"cards":[{"label":"A","body":"B"}]}\n  > ```');
+  assert.equal(nested[0].type, 'list');
+  assert.equal(nested[0].items[0][1].type, 'code');
+  assert.equal(nested[0].items[0][2].type, 'quote');
+  assert.equal(nested[0].items[0][2].blocks[0].type, 'cards');
+  assert.equal(parseStudyBlocks('- Plain\n- List')[0].type, 'markdown');
+});
+test('quiz results round trip with a stable identity', () => {
+  const quiz = { questions: [{ question: 'Q', options: ['A', 'B'], answer: 1 }] };
+  const key = studyQuizKey('chat:1:2', quiz);
+  const result = writeStudyResult(key, quiz, [0]);
+  assert.deepEqual(readStudyResult(result, key, quiz), [0]);
+  assert.notEqual(studyQuizKey('chat:1:2', { questions: [{ ...quiz.questions[0], question: 'Different' }] }), key);
+  assert.equal(readStudyResult(result, studyQuizKey('chat:1:3', quiz), quiz), null);
+  assert.equal(stripStudyMarker(result).includes('[Study quiz'), false);
+  assert.equal(stripStudySnippet(`Score ${result.split('\n')[2].replace('answers', '‹answers›')} next`).includes('[Study quiz'), false);
+  assert.deepEqual(readStudyResult(preserveStudyMarker('Edited text', result), key, quiz), [0]);
+  assert.equal(preserveStudyMarker('Ordinary text', 'Another message'), 'Ordinary text');
+  assert.deepEqual(findStudyResult([], [result], key, quiz), { status: 'queued', answers: [0] });
+  assert.deepEqual(findStudyResult([result], [result], key, quiz), { status: 'sent', answers: [0] });
+});

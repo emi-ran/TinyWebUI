@@ -25,7 +25,7 @@ const folder = computed(() => (chat.draftFolder && chats.folders.includes(chat.d
     <p v-if="!folder">Ask anything, or attach files to get started.</p>
     <div v-else class="hello-folder">
       <span class="hello-folder-name"><Icon name="folder" size=".95rem" />{{ folder }}</span>
-      <span>{{ chats.prompts[folder] ? 'This chat goes in this folder and follows its instructions.' : 'This chat goes in this folder.' }}</span>
+      <span>{{ chats.prompts[folder] ? 'This chat goes in this project and follows its instructions.' : 'This chat goes in this project.' }}</span>
     </div>
   </div>
 </template>

@@ -15,6 +15,7 @@ export interface DocumentRow {
   passage_size: number | null;
   passage_overlap: number | null;
   md5: string | null;
+  file_id: string | null;
 }
 
 /** A document as listed: everything but its text. */
@@ -81,6 +82,36 @@ export class DocumentStore {
 
   claimUnowned(userId: string): void {
     this.db.prepare('UPDATE documents SET user_id = ? WHERE user_id IS NULL').run(userId);
+  }
+
+  /** A library merge keeps attachments pointing at the surviving file. */
+  repointFile(fromId: string, toId: string): void {
+    this.db.prepare('UPDATE documents SET file_id = ? WHERE file_id = ?').run(toId, fromId);
+  }
+  linkFile(id: string, fileId: string, userId: Scope): boolean {
+    if (!this.get(id, userId)) return false;
+    return Number(this.db.prepare('UPDATE documents SET file_id = ? WHERE id = ?').run(fileId, id).changes) > 0;
+  }
+  fileOnlyInChat(fileId: string, chatId: string): boolean {
+    return !this.db.prepare('SELECT 1 FROM documents WHERE file_id = ? AND chat_id != ? LIMIT 1').get(fileId, chatId);
+  }
+  markPending(id: string, userId: Scope): void {
+    if (this.get(id, userId)) this.db.prepare('INSERT OR IGNORE INTO pending_chat_documents(document_id) VALUES (?)').run(id);
+  }
+  clearPending(id: string, userId: Scope): void {
+    if (this.get(id, userId)) this.db.prepare('DELETE FROM pending_chat_documents WHERE document_id = ?').run(id);
+  }
+  isPending(id: string, userId: Scope): boolean {
+    return !!this.get(id, userId) && !!this.db.prepare('SELECT 1 FROM pending_chat_documents WHERE document_id = ?').get(id);
+  }
+  getSummary(id: string, section: string, userId: Scope): { text: string; model: string | null } | null {
+    if (!this.get(id, userId)) return null;
+    return this.db.prepare('SELECT text, model FROM document_summaries WHERE document_id = ? AND section = ?').get(id, section) as { text: string; model: string | null } | undefined ?? null;
+  }
+  setSummary(id: string, section: string, text: string, model: string | null, userId: Scope): boolean {
+    if (!this.get(id, userId)) return false;
+    this.db.prepare('INSERT OR REPLACE INTO document_summaries(document_id, section, text, model, created_at) VALUES (?, ?, ?, ?, ?)').run(id, section, text, model, Date.now());
+    return true;
   }
 
   /**

@@ -385,7 +385,7 @@ const SUPERSEDE_CLEANUP = `
  * database. Stored in SQLite's user_version, so deployments can see where a
  * file stands and run migrations deliberately (`tinywebui migrate`).
  */
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 22;
 
 /**
  * Adds a column if it isn't already there. `CREATE TABLE IF NOT EXISTS` is a
@@ -469,7 +469,79 @@ export function migrate(db: DatabaseSync, { fresh }: { fresh: boolean }): void {
   ensureColumn(db, 'chats', 'pinned_at', 'INTEGER');
   // A folder's own instructions, added to the system prompt of every turn in
   // its chats; '' for none.
-  ensureColumn(db, 'folders', 'prompt', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'memories', 'project_id', 'TEXT');
+  ensureColumn(db, 'documents', 'file_id', 'TEXT');
+  // Keep every distinct instruction when old NULL-owner duplicates collapse.
+  db.exec('SAVEPOINT folder_migration');
+  try {
+    ensureColumn(db, 'folders', 'prompt', "TEXT NOT NULL DEFAULT ''");
+    ensureColumn(db, 'folders', 'id', 'TEXT');
+    ensureColumn(db, 'folders', 'memory_mode', "TEXT NOT NULL DEFAULT 'shared' CHECK(memory_mode IN ('shared', 'isolated'))");
+    db.exec(`
+    UPDATE folders AS f SET prompt = COALESCE((SELECT group_concat(prompt, char(10) || char(10)) FROM
+      (SELECT DISTINCT x.prompt AS prompt FROM folders x
+       WHERE x.name = f.name AND x.user_id IS f.user_id AND trim(x.prompt) != '' ORDER BY x.rowid)), '')
+      WHERE f.rowid IN (SELECT MIN(rowid) FROM folders GROUP BY name, user_id);
+    DELETE FROM folders WHERE rowid NOT IN (SELECT MIN(rowid) FROM folders GROUP BY name, user_id);
+    UPDATE folders SET id = lower(hex(randomblob(16))) WHERE id IS NULL;
+    INSERT INTO folders(name, user_id, created_at, prompt, id)
+      SELECT c.folder, c.user_id, MIN(c.created_at), '', lower(hex(randomblob(16)))
+      FROM chats c WHERE c.folder IS NOT NULL AND c.folder != ''
+        AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.name = c.folder AND f.user_id IS c.user_id)
+      GROUP BY c.folder, c.user_id;
+    CREATE UNIQUE INDEX IF NOT EXISTS folders_id ON folders(id);
+    CREATE UNIQUE INDEX IF NOT EXISTS folders_owner_name ON folders(name, COALESCE(user_id, ''));
+    `);
+    db.exec('RELEASE folder_migration');
+  } catch (err) { db.exec('ROLLBACK TO folder_migration'); db.exec('RELEASE folder_migration'); throw err; }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS file_blobs (
+      hash TEXT PRIMARY KEY, size INTEGER NOT NULL, storage TEXT NOT NULL CHECK(storage IN ('local','r2')), created_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS files (
+      id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE CASCADE, project_id TEXT,
+      name TEXT NOT NULL, mime TEXT NOT NULL, kind TEXT NOT NULL, hash TEXT NOT NULL REFERENCES file_blobs(hash),
+      original_hash TEXT REFERENCES file_blobs(hash), source TEXT NOT NULL CHECK(source IN ('upload','model')),
+      chat_id TEXT, status TEXT NOT NULL CHECK(status IN ('stored','processing','awaiting_choice','ready','partial','failed')),
+      error TEXT, page_count INTEGER, read_mode TEXT CHECK(read_mode IN ('on_demand','all','paused')),
+      outline_json TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+    );
+    CREATE TRIGGER IF NOT EXISTS files_document_unlink AFTER DELETE ON files BEGIN
+      UPDATE documents SET file_id = NULL WHERE file_id = old.id;
+    END;
+    CREATE UNIQUE INDEX IF NOT EXISTS files_scope_hash ON files(COALESCE(user_id, ''), COALESCE(project_id, ''), hash);
+    CREATE TABLE IF NOT EXISTS file_pages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+      page INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', text_source TEXT CHECK(text_source IN ('layer','model')),
+      status TEXT NOT NULL CHECK(status IN ('pending','text','needs_read','read','failed')),
+      image_hash TEXT REFERENCES file_blobs(hash), model TEXT, error TEXT, updated_at INTEGER NOT NULL, UNIQUE(file_id, page)
+    );
+    CREATE VIRTUAL TABLE IF NOT EXISTS file_pages_fts USING fts5(body, tokenize='unicode61');
+    CREATE TRIGGER IF NOT EXISTS file_pages_ai AFTER INSERT ON file_pages BEGIN
+      INSERT INTO file_pages_fts(rowid, body) VALUES(new.id, new.text);
+    END;
+    CREATE TRIGGER IF NOT EXISTS file_pages_au AFTER UPDATE ON file_pages BEGIN
+      DELETE FROM file_pages_fts WHERE rowid = old.id;
+      INSERT INTO file_pages_fts(rowid, body) VALUES(new.id, new.text);
+    END;
+    CREATE TRIGGER IF NOT EXISTS file_pages_ad AFTER DELETE ON file_pages BEGIN
+      DELETE FROM file_pages_fts WHERE rowid = old.id;
+    END;
+    CREATE TABLE IF NOT EXISTS file_summaries (
+      file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE, section TEXT NOT NULL, text TEXT NOT NULL,
+      model TEXT, created_at INTEGER NOT NULL, PRIMARY KEY(file_id, section)
+    );
+    CREATE TABLE IF NOT EXISTS document_summaries (
+      document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, section TEXT NOT NULL,
+      text TEXT NOT NULL, model TEXT, created_at INTEGER NOT NULL, PRIMARY KEY(document_id, section)
+    );
+    CREATE TABLE IF NOT EXISTS pending_chat_documents (
+      document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS file_reads (
+      id INTEGER PRIMARY KEY, user_id TEXT, file_id TEXT NOT NULL, model TEXT NOT NULL, usage_json TEXT NOT NULL, created_at INTEGER NOT NULL
+    );
+  `);
   // The message seq a task was added at, so a rewind past it removes it. -1
   // for tasks from before this was tracked: no rewind reaches them.
   ensureColumn(db, 'tasks', 'created_seq', 'INTEGER NOT NULL DEFAULT -1');
