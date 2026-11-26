@@ -15,6 +15,7 @@ import { computed, ref } from 'vue';
 export type ViewItem =
   | { kind: 'image', name: string, src: string }
   | { kind: 'document', name: string, id: string }
+  | { kind: 'pdf', name: string, id: string }
   | { kind: 'text', name: string, text: string };
 
 export const useViewer = defineStore('viewer', () => {

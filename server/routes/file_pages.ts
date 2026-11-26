@@ -2,7 +2,7 @@ import { HttpError, json, readJson, oneOf } from '../http.ts';
 import { documentConnection } from '../files/library.ts';
 import { FEATURE } from '../../shared/features.ts';
 import { READ_MODES } from '../../shared/files.ts';
-import type { FilePagesReply, ReadEstimateReply } from '../../shared/api.ts';
+import type { FilePagesReply, FilePageTextReply, ReadEstimateReply } from '../../shared/api.ts';
 import type { Scope } from '../store/scope.ts';
 import type { Route, RouteDeps } from './types.ts';
 import { fileView } from './files.ts';
@@ -23,6 +23,11 @@ export function filePageRoutes({ store, library, config, fileProcessing }: Pick<
     pages: store.files.pageStatuses(id, userId).map(p => ({ page: p.page, status: p.status, hasText: !!p.text.trim(), hasImage: !!p.image_hash }))
   });
   return [
+    { method: 'GET', path: /^\/api\/files\/([\w.-]+)\/pages\/text\/(\d+)$/, feature: FEATURE.ATTACHMENTS, handle: ({ res, auth, params: [id, raw] }) => {
+      file(id, auth.userId);
+      const batch = number(raw), from = (batch - 1) * 25 + 1;
+      return json(res, 200, { pages: store.files.pageRange(id, from, from + 24, auth.userId).map(p => ({ page: p.page, text: p.text, status: p.status })) } satisfies FilePageTextReply);
+    } },
     { method: 'GET', path: /^\/api\/files\/([\w.-]+)\/pages$/, feature: FEATURE.ATTACHMENTS, handle: ({ res, auth, params: [id] }) => json(res, 200, reply(id, auth.userId)) },
     { method: 'PUT', path: /^\/api\/files\/([\w.-]+)\/pages\/(\d+)$/, feature: FEATURE.ATTACHMENTS, handle: async ({ req, res, auth, params: [id, raw] }) => {
       const row = file(id, auth.userId), page = number(raw), body = await readJson(req);

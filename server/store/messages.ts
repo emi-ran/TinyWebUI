@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ChatMessage, Role } from '../harness/types.ts';
 import { scope, type Scope } from './scope.ts';
@@ -292,6 +292,28 @@ export class MessageStore {
       ORDER BY m.created_at DESC, m.id DESC, j.key ASC
       LIMIT ?
     `).all(...s.params, limit) as unknown as ImageSummary[];
+  }
+
+  /**
+   * A renamed library image gives its name to the chat's messages that hold the
+   * same bytes, or the Files page, which pairs the two by name, would list both.
+   * Matched by content: several images of a chat can share one name.
+   */
+  renameImages(chatId: string, hash: string, name: string, userId: Scope): void {
+    const s = scope(userId, 'c.user_id');
+    const rows = this.db.prepare(`
+      SELECT m.id AS id, CAST(j.key AS INTEGER) AS "index", json_extract(j.value, '$.data') AS data
+      FROM messages m JOIN chats c ON c.id = m.chat_id, json_each(m.images_json) j
+      WHERE m.chat_id = ? AND m.images_json IS NOT NULL AND ${s.sql}
+    `).iterate(chatId, ...s.params) as Iterable<{ id: number; index: number; data: unknown }>;
+    // Collected first and written after: only one image's bytes are held at a time.
+    const matches: { id: number; index: number }[] = [];
+    for (const row of rows) {
+      if (typeof row.data !== 'string') continue;
+      if (createHash('sha256').update(Buffer.from(row.data, 'base64')).digest('hex') === hash) matches.push({ id: row.id, index: row.index });
+    }
+    const update = this.db.prepare('UPDATE messages SET images_json = json_set(images_json, ?, ?) WHERE id = ?');
+    for (const m of matches) update.run(`$[${m.index}].filename`, name, m.id);
   }
 
   /** One attached image's bytes, or null (no such image, or not the user's). */

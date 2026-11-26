@@ -38,6 +38,8 @@ export interface TestReply { ok: boolean; message: string }
 export interface FilePageInfo { page: number; status: PageStatus; hasText: boolean; hasImage: boolean }
 /** GET /api/files/:id/pages; PUT /api/files/:id/pages/:n { text, needsImage }; PUT /api/files/:id/pages/:n/image (raw); POST /api/files/:id/pages/done { pageCount }. */
 export interface FilePagesReply { file: FileInfo; pages: FilePageInfo[] }
+/** GET /api/files/:id/pages/text/:batch, batches of 25 pages. */
+export interface FilePageTextReply { pages: { page: number; text: string; status: PageStatus }[] }
 /** POST /api/files/:id/read { mode: 'all'|'on_demand'|'paused' }; GET /api/files/:id/read-estimate. */
 export interface ReadEstimateReply { pages: number; model: string; estimatedInputTokens: number; estimatedOutputTokens: number; rough?: boolean }
 
@@ -381,6 +383,7 @@ export interface AdminConnectorsReply {
 }
 
 export interface DocumentTextReply { filename: string, mime: string | null, content: string }
+export interface RenameDocumentReply { name: string }
 
 /* ---------- usage: GET /api/usage ---------- */
 

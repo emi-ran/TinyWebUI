@@ -1,15 +1,16 @@
 <script setup lang="ts">
 /**
- * Files: everything the person has attached, across every chat, in one list,
- * newest first, with its type in a column. Documents and images still come
- * from two places and are reused differently: a document is stored once with
- * its text and goes into another chat as is; an image lives on the message
- * that sent it, so reusing one stages its bytes again.
+ * Space: everything the person has attached, in one list, newest first. Two
+ * sources feed it: the file library (what is stored, with its status) and the
+ * documents and images attached in chats. A document attached in a chat is
+ * one library file, so LibraryTable shows the two as one row. Images are only
+ * in chats and are listed from there.
+ * A document is stored once with its text and goes into another chat as is; an
+ * image lives on the message that sent it, so reusing one stages its bytes again.
  * Read fresh on every open; nothing else reads this, so it stays local.
  */
 import { computed, ref } from 'vue';
 import { api } from '../../core/api.ts';
-import { fileKind, IMAGE_KIND, type FileKind } from '../../core/file_kind.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { useSession } from '../../stores/session.ts';
 import { useChat } from '../../stores/chat.ts';
@@ -19,14 +20,15 @@ import { useViewer } from '../../stores/viewer.ts';
 import type { Doc } from '../../model/turn_model.ts';
 import Icon from '../../ui/Icon.vue';
 import LibraryTable from './LibraryTable.vue';
+import FileDropZone from './FileDropZone.vue';
+import type { ChatAttachment } from './attachment.ts';
+import { fileExtension } from '../../../../shared/files.ts';
 import { usePanel } from '../usePanel.ts';
 
-type DocRow = Doc & { mime: string | null, created_at: number, chatId: string, chatTitle: string };
+// The API now returns the library file a document was stored as (`fileId`); Doc
+// in turn_model.ts predates it, so the row type adds it here.
+type DocRow = Doc & { mime: string | null, created_at: number, chatId: string, chatTitle: string, fileId?: string | null };
 type ImageRow = { messageId: number, index: number, chatId: string, chatTitle: string, filename: string | null, mime: string, created_at: number | null };
-type Row = {
-  key: string, name: string, kind: FileKind, chatId: string, chatTitle: string, created_at: number | null,
-  open: () => void, use: () => void, useBlocked: string
-};
 
 const session = useSession();
 const chat = useChat();
@@ -38,7 +40,6 @@ const canImages = computed(() => session.can(FEATURE.IMAGES));
 const docs = ref<DocRow[] | null>(null);
 const images = ref<ImageRow[] | null>(null);
 const error = ref('');
-const filter = ref('');
 
 async function load() {
   error.value = '';
@@ -52,32 +53,12 @@ async function load() {
   if (failed) error.value = `Could not load everything: ${failed.reason?.message || failed.reason}`;
 }
 const { isOpen } = usePanel(PANEL.FILES, { onOpen: load });
+const library = ref<InstanceType<typeof LibraryTable>>();
+function dropped(files: File[]) { library.value?.addFiles(files); }
 
 const imageUrl = (i: ImageRow) => `/api/images/${i.messageId}/${i.index}`;
 // Images sent before names were kept go by the chat they were sent in.
 const imageName = (i: ImageRow) => i.filename || i.chatTitle;
-
-const rows = computed<Row[] | null>(() => {
-  if (docs.value === null || images.value === null) return null;
-  const list: Row[] = [
-    ...docs.value.map((d): Row => ({
-      key: `d:${d.id}`, name: d.filename, kind: fileKind(d.filename, d.mime), chatId: d.chatId, chatTitle: d.chatTitle,
-      created_at: d.created_at, open: () => openDoc(d), use: () => useDoc(d), useBlocked: ''
-    })),
-    ...images.value.map((i): Row => ({
-      key: `i:${i.messageId}:${i.index}`, name: imageName(i), kind: IMAGE_KIND, chatId: i.chatId, chatTitle: i.chatTitle,
-      created_at: i.created_at, open: () => openImage(i), use: () => useImage(i),
-      useBlocked: session.modelAcceptsImages ? '' : 'The current model does not take images'
-    }))
-  ];
-  return list.sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0));
-});
-
-const q = computed(() => filter.value.trim().toLowerCase());
-const shown = computed(() => (rows.value || []).filter((r) => !q.value
-  || [r.name, r.chatTitle, r.kind.label].some((t) => t.toLowerCase().includes(q.value))));
-
-const when = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 // In the app's viewer, not a new tab.
 const viewer = useViewer();
@@ -104,6 +85,26 @@ async function useImage(i: ImageRow) {
     error.value = `Could not use that image: ${err.message}`;
   }
 }
+
+// null while either list is loading; LibraryTable shows "Loading…" until then.
+const chatAttachments = computed<ChatAttachment[] | null>(() => {
+  if (docs.value === null || images.value === null) return null;
+  return [
+    ...docs.value.map((d): ChatAttachment => ({
+      key: `d:${d.id}`, name: d.filename, matchName: d.filename, mime: d.mime, chatId: d.chatId, chatTitle: d.chatTitle,
+      createdAt: d.created_at, fileId: d.fileId ?? null, documentId: d.id,
+      rename: (stem) => { for (const item of docs.value ?? []) if (item.id === d.id || (d.fileId && item.fileId === d.fileId)) item.filename = stem + fileExtension(item.filename); },
+      open: () => openDoc(d), use: () => useDoc(d), useBlocked: ''
+    })),
+    ...images.value.map((i): ChatAttachment => ({
+      key: `i:${i.messageId}:${i.index}`, name: imageName(i), matchName: i.filename || 'image', mime: i.mime,
+      chatId: i.chatId, chatTitle: i.chatTitle, createdAt: i.created_at, fileId: null,
+      rename: (_stem, name) => { i.filename = name; },
+      open: () => openImage(i), use: () => useImage(i),
+      useBlocked: session.modelAcceptsImages ? '' : 'The current model does not take images'
+    }))
+  ];
+});
 </script>
 
 <template>
@@ -112,54 +113,12 @@ async function useImage(i: ImageRow) {
       <h2>Space</h2>
       <button type="button" class="icon-btn panel-close" aria-label="Close Space" title="Close" @click="toNewChat"><Icon name="x" /></button>
     </div>
-    <div class="files-content">
-      <LibraryTable v-if="canDocs" :active="isOpen" />
-      <template v-if="rows && rows.length">
-      <h3>Earlier attachments</h3>
-      <input v-model="filter" class="files-filter" type="search" autocomplete="off"
-             placeholder="Filter by name, type or chat" aria-label="Filter files">
-      <div v-if="error" class="pop-note pop-warn files-error">{{ error }}</div>
-
-      <div v-if="rows === null" class="empty">Loading…</div>
-      <div v-else-if="!shown.length" class="empty">{{ rows.length ? 'No file matches.' : 'No files yet. Attach one in a chat and it shows up here.' }}</div>
-      <table v-else class="data-table files-table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th class="files-col-type">Type</th>
-            <th class="files-col-chat">Chat</th>
-            <th class="files-col-date num">Added</th>
-            <th class="files-col-use"><span class="visually-hidden">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in shown" :key="r.key">
-            <td class="files-col-name">
-              <button type="button" class="files-main" :title="`Open ${r.name}`" @click="r.open()">
-                <span class="files-icon" :data-kind="r.kind.icon"><Icon :name="r.kind.icon" /></span>
-                <span class="files-text">
-                  <span class="files-name">{{ r.name }}</span>
-                  <!-- On a phone the other columns fold into this line. -->
-                  <span class="files-meta">{{ r.kind.label }} · {{ when(r.created_at) }} · {{ r.chatTitle }}</span>
-                </span>
-              </button>
-            </td>
-            <td class="files-col-type muted nowrap">{{ r.kind.label }}</td>
-            <td class="files-col-chat">
-              <button type="button" class="files-chat-link" :title="`Go to ${r.chatTitle}`" @click="goToChat(r.chatId)">{{ r.chatTitle }}</button>
-            </td>
-            <td class="files-col-date num muted">{{ when(r.created_at) }}</td>
-            <td class="files-col-use">
-              <button type="button" class="icon-btn files-phone-chat" :aria-label="`Go to ${r.chatTitle}`" :title="`Go to ${r.chatTitle}`"
-                      @click="goToChat(r.chatId)"><Icon name="chat" /></button>
-              <!-- On a phone only the + shows, leaving the name the room; the words stay for screen readers. -->
-              <button type="button" class="primary files-use" :disabled="!!r.useBlocked" :title="r.useBlocked || 'Put this file on the message you are writing'"
-                      @click="r.use()"><Icon name="plus" /><span class="files-use-label">Use in chat</span></button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      </template>
-    </div>
+    <!-- The drop area is the page below the header, not the list: the list scrolls, the area does not. -->
+    <FileDropZone :enabled="canDocs" where="They will be added to Space" @drop="dropped">
+      <div class="files-content">
+        <div v-if="error" class="pop-note pop-warn files-error">{{ error }}</div>
+        <LibraryTable ref="library" :active="isOpen" :chat-only="!canDocs" :attachments="chatAttachments" @go-to-chat="goToChat" />
+      </div>
+    </FileDropZone>
   </section>
 </template>

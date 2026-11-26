@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { FileInfo, FileLimitsReply, FileReply, FilesReply, ReadEstimateReply } from '../../../../shared/api.ts';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import type { FileInfo, FileLimitsReply, FileReply, FilesReply, ReadEstimateReply, RenameDocumentReply } from '../../../../shared/api.ts';
+import { fileExtension, fileKind as attachmentKind, type FileKind } from '../../../../shared/files.ts';
 import { api } from '../../core/api.ts';
+import { fileKind as iconKind } from '../../core/file_kind.ts';
 import { useChat } from '../../stores/chat.ts';
 import { usePanels, PANEL } from '../../stores/panels.ts';
 import { useViewer } from '../../stores/viewer.ts';
@@ -11,24 +13,43 @@ import { imageName, processImageWithFallback, uploadOriginal } from '../../core/
 import Icon from '../../ui/Icon.vue';
 import Modal from '../../ui/Modal.vue';
 import Popover from '../../ui/Popover.vue';
+import type { ChatAttachment } from './attachment.ts';
 
-const props = defineProps<{ projectId?: string | null, projectName?: string, active: boolean }>();
+/**
+ * One list of what the person has attached: library files and the documents and
+ * images attached in chats. A library file and the chat attachment that is the
+ * same file are one row, so nothing is listed twice.
+ * `chatOnly` (the Space page's view when documents are off) lists attachments
+ * alone and never reads the library; a project lists its own files only.
+ */
+const props = defineProps<{ projectId?: string | null, projectName?: string, active: boolean, chatOnly?: boolean, attachments?: ChatAttachment[] | null }>();
+const emit = defineEmits<{ goToChat: [chatId: string] }>();
 type Upload = { key: number, name: string, percent: number, error: string };
+// One row of the list: a library file, a chat attachment, or both.
+type Row = { key: string, name: string, kind: FileKind, file?: FileInfo, att?: ChatAttachment, createdAt: number | null, open?: () => void };
 const files = ref<FileInfo[] | null>(null);
 const uploads = ref<Upload[]>([]);
 const limits = ref<FileLimitsReply>();
 const error = ref('');
 const query = ref('');
-const kind = ref('all');
-const dragging = ref(false);
+const kind = ref<'all' | FileKind>('all');
 const kindLabel = (value: string) => value === 'pdf' ? 'PDF' : value.charAt(0).toUpperCase() + value.slice(1);
 const estimates = ref<Record<string, ReadEstimateReply>>({});
 const estimateErrors = ref<Record<string, string>>({});
 const estimating = new Set<string>();
 const menu = ref<string | null>(null);
 const deleting = ref<FileInfo>();
+const deletingAttached = ref(false);
 const deletingBusy = ref(false);
 const deleteError = ref('');
+const renaming = ref<Row>();
+const renameName = ref('');
+const renameError = ref('');
+const renameBusy = ref(false);
+const renameInput = ref<HTMLInputElement>();
+let renameFocusKey = '';
+const renameSuffix = computed(() => fileExtension(renaming.value?.name ?? ''));
+const renameValid = computed(() => !!renameName.value.trim() && renameName.value.trim() !== renaming.value?.name.slice(0, renaming.value.name.length - renameSuffix.value.length));
 const input = ref<HTMLInputElement>();
 const results = ref<HTMLElement>();
 let heightFrame = 0;
@@ -46,8 +67,6 @@ const processing = useFileProcessing();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let sequence = 0;
 let uploadSequence = 0;
-const shown = computed(() => (files.value || []).filter(f => (kind.value === 'all' || f.kind === kind.value) && f.name.toLowerCase().includes(query.value.trim().toLowerCase())));
-const kinds = computed(() => [...new Set((files.value || []).map(f => f.kind))]);
 const url = (f: FileInfo) => `/api/files/${encodeURIComponent(f.id)}`;
 async function estimate(f: FileInfo) {
   if (estimating.has(f.id)) return;
@@ -58,8 +77,67 @@ async function estimate(f: FileInfo) {
   finally { estimating.delete(f.id); }
 }
 const size = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+const when = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+
+// Pairing: a chat attachment whose library copy is in the list is that file's row.
+// Documents pair only by their stored file id. Images have no stored file id,
+// so they use chat and name. Each file takes at most one attachment.
+const rows = computed<Row[] | null>(() => {
+  if (files.value === null || props.attachments === null) return null;
+  const list = files.value;
+  const atts = props.attachments ?? [];
+  const attOf = new Map<string, ChatAttachment>();
+  const usedFiles = new Set<string>();
+  const usedAtts = new Set<ChatAttachment>();
+  const pair = (a: ChatAttachment, f: FileInfo) => { attOf.set(f.id, a); usedFiles.add(f.id); usedAtts.add(a); };
+  for (const a of atts) {
+    const f = a.fileId ? list.find(x => x.id === a.fileId && !usedFiles.has(x.id)) : undefined;
+    if (f) pair(a, f);
+  }
+  for (const a of atts) {
+    if (usedAtts.has(a) || a.documentId || a.fileId) continue;
+    const f = list.find(x => !usedFiles.has(x.id) && x.chatId === a.chatId && x.name === a.matchName);
+    if (f) pair(a, f);
+  }
+  const out: Row[] = list.map((f): Row => {
+    const att = attOf.get(f.id);
+    return {
+      key: `f:${f.id}`, name: f.name, kind: f.kind, file: f, att, createdAt: f.createdAt,
+      open: att ? att.open : f.kind === 'pdf' ? () => viewer.show([{ kind: 'pdf', name: f.name, id: f.id }]) : f.kind === 'image' ? () => viewer.show([{ kind: 'image', name: f.name, src: `${url(f)}/content` }]) : undefined
+    };
+  });
+  for (const a of atts) {
+    if (usedAtts.has(a)) continue;
+    out.push({
+      key: a.key, name: a.name, kind: attachmentKind(a.mime || '', a.matchName === 'image' ? 'image.png' : a.matchName),
+      att: a, createdAt: a.createdAt, open: a.open
+    });
+  }
+  // Newest first; a row without a date goes last.
+  return out.sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0));
+});
+const kinds = computed(() => [...new Set((rows.value || []).map(r => r.kind))]);
+// A kind that no row has any more (its last file was deleted, say) cannot stay selected.
+watch(kinds, (list) => { if (kind.value !== 'all' && !list.includes(kind.value)) kind.value = 'all'; });
+const q = computed(() => query.value.trim().toLowerCase());
+const shown = computed(() => (rows.value || []).filter(r => (kind.value === 'all' || r.kind === kind.value)
+  && (!q.value || r.name.toLowerCase().includes(q.value) || (r.att?.chatTitle || '').toLowerCase().includes(q.value))));
+// The icon is the file's own kind: the library's type when there is a file, else the attachment's.
+const iconName = (r: Row) => iconKind(r.name, r.file ? r.file.mime : r.att?.mime).icon;
+// A phone shows the other columns as one muted line under the name, only the parts it has.
+const mobileMeta = (r: Row) => [r.file ? size(r.file.size) : '', r.createdAt ? when(r.createdAt) : '', r.att?.chatTitle ?? ''].filter(Boolean).join(' · ');
+// A project has no chat attachments, so it has no Chat column.
+const showChat = computed(() => props.attachments !== undefined);
+// Only the reading choice needs a row of its own; everything else sits under the name.
+const choiceOf = (r: Row): FileInfo[] => (r.file?.status === 'awaiting_choice' ? [r.file] : []);
+// The status line says only what is worth saying: work in progress, a problem, or a
+// wait. A stored file that is not a PDF is simply not read, so it says nothing.
+const needsStatus = (f: FileInfo) => !!processing.jobs[f.id] || (f.status !== 'ready' && !(f.status === 'stored' && f.kind !== 'pdf'));
+const progress = (f: FileInfo) => (f.pageCount ? Math.min(100, f.pagesRead / f.pageCount * 100) : 0);
 async function load() {
   clearTimeout(timer);
+  // The attachments-only view has no library to read, so there is nothing to fetch.
+  if (props.chatOnly) { files.value = []; return; }
   const request = ++sequence;
   if (!props.active || document.hidden) return;
   try {
@@ -75,10 +153,16 @@ async function load() {
     for (const f of result.files.filter(f => f.status === 'awaiting_choice' && !estimates.value[f.id])) {
       if (!estimateErrors.value[f.id]) void estimate(f);
     }
-  } catch (e) { if (request === sequence) error.value = (e as Error).message; }
+  } catch (e) {
+    if (request === sequence) {
+      error.value = (e as Error).message;
+      // The library failed, but chat attachments still list: they are not left waiting on it.
+      if (files.value === null && props.attachments !== undefined) files.value = [];
+    }
+  }
   if (request === sequence && props.active && !document.hidden && files.value?.some(f => f.status === 'processing')) timer = setTimeout(load, 3000);
 }
-watch(() => [props.active, props.projectId], () => { if (!props.active) menu.value = null; files.value = null; void load(); }, { immediate: true });
+watch(() => [props.active, props.projectId, props.chatOnly], () => { if (!props.active) menu.value = null; files.value = null; void load(); }, { immediate: true });
 function visibility() { if (!document.hidden) void load(); else { sequence++; clearTimeout(timer); } }
 function outside(e: PointerEvent) { if (menu.value && !(e.target as Element).closest?.('.library-actions') && !document.querySelector('.library-menu')?.contains(e.target as Node)) menu.value = null; }
 onMounted(() => { document.addEventListener('visibilitychange', visibility); document.addEventListener('pointerdown', outside); });
@@ -117,51 +201,126 @@ async function upload(file: File) {
   xhr.send(body);
 }
 function picked(e: Event) { const el = e.target as HTMLInputElement; for (const f of Array.from(el.files || [])) upload(f); el.value = ''; }
-function dropped(e: DragEvent) { for (const f of Array.from(e.dataTransfer?.files || [])) upload(f); }
+// The page's drop area (FileDropZone) hands dropped files here. The attachments-only
+// view has nowhere to upload to, so it takes none.
+function addFiles(list: File[]) { if (props.chatOnly) return; for (const f of list) upload(f); }
+defineExpose({ addFiles });
 async function remove() { if (!deleting.value) return; deletingBusy.value = true; deleteError.value = ''; try { await api.del(url(deleting.value)); processing.stop(deleting.value.id); deleting.value = undefined; await load(); } catch (e) { deleteError.value = (e as Error).message; } finally { deletingBusy.value = false; } }
 function use(f: FileInfo) { menu.value = null; if (!panels.closeAll()) return; chat.newChat({ folder: props.projectName || null }); chat.draft = [`Please use ${f.name} (file ID: ${f.id}).`, chat.draft.trim()].filter(Boolean).join('\n\n'); chat.focusTick++; }
 async function download(f: FileInfo) { menu.value = null; try { await api.download(`${url(f)}/content?raw=1`, f.name); } catch (e) { error.value = (e as Error).message; } }
 async function read(f: FileInfo, mode: 'all' | 'on_demand' | 'paused') { try { await api.post(`${url(f)}/read`, { mode }); await load(); } catch (e) { error.value = (e as Error).message; } }
 function status(f: FileInfo) { const job = processing.jobs[f.id]; if (job) return job.error ? `Failed: ${job.error}` : `Reading ${job.done} of ${job.total || '?'}`; return ({ stored: 'Stored, not read', processing: `Reading ${f.pagesRead} of ${f.pageCount ?? '?'}`, awaiting_choice: 'Needs your choice', ready: 'Ready', partial: 'Partly read', failed: 'Failed' })[f.status]; }
 function statusIcon(f: FileInfo) { const job = processing.jobs[f.id]; if (job) return job.error ? 'x' : 'doing'; return f.status === 'ready' ? 'check' : f.status === 'failed' ? 'x' : f.status === 'processing' ? 'doing' : 'todo'; }
+// Use in chat: a chat attachment goes by its own action (it may be an image, which
+// stages its bytes again); a library file by the file's ID, as before.
+function useRow(r: Row) { menu.value = null; if (r.att) r.att.use(); else if (r.file) use(r.file); }
+// "Go to chat" from the menu or the chat link: the chat is where the attachment was sent.
+function goChat(r: Row) { menu.value = null; if (r.att) emit('goToChat', r.att.chatId); }
+function downloadRow(r: Row) { if (r.file) void download(r.file); }
+function askDelete(r: Row) { if (!r.file) return; menu.value = null; deleteError.value = ''; deletingAttached.value = !!r.att; deleting.value = r.file; }
+function askRename(r: Row) {
+  menu.value = null; renaming.value = r; renameFocusKey = r.key; renameError.value = '';
+  renameName.value = r.name.slice(0, r.name.length - fileExtension(r.name).length);
+  void nextTick(() => { renameInput.value?.focus(); renameInput.value?.select(); });
+}
+function focusRenameRow() {
+  const buttons = results.value?.querySelectorAll<HTMLButtonElement>('[data-row-actions]');
+  const button = Array.from(buttons ?? []).find(item => item.dataset.rowActions === renameFocusKey);
+  (button ?? results.value?.parentElement?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
+}
+async function saveRename() {
+  const row = renaming.value;
+  if (!row || !renameValid.value || renameBusy.value) return;
+  renameBusy.value = true; renameError.value = '';
+  try {
+    const name = renameName.value.trim() + renameSuffix.value;
+    if (row.file) {
+      const result = await api.patch<FileReply>(url(row.file), { name });
+      sequence++;
+      const current = files.value?.find(file => file.id === result.file.id);
+      if (current) Object.assign(current, result.file);
+      if (props.active) void load();
+    } else if (row.att?.documentId) await api.patch<RenameDocumentReply>(`/api/documents/${encodeURIComponent(row.att.documentId)}`, { name });
+    row.att?.rename?.(renameName.value.trim(), name);
+    renaming.value = undefined;
+  } catch (e) { renameError.value = (e as Error).message; }
+  finally { renameBusy.value = false; }
+}
 </script>
 
 <template>
-  <div class="library" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave="dragging = false" @drop.prevent="dragging = false; dropped($event)">
-    <div class="page-toolbar library-toolbar"><input v-model="query" type="search" placeholder="Search by name" aria-label="Search files"><div v-if="kinds.length" class="library-filters"><button type="button" :aria-pressed="kind === 'all'" @click="kind = 'all'">All</button><button v-for="k in kinds" :key="k" type="button" :aria-pressed="kind === k" @click="kind = k">{{ kindLabel(k) }}</button></div><button type="button" class="primary" @click="input?.click()">Upload</button><input ref="input" class="visually-hidden" type="file" multiple tabindex="-1" @change="picked"></div>
-    <p v-if="limits" class="muted library-usage">{{ size(limits.usedBytes) }} used<span v-if="limits.quotaBytes"> of {{ size(limits.quotaBytes) }}</span>.</p><p v-if="error" role="alert">{{ error }}</p>
+  <div class="library">
+    <div class="page-toolbar library-toolbar"><input v-model="query" type="search" placeholder="Search by name or chat" aria-label="Search files"><div v-if="kinds.length > 1" class="library-filters"><button type="button" :aria-pressed="kind === 'all'" @click="kind = 'all'">All</button><button v-for="k in kinds" :key="k" type="button" :aria-pressed="kind === k" @click="kind = k">{{ kindLabel(k) }}</button></div><button v-if="!chatOnly" type="button" class="primary" @click="input?.click()">Upload</button><input ref="input" class="visually-hidden" type="file" multiple tabindex="-1" @change="picked"></div>
+    <p v-if="error" role="alert">{{ error }}</p>
     <TransitionGroup name="library-row" tag="div"><div v-for="u in uploads" :key="u.key" class="library-upload-row"><span>{{ u.name }}</span><span v-if="u.error" role="alert"><Icon name="x" /> Failed: {{ u.error }} <button type="button" class="link" @click="uploads = uploads.filter(x => x.key !== u.key)">Dismiss</button></span><span v-else role="status"><Icon name="doing" /> Uploading {{ u.percent }}%</span></div></TransitionGroup>
-    <div ref="results" class="library-results" :class="{ resizing }"><Transition name="library-filter" mode="out-in" @before-leave="beforeFilterLeave" @enter="enterFilter" @after-enter="afterFilterEnter"><div :key="`${kind}:${query}`"><p v-if="files === null" class="empty">Loading…</p><p v-else-if="!shown.length" class="empty">{{ files.length ? 'No file matches.' : 'No files yet.' }}</p>
-    <table v-else class="data-table library-table"><thead><tr><th>Name</th><th class="library-detail">Type</th><th class="library-detail">Size</th><th class="library-detail">Stored</th><th class="library-status-col">Status</th><th class="library-detail">Added</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
-      <template v-for="f in shown" :key="f.id"><tr :class="{ 'library-has-extra': f.error || f.status === 'awaiting_choice' || f.status === 'processing' || (f.status === 'failed' && f.pageCount) }"><td><button v-if="f.kind === 'image'" type="button" class="link library-name" @click="viewer.show([{ kind: 'image', name: f.name, src: `${url(f)}/content` }])">{{ f.name }}</button><span v-else class="library-name">{{ f.name }}</span><small class="library-mobile-meta">{{ kindLabel(f.kind) }} · {{ size(f.size) }} · {{ f.storage === 'r2' ? 'R2' : 'Local' }} · {{ new Date(f.createdAt).toLocaleDateString() }}</small><span class="library-mobile-status" :data-status="f.status"><Icon :name="statusIcon(f)" /> {{ status(f) }}</span></td><td class="library-detail">{{ kindLabel(f.kind) }}</td><td class="library-detail">{{ size(f.size) }}</td><td class="library-detail">{{ f.storage === 'r2' ? 'R2' : 'Local' }}</td><td class="library-status-col" :data-status="f.status"><Icon :name="statusIcon(f)" /> {{ status(f) }}<div v-if="f.status === 'processing' && f.pageCount" class="library-progress"><span :style="{ width: `${Math.min(100, f.pagesRead / f.pageCount * 100)}%` }" /></div></td><td class="library-detail">{{ new Date(f.createdAt).toLocaleDateString() }}</td><td><div class="library-actions"><button type="button" class="icon-btn" :aria-label="`Actions for ${f.name}`" :aria-expanded="menu === f.id" @click="menu = menu === f.id ? null : f.id"><Icon name="more" /></button><Popover v-if="menu === f.id" class="library-menu" side="right" :aria-label="`Actions for ${f.name}`"><button type="button" class="pop-item" @click="use(f)">Use in chat</button><button type="button" class="pop-item" @click="download(f)">Download</button><button type="button" class="pop-item pop-danger" @click="menu = null; deleteError = ''; deleting = f">Delete</button></Popover></div></td></tr>
-      <tr v-if="f.error || f.status === 'awaiting_choice' || f.status === 'processing' || (f.status === 'failed' && f.pageCount)" class="library-extra"><td colspan="7"><span v-if="f.error" class="library-error">{{ f.error }}</span><div v-if="f.status === 'processing' && f.pageCount" class="library-progress library-mobile-status"><span :style="{ width: `${Math.min(100, f.pagesRead / f.pageCount * 100)}%` }" /></div><button v-if="f.status === 'processing'" type="button" @click="read(f, 'paused')">Pause</button><button v-if="f.status === 'failed' && f.pageCount" type="button" @click="read(f, 'all')">Retry</button><div v-if="f.status === 'awaiting_choice'" class="library-choice"><strong>Needs your choice</strong><p v-if="limits && !limits.canAutoRead">No document model is configured. <button v-if="session.me.isAdmin" type="button" class="link" @click="panels.openPanel(PANEL.DOCUMENTS)">Open document settings</button></p><template v-else-if="limits"><p v-if="estimates[f.id]">Read all: {{ estimates[f.id].pages }} pages, about {{ estimates[f.id].estimatedInputTokens.toLocaleString() }} input and {{ estimates[f.id].estimatedOutputTokens.toLocaleString() }} output tokens.</p><p v-else-if="estimateErrors[f.id]" role="alert">Estimate unavailable: {{ estimateErrors[f.id] }} <button type="button" class="link" @click="estimate(f)">Retry estimate</button></p><p v-else>Loading estimate...</p><button type="button" class="primary" @click="read(f, 'on_demand')">Read as needed</button> <button type="button" :disabled="!estimates[f.id]" @click="read(f, 'all')">Read all</button></template></div></td></tr></template>
+    <div ref="results" class="library-results" :class="{ resizing }"><Transition name="library-filter" mode="out-in" @before-leave="beforeFilterLeave" @enter="enterFilter" @after-enter="afterFilterEnter"><div :key="`${kind}:${query}`"><p v-if="rows === null" class="empty">Loading…</p><p v-else-if="!shown.length" class="empty">{{ rows.length ? 'No file matches.' : 'No files yet.' }}</p>
+    <table v-else class="data-table library-table"><thead><tr><th>Name</th><th v-if="showChat" class="library-col-chat library-detail">Chat</th><th class="library-col-size num library-detail">Size</th><th class="library-col-date num library-detail">Added</th><th class="library-col-actions"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+      <template v-for="r in shown" :key="r.key"><tr :class="{ 'library-has-extra': choiceOf(r).length }"><td><div class="library-file"><span class="files-icon" :class="{ openable: r.open }" :data-kind="iconName(r)" @click="r.open?.()"><Icon :name="iconName(r)" /></span><span class="files-text"><component :is="r.open ? 'button' : 'span'" :type="r.open ? 'button' : undefined" :class="r.open ? 'files-main' : 'files-main-static'" :title="r.open ? `Open ${r.name}` : undefined" @click="r.open?.()"><span class="library-name">{{ r.name }}</span></component><small class="library-mobile-meta">{{ mobileMeta(r) }}</small><template v-if="r.file"><span v-if="needsStatus(r.file)" class="library-state"><span class="library-status" :data-status="r.file.status"><Icon :name="statusIcon(r.file)" /> {{ status(r.file) }}</span><button v-if="r.file.status === 'processing'" type="button" class="link" @click="read(r.file, 'paused')">Pause</button><button v-if="r.file.status === 'failed' && r.file.pageCount" type="button" class="link" @click="read(r.file, 'all')">Retry</button></span><span v-if="r.file.status === 'processing' && r.file.pageCount" class="library-progress"><span :style="{ width: `${progress(r.file)}%` }" /></span><span v-if="r.file.error" class="library-error">{{ r.file.error }}</span></template></span></div></td>
+        <td v-if="showChat" class="library-detail"><button v-if="r.att && r.att.chatTitle" type="button" class="files-chat-link" :title="`Go to ${r.att.chatTitle}`" @click="goChat(r)">{{ r.att.chatTitle }}</button><span v-else class="muted">—</span></td>
+        <td class="num library-detail">{{ r.file ? size(r.file.size) + (r.file.storage === 'r2' ? ' · R2' : '') : '—' }}</td>
+        <td class="num muted library-detail">{{ when(r.createdAt) }}</td>
+        <td><div class="library-actions"><button type="button" class="icon-btn" :data-row-actions="r.key" :aria-label="`Actions for ${r.name}`" :aria-expanded="menu === r.key" @click="menu = menu === r.key ? null : r.key"><Icon name="more" /></button><Popover v-if="menu === r.key" class="library-menu" side="right" :aria-label="`Actions for ${r.name}`"><button type="button" class="pop-item" :disabled="!!r.att?.useBlocked" :title="r.att?.useBlocked || undefined" @click="useRow(r)">Use in chat</button><button v-if="r.att" type="button" class="pop-item" @click="goChat(r)">Go to chat</button><button v-if="r.file" type="button" class="pop-item" @click="downloadRow(r)">Download</button><button v-if="r.file || r.att?.documentId" type="button" class="pop-item" @click="askRename(r)">Rename</button><button v-if="r.file" type="button" class="pop-item pop-danger" @click="askDelete(r)">Delete</button></Popover></div></td></tr>
+      <tr v-for="f in choiceOf(r)" :key="`x:${r.key}`" class="library-extra"><td :colspan="showChat ? 5 : 4"><div class="library-choice"><p v-if="limits && !limits.canAutoRead">No document model is configured. <button v-if="session.me.isAdmin" type="button" class="link" @click="panels.openPanel(PANEL.DOCUMENTS)">Open document settings</button></p><template v-else-if="limits"><p v-if="estimates[f.id]">Read all: {{ estimates[f.id].pages }} pages, about {{ estimates[f.id].estimatedInputTokens.toLocaleString() }} input and {{ estimates[f.id].estimatedOutputTokens.toLocaleString() }} output tokens.</p><p v-else-if="estimateErrors[f.id]" role="alert">Estimate unavailable: {{ estimateErrors[f.id] }} <button type="button" class="link" @click="estimate(f)">Retry estimate</button></p><p v-else>Loading estimate...</p><button type="button" class="primary" @click="read(f, 'on_demand')">Read as needed</button> <button type="button" :disabled="!estimates[f.id]" @click="read(f, 'all')">Read all</button></template></div></td></tr></template>
     </tbody></table></div></Transition></div>
-    <Transition name="library-dialog"><Modal v-if="deleting" labelledby="deleteFileTitle" title="Delete file?" icon="trash" danger @close="!deletingBusy && (deleting = undefined)"><div class="modal-body"><p>Delete “{{ deleting.name }}”?</p><p v-if="deleteError" role="alert">{{ deleteError }}</p><div class="dialog-actions"><button type="button" :disabled="deletingBusy" @click="deleting = undefined">Cancel</button><button type="button" class="primary danger-solid" :disabled="deletingBusy" @click="remove">Delete file</button></div></div></Modal></Transition>
+    <p v-if="limits && !chatOnly" class="muted library-usage">{{ size(limits.usedBytes) }} used<span v-if="limits.quotaBytes"> of {{ size(limits.quotaBytes) }}</span>.</p>
+    <Transition name="library-dialog" @after-leave="focusRenameRow"><Modal v-if="renaming" labelledby="renameFileTitle" title="Rename file" @close="!renameBusy && (renaming = undefined)"><form class="modal-body" @submit.prevent="saveRename"><label for="renameFileName">Name</label><div class="rename-field"><input id="renameFileName" ref="renameInput" v-model="renameName" type="text"><span v-if="renameSuffix" class="muted">{{ renameSuffix }}</span></div><p v-if="renameError" role="alert">{{ renameError }}</p><div class="dialog-actions"><button type="button" :disabled="renameBusy" @click="renaming = undefined">Cancel</button><button type="submit" class="primary" :disabled="renameBusy || !renameValid">Save</button></div></form></Modal></Transition>
+    <Transition name="library-dialog"><Modal v-if="deleting" labelledby="deleteFileTitle" title="Delete file?" icon="trash" danger @close="!deletingBusy && (deleting = undefined)"><div class="modal-body"><p>Delete “{{ deleting.name }}”?</p><p v-if="deletingAttached">It stays in the chat it was attached to, so it is still listed here.</p><p v-if="deleteError" role="alert">{{ deleteError }}</p><div class="dialog-actions"><button type="button" :disabled="deletingBusy" @click="deleting = undefined">Cancel</button><button type="button" class="primary danger-solid" :disabled="deletingBusy" @click="remove">Delete file</button></div></div></Modal></Transition>
   </div>
 </template>
 <style scoped>
 .library { min-width: 0; }
+.rename-field { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+.rename-field input { flex: 1; min-width: 0; }
 .library-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
 .library-filters [aria-pressed="true"] { background: var(--fg); color: var(--bg); }
-.library.dragging { outline: 2px dashed var(--fg); outline-offset: 4px; }
 .library-toolbar { flex-wrap: nowrap; } .library-toolbar > input[type="search"] { flex: 1 1 8rem; min-width: 0; } .library-toolbar > .primary { flex: none; }
-.library-usage { font-size: var(--fs-meta); }
-.library-choice { margin: .25rem 0 .5rem 1rem; padding: .75rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
+.library-usage { font-size: var(--fs-meta); margin-top: .75rem; }
+.library-choice { margin: 0 0 .25rem 2.625rem; padding: .75rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
 .library-results { transition: height var(--t-fast) var(--ease); } .library-results.resizing { overflow: clip; }
 .library-table { width: 100%; table-layout: fixed; }
-.library-table th:first-child { width: 23%; } .library-table th:last-child { width: 3rem; }
+.library-table .library-col-chat { width: 28%; } .library-table .library-col-size { width: 7rem; } .library-table .library-col-date { width: 7.5rem; } .library-table .library-col-actions { width: 3rem; }
 .library-table td { overflow-wrap: anywhere; vertical-align: middle; }
-.library-table .library-status-col { width: 10rem; white-space: nowrap; overflow-wrap: normal; }
+/* The global data table sets the first cell's left padding to 0; the hover background would then run into the icon. */
+.library-table th:first-child, .library-table td:first-child { padding-left: .375rem; }
+.library-table tbody tr:not(.library-has-extra, .library-extra):hover td { background: var(--accent-soft); }
 .library-has-extra td { border-bottom: 0; }
 .library-extra td { padding-top: 0; }
-.library-error { color: var(--err); margin-right: .5rem; }
-.library-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.library-name { padding: 0; border: 0; background: none; text-align: left; }
+.library-error { color: var(--err); font-size: var(--fs-meta); }
 .library-actions { position: relative; }
-.library-mobile-meta, .library-mobile-status { display: none; }
-.library-status-col .ic, .library-mobile-status .ic { display: inline-block; width: 1rem; height: 1rem; vertical-align: middle; }
+.library-file { display: flex; align-items: center; gap: .625rem; min-width: 0; padding: .25rem 0; }
+.files-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.files-main, .files-main-static { display: block; max-width: 100%; }
+button.files-main { min-height: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; }
+button.files-main:active:not(:disabled) { transform: none; }
+.files-icon {
+  flex: none; width: 2rem; height: 2rem; display: grid; place-items: center;
+  border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line); color: var(--muted);
+}
+.files-icon .ic { width: 1.25rem; height: 1.25rem; }
+.files-icon.openable { cursor: pointer; }
+/* The type reads at a glance from the icon's tint too, from the chart palette. */
+.files-icon[data-kind="filePdf"] { color: var(--chart-8); }
+.files-icon[data-kind="fileSheet"] { color: var(--chart-3); }
+.files-icon[data-kind="fileCode"] { color: var(--chart-7); }
+.files-icon[data-kind="image"] { color: var(--chart-1); }
+.library-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.library-mobile-meta { display: none; }
+.library-state { display: flex; flex-wrap: wrap; align-items: center; column-gap: .75rem; font-size: var(--fs-meta); }
+.library-status { color: var(--muted); }
+.library-status .ic { display: inline-block; width: 1rem; height: 1rem; vertical-align: middle; }
+.library-state button.link {
+  min-height: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit;
+  text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 2px;
+}
+.library-state button.link:hover { text-decoration-color: currentColor; }
 [data-status="ready"] .ic { color: var(--ok); } [data-status="failed"] .ic { color: var(--err); }
-.library-progress { height: 3px; background: var(--line); } .library-progress span { display: block; height: 100%; background: var(--fg); transition: width var(--t-med) var(--ease); }
+.library-progress { display: block; width: min(12rem, 100%); height: 3px; margin-top: .25rem; background: var(--line); } .library-progress span { display: block; height: 100%; background: var(--fg); transition: width var(--t-med) var(--ease); }
+.files-chat-link {
+  max-width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: inherit;
+}
+.files-chat-link:hover { color: var(--fg); text-decoration: underline; }
+button.files-chat-link:active:not(:disabled) { transform: none; }
 .library-extra p { margin: .35rem 0; }
 .library-upload-row .ic { display: inline-block; width: 1rem; height: 1rem; vertical-align: middle; }
 .library-upload-row { display: flex; justify-content: space-between; gap: 1rem; max-height: 12rem; padding: .6rem 0; overflow: hidden; overflow-wrap: anywhere; }
@@ -178,11 +337,15 @@ button.library-name { padding: 0; border: 0; background: none; text-align: left;
   .library-table tr.library-has-extra { border-bottom: 0; }
   .library-table tr:last-child { border-bottom: 0; }
   .library-table td { border-bottom: 0; }
-  .library-table thead, .library-detail, .library-status-col { display: none; }
+  .library-table thead, .library-detail { display: none; }
   .library-table td:first-child { flex: 1; min-width: 0; }
-  .library-table td:last-child { flex: 0 0 3rem; }
-  .library-table .library-extra td { flex: 1; }
-  .library-mobile-meta, .library-mobile-status { display: block; color: var(--muted); font-size: var(--fs-meta); }
+  .library-table td:last-child { flex: 0 0 2.75rem; padding-left: 0; }
+  /* Later in this block than the last-child rule, so the extra row keeps its left padding. */
+  .library-table .library-extra td { flex: 1; padding-left: .375rem; }
+  .library-actions > .icon-btn { width: 2.75rem; height: 2.75rem; }
+  .library-state button.link { min-height: 2.75rem; padding: 0 .5rem; }
+  .library-choice { margin-left: 0; }
+  .library-mobile-meta { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-meta); }
 }
 @media (prefers-reduced-motion: reduce) { .library-results, .library-row-enter-active, .library-row-leave-active, .library-progress span, .library-filter-enter-active, .library-filter-leave-active, .library-dialog-enter-active, .library-dialog-leave-active { transition: none; } }
 </style>

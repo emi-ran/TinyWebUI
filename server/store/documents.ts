@@ -2,6 +2,7 @@ import { scope, ftsQuery, type Scope } from './scope.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { CORPUS, type EmbeddingStore } from './embeddings.ts';
+import { fileExtension } from '../../shared/files.ts';
 
 export interface DocumentRow {
   id: string;
@@ -84,6 +85,21 @@ export class DocumentStore {
     this.db.prepare('UPDATE documents SET user_id = ? WHERE user_id IS NULL').run(userId);
   }
 
+  rename(id: string, name: string, userId: Scope): boolean {
+    if (!this.get(id, userId)) return false;
+    this.db.prepare('UPDATE documents SET filename = ? WHERE id = ?').run(name, id);
+    return true;
+  }
+  renameFileDocuments(fileId: string, stem: string, userId: Scope): void {
+    const s = scope(userId, 'c.user_id');
+    const docs = this.db.prepare(`SELECT d.id, d.filename FROM documents d JOIN chats c ON c.id = d.chat_id WHERE d.file_id = ? AND ${s.sql}`).all(fileId, ...s.params) as unknown as { id: string; filename: string }[];
+    for (const doc of docs) {
+      const name = stem + fileExtension(doc.filename);
+      if (name.length > 255) throw new Error('File name is too long');
+      this.rename(doc.id, name, userId);
+    }
+  }
+
   /** A library merge keeps attachments pointing at the surviving file. */
   repointFile(fromId: string, toId: string): void {
     this.db.prepare('UPDATE documents SET file_id = ? WHERE file_id = ?').run(toId, fromId);
@@ -161,11 +177,11 @@ export class DocumentStore {
    * for picking a file again without uploading it. One entry per distinct file:
    * the same bytes in ten chats is one line, and it names the latest chat.
    */
-  library(userId: Scope, limit = 200): (DocumentSummary & { chatId: string, chatTitle: string })[] {
+  library(userId: Scope, limit = 200): (DocumentSummary & { chatId: string, chatTitle: string, fileId: string | null })[] {
     const s = scope(userId, 'c.user_id');
     const inner = scope(userId, 'c2.user_id'); // the "latest" must be the user's own copy, not someone else's
     return this.db.prepare(`
-      SELECT d.id, d.filename, d.mime, d.char_len, d.created_at, d.chat_id AS chatId, c.title AS chatTitle
+      SELECT d.id, d.filename, d.mime, d.char_len, d.created_at, d.chat_id AS chatId, c.title AS chatTitle, d.file_id AS fileId
       FROM documents d JOIN chats c ON c.id = d.chat_id
       WHERE ${s.sql}
         AND d.id = (
@@ -175,7 +191,7 @@ export class DocumentStore {
         )
       ORDER BY d.created_at DESC
       LIMIT ?
-    `).all(...s.params, ...inner.params, limit) as unknown as (DocumentSummary & { chatId: string, chatTitle: string })[];
+    `).all(...s.params, ...inner.params, limit) as unknown as (DocumentSummary & { chatId: string, chatTitle: string, fileId: string | null })[];
   }
 
   /**

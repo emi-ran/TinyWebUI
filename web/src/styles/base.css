@@ -1830,69 +1830,10 @@ details.long-err > summary:hover .long-err-more { color: var(--fg); }
 }
 
 /* ---- Files: everything attached, as its own full-column page ---- */
-.files-count { margin-left: .5rem; color: var(--faint); font-size: var(--fs-meta); font-variant-numeric: tabular-nums; }
 .files-content { flex: 1; min-height: 0; overflow-y: auto; padding: 1rem; }
 .files-content > * { width: min(var(--measure), 100%); margin-left: auto; margin-right: auto; }
-.files-filter { display: block; margin-bottom: .75rem; }
 .files-error { margin-bottom: .75rem; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* One row per file; the table lays out fixed so a long name or chat title
-   ellipsizes instead of pushing the Use button off the edge. */
-.files-table { table-layout: fixed; }
-.files-table td { vertical-align: middle; padding-top: .25rem; padding-bottom: .25rem; }
-.files-table tbody tr:hover td { background: var(--accent-soft); }
-.files-table th:first-child, .files-table td:first-child { padding-left: .375rem; }
-.files-table th:last-child, .files-table td:last-child { padding-right: .375rem; }
-.files-table .files-col-type { width: 7.5rem; }
-.files-table .files-col-chat { width: 28%; }
-.files-table .files-col-date { width: 7.5rem; }
-.files-table .files-col-use { width: 7.5rem; text-align: right; }
-.files-table td.files-col-use { white-space: nowrap; }
-.files-main {
-  width: 100%; min-width: 0; display: flex; align-items: center; gap: .625rem;
-  border: 0; background: none; padding: .25rem 0; text-align: left; color: var(--fg); min-height: 0;
-}
-button.files-main:active:not(:disabled) { transform: none; }
-.files-icon {
-  flex: none; width: 2rem; height: 2rem; display: grid; place-items: center;
-  border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line); color: var(--muted);
-}
-.files-icon .ic { width: 1.25rem; height: 1.25rem; }
-/* The type reads at a glance from the icon's tint too, from the chart palette. */
-.files-icon[data-kind="filePdf"] { color: var(--chart-8); }
-.files-icon[data-kind="fileSheet"] { color: var(--chart-3); }
-.files-icon[data-kind="fileCode"] { color: var(--chart-7); }
-.files-icon[data-kind="image"] { color: var(--chart-1); }
-.files-text { min-width: 0; display: flex; flex-direction: column; }
-.files-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.files-meta { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--fs-meta); }
-.files-chat-link {
-  max-width: 100%; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: inherit;
-}
-.files-chat-link:hover { color: var(--fg); text-decoration: underline; }
-button.files-chat-link:active:not(:disabled) { transform: none; }
-.files-col-use button.primary { font-size: var(--fs-meta); padding: .3rem .625rem; min-height: 0; }
-.files-use { display: inline-flex; align-items: center; gap: .25rem; }
-.files-use .ic { display: none; width: 1.25rem; height: 1.25rem; }
-.files-phone-chat { display: none; }
-/* In a narrow page (a phone, or a small window beside the sidebar) the row is
-   the name, and two icon buttons the size of a fingertip. The fixed columns
-   alone take about 360px, so below this the name had no room left. */
-@container (max-width: 700px) {
-  .files-table thead { display: none; }
-  .files-table .files-col-type, .files-table .files-col-chat, .files-table .files-col-date { display: none; }
-  .files-table .files-col-use { width: 6rem; }
-  .files-meta { display: block; }
-  .files-phone-chat { display: inline-flex; width: 2.75rem; height: 2.75rem; vertical-align: middle; }
-  .files-col-use button.files-use {
-    width: 2.75rem; height: 2.75rem; padding: 0; justify-content: center; vertical-align: middle;
-    background: none; border: 1px solid var(--line); color: var(--fg);
-  }
-  .files-use .ic { display: block; }
-  .files-use-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-
 /* ---- Account: pinned under the chat list, the way into settings ---- */
 .side-foot { position: relative; flex: none; padding-top: .375rem; margin-top: .25rem; border-top: 1px solid var(--line); }
 .account-btn { gap: .5rem; }

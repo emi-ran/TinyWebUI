@@ -1,9 +1,9 @@
 import { pipeline } from 'node:stream/promises';
-import { json, HttpError, RAW_TYPE } from '../http.ts';
+import { json, readJson, HttpError, RAW_TYPE } from '../http.ts';
 import { documentConnection } from '../files/library.ts';
 import { buildBody, streamChunks } from '../harness/provider.ts';
 import { FEATURE } from '../../shared/features.ts';
-import { fileKind } from '../../shared/files.ts';
+import { fileKind, fileExtension, validFileName, validUploadFileName } from '../../shared/files.ts';
 import type { FileRow } from '../store/files.ts';
 import type { Scope } from '../store/scope.ts';
 import type { FileInfo, FileLimitsReply, FileReply, FilesReply, TestReply } from '../../shared/api.ts';
@@ -64,7 +64,7 @@ export function fileRoutes({ library, store, config, fileProcessing }: Pick<Rout
     } },
     { method: 'POST', path: /^\/api\/files$/, feature: FEATURE.ATTACHMENTS, handle: async ({ req, res, auth, url }) => {
       const name = url.searchParams.get('name')?.trim();
-      if (!name || name.length > 255 || /[\x00-\x1f\x7f]/.test(name)) throw new HttpError(400, 'A valid file name is required');
+      if (!validUploadFileName(name)) throw new HttpError(400, 'A valid file name is required');
       if (Number(req.headers['content-length']) > config().fileMaxMb * 1024 * 1024) throw new HttpError(413, 'File exceeds the upload limit');
       const mime = String(req.headers['content-type'] || 'application/octet-stream').split(';', 1)[0].trim().toLowerCase().slice(0, 255);
       const file = await whileConnected(res, signal => library.save(req, { projectId: url.searchParams.get('projectId') || null,
@@ -94,6 +94,13 @@ export function fileRoutes({ library, store, config, fileProcessing }: Pick<Rout
       const stream = await library.open(file.hash);
       res.writeHead(200, { 'content-type': type, 'content-length': file.size, 'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`, 'x-content-type-options': 'nosniff' });
       await pipeline(stream, res);
+    } },
+    { method: 'PATCH', path: /^\/api\/files\/([\w.-]+)$/, feature: FEATURE.ATTACHMENTS, handle: async ({ req, res, auth, params: [id] }) => {
+      const file = store.files.get(id, auth.userId); if (!file) throw new HttpError(404, 'File not found');
+      const { name } = await readJson(req);
+      if (!validFileName(name) || fileExtension(name.trim()) !== fileExtension(file.name) || !name.trim().slice(0, name.trim().length - fileExtension(name.trim()).length).trim()) throw new HttpError(400, 'A valid file name with the original extension is required');
+      try { return json(res, 200, { file: view(store.files.rename(id, name.trim(), auth.userId)!, auth.userId), existing: false } satisfies FileReply); }
+      catch (err) { if (err instanceof Error && err.message === 'File name is too long') throw new HttpError(400, err.message); throw err; }
     } },
     { method: 'DELETE', path: /^\/api\/files\/([\w.-]+)$/, feature: FEATURE.ATTACHMENTS, handle: async ({ res, auth, params: [id] }) => {
       if (!store.files.get(id, auth.userId)) throw new HttpError(404, 'File not found');

@@ -10,6 +10,7 @@ import FolderDialog, { type FolderDialogMode } from '../../chat/sidebar/FolderDi
 import Icon from '../../ui/Icon.vue';
 import Popover from '../../ui/Popover.vue';
 import LibraryTable from '../files/LibraryTable.vue';
+import FileDropZone from '../files/FileDropZone.vue';
 import ComposerBar from '../../chat/composer/ComposerBar.vue';
 import AttachmentTray from '../../chat/composer/AttachmentTray.vue';
 import VoiceRecorder from '../../chat/composer/VoiceRecorder.vue';
@@ -57,22 +58,29 @@ async function newChat(voiceText?: string) {
   }
 }
 function closed() { dialog.value = undefined; if (!project.value) panels.closeAll(); }
+const library = ref<InstanceType<typeof LibraryTable>>();
+function dropped(files: File[]) { library.value?.addFiles(files); }
 </script>
 <template>
 <section id="project" :class="{ open: isOpen }" aria-label="Project">
+<!-- The drop area is the whole page, so it sits outside the scrolling box (the page scrolls inside it); the composer's own drop is kept. -->
+<FileDropZone :enabled="tab === 'files'" where="They will be added to this project" @drop="dropped"><div class="project-scroll">
   <template v-if="project">
     <div class="panel-head"><Icon name="folder" /><h2>{{ project.name }}</h2><small :aria-label="project.memoryMode === 'isolated' ? 'Project-only memory' : 'Default memory'">{{ project.memoryMode === 'isolated' ? 'Project-only memory' : 'Default memory' }}</small><div ref="menuAnchor" class="project-menu"><button type="button" class="icon-btn" aria-label="Project options" :aria-expanded="menu" @click="menu = !menu"><Icon name="more" /></button><Popover v-if="menu" ref="menuEl" side="right" aria-label="Project options"><button type="button" class="pop-item" @click="action('edit')">Rename and instructions</button><button type="button" class="pop-item" @click="action('chats')">Add or take out chats</button><button type="button" class="pop-item pop-danger" @click="action('delete')">Delete project</button></Popover></div><button type="button" class="icon-btn panel-close" aria-label="Close project" @click="panels.closeAll()"><Icon name="x" /></button></div>
     <div class="project-content"><form class="project-new composer" @submit.prevent="voice?.active ? voice.submit() : newChat()" @dragover.prevent @drop.prevent="bar?.stageAll($event.dataTransfer?.files)"><AttachmentTray /><textarea v-model="message" class="composer-input" rows="1" :aria-label="`New chat in ${project.name}`" :placeholder="`New chat in ${project.name}`" @keydown="onKey" @paste="bar?.onPaste($event)" /><ComposerBar ref="bar"><VoiceRecorder ref="voice" delegated @transcript="newChat" /><button type="submit" class="primary composer-send" :aria-label="voice?.active ? 'Transcribe and send recording' : 'Send message'" :disabled="voice?.state === 'starting' || voice?.state === 'transcribing'"><Icon name="send" /></button></ComposerBar></form><div class="project-instructions"><p>{{ project.prompt || 'No project instructions.' }}</p><button type="button" class="link" @click="action('edit')">Edit</button></div><div class="project-tabs" role="tablist" @keydown.left.prevent="selectTab('chats')" @keydown.right.prevent="session.can(FEATURE.ATTACHMENTS) && selectTab('files')"><button type="button" role="tab" :aria-selected="tab === 'chats'" @click="selectTab('chats')">Chats</button><button v-if="session.can(FEATURE.ATTACHMENTS)" type="button" role="tab" :aria-selected="tab === 'files'" @click="selectTab('files')">Files</button></div>
       <Transition :name="`project-tab-${direction}`" mode="out-in"><div v-if="tab === 'chats'" key="chats" role="tabpanel"><p v-if="!rows.length" class="empty">No chats in this project yet.</p><ul v-else class="project-chat-list"><li v-for="row in rows" :key="row.id"><button type="button" @click="openChat(row.id)"><span>{{ row.title }}</span><time>{{ new Date(row.updated_at).toLocaleDateString() }}</time></button></li></ul></div>
-      <LibraryTable v-else :key="project.id" :project-id="project.id" :project-name="project.name" :active="isOpen && tab === 'files'" /></Transition>
+      <LibraryTable v-else ref="library" :key="project.id" :project-id="project.id" :project-name="project.name" :active="isOpen && tab === 'files'" /></Transition>
     </div>
     <Transition name="project-dialog"><FolderDialog v-if="dialog" :folder="project.name" :mode="dialog" @close="closed" /></Transition>
   </template>
+</div></FileDropZone>
 </section>
 </template>
 <style scoped>
-#project { display: none; position: absolute; inset: 0; z-index: 2; background: var(--bg); container-type: inline-size; overflow: auto; }
-#project.open { display: block; }
+/* The page itself does not scroll: .project-scroll does, inside the drop area, so the drop overlay stays in view. */
+#project { display: none; position: absolute; inset: 0; z-index: 2; background: var(--bg); container-type: inline-size; overflow: hidden; }
+#project.open { display: flex; flex-direction: column; }
+.project-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .project-content { max-width: var(--measure); margin: auto; padding: 1.5rem; }
 .panel-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-head small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
