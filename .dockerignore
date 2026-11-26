@@ -9,7 +9,12 @@ docs
 *.db
 *.db-*
 tinywebui.config.*
+tinywebui.secrets.json
 mcp.json
 models
 tinywebui-files
+pre-restore-*/
+.tinywebui-pending-restore/
+*.tinywebui-lock*
+*.tinywebui-restore-*
 dist

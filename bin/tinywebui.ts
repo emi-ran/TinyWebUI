@@ -21,6 +21,10 @@ if (args.includes('--help') || args.includes('-h')) {
 tinywebui validate [path]  check the config files; prints the fingerprint, exits 1 on problems
 tinywebui migrate [--check]
                            bring the database to the current schema (--check: exit 1 if behind)
+tinywebui backup <file.zip> [--no-files]
+                           create a password-encrypted full backup while the server is stopped
+                           (--no-files leaves out the local file contents; R2 markers stay)
+tinywebui restore <file.zip>  replace this installation from a full backup while the server is stopped
 tinywebui doctor           check config, database, model endpoint and MCP servers
 tinywebui config show      same as effective
 tinywebui effective [--role user|admin]
@@ -40,6 +44,8 @@ servers from mcp.json next to it (or $TINYWEBUI_MCP). Installed from npm
 (npx, npm install -g) and run where neither file is, it uses the per-user
 folder instead: ${userDataDir()}
 The keys and database live beside the config.
+For backup and restore, enter the password at the hidden prompt, or set
+TINYWEBUI_BACKUP_PASSWORD for scripts.
 
 tinywebui.config.js exports the options start() takes, as an object or an
 (async) function returning one:
@@ -88,7 +94,7 @@ try {
     // stderr, so a command's stdout stays pure JSON for scripts.
     console.error(`[tinywebui] options: ${jsPath}`);
   }
-  const COMMANDS = ['validate', 'effective', 'fingerprint', 'users', 'schema', 'migrate', 'doctor', 'config'];
+  const COMMANDS = ['validate', 'effective', 'fingerprint', 'users', 'schema', 'migrate', 'doctor', 'config', 'backup', 'restore'];
   if (COMMANDS.includes(args[0])) {
     const { runCli } = await import('../server/cli.ts');
     process.exit(await runCli(args[0], args.slice(1), opts));

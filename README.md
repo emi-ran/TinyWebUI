@@ -114,6 +114,10 @@ This publishes port 7777 on the host's loopback interface only. Keep the data vo
 
 The in-app backup export does not include image bytes, including generated images; it records only image counts and metadata. Importing that backup will not restore the images. Preserve the database or data volume separately if you need the images.
 
+Settings → Data lets an administrator download an encrypted full-installation ZIP and stage or cancel a restore. "Include files" (on by default) shows how many local files and how large the backup will be; switching it off leaves the local file contents out, and the backup still carries the R2 location markers. Restoring a backup without files keeps the files already on that installation, and a restored file this computer never had is listed but cannot be opened until it is uploaded again. Restart TinyWebUI to apply it; the previous installation is kept in a pre-restore folder beside the data. The ZIP format rejects files at the 4 GiB limit; browsers without a streaming file save picker limit downloads to 256 MiB. Each configuration, secrets or MCP settings file is limited to 16 MiB on restore. Environment variables and code-provided settings are not in the archive. A forgotten backup password cannot be recovered. R2 objects stay in R2, and their settings and references travel with the backup.
+
+On a machine without the page, stop the server and use `tinywebui backup <file.zip>` or `tinywebui restore <file.zip>`. Enter the password at the hidden prompt (twice when creating a backup), or set `TINYWEBUI_BACKUP_PASSWORD` for scripts; do not put it in the command line. The restore replaces the target installation after checking the archive and configuration and keeps its previous data in a pre-restore folder, grouped by role with the original names (including the database WAL).
+
 | Tag | Image |
 | --- | --- |
 | `latest` | Keyword or optional remote hybrid search. Includes uv and uvx for configured MCP servers. |

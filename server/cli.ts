@@ -13,6 +13,12 @@ import { serveProblems } from './mcp_serve.ts';
 import { hashPassword } from './access/auth.ts';
 import { normalizeEmail } from './access/email.ts';
 import { audit } from './audit.ts';
+import { dirname, join, resolve } from 'node:path';
+import { lockDatabaseInstance } from './store/instance_lock.ts';
+import { inspectBackupDatabase, snapshotExternalDatabase } from './store/full_backup.ts';
+import { createFullBackup } from './transfer/full_create.ts';
+import { applyPendingFullRestore, cancelFullRestore, pendingFullRestore, queueFullRestore } from './transfer/full_pending.ts';
+import type { RestoreTargets } from './transfer/full_apply.ts';
 import type { UserRole, UserStatus } from './store/users.ts';
 
 /** One `tinywebui <command>`: its arguments after the name, and the exit code. */
@@ -37,6 +43,64 @@ function loadAll(opts: ConfigOptions) {
   return { source, cfg, servers: servers || {}, mcpError };
 }
 
+async function promptBackupPassword(label: string): Promise<string> {
+  if (!process.stdin.isTTY || !process.stdin.setRawMode) throw new Error('Use a terminal or set TINYWEBUI_BACKUP_PASSWORD');
+  process.stderr.write(label);
+  process.stdin.setRawMode(true);
+  process.stdin.setEncoding('utf8');
+  process.stdin.resume();
+  try {
+    const value = await new Promise<string>((resolveInput, reject) => {
+      let password = '';
+      const onData = (chunk: string) => {
+        for (const char of chunk) {
+          if (char === '\u0003' || char === '\u0004') { cleanup(); reject(new Error('Password entry cancelled')); return; }
+          if (char === '\r' || char === '\n') { cleanup(); resolveInput(password); return; }
+          if (char === '\u007f' || char === '\b') password = Array.from(password).slice(0, -1).join('');
+          else if (char >= ' ' && password.length < 1024) password += char;
+        }
+      };
+      const cleanup = () => { process.stdin.off('data', onData); };
+      process.stdin.on('data', onData);
+    });
+    if (value.length < 8) throw new Error('Backup password must be at least 8 characters');
+    return value;
+  } finally {
+    process.stdin.setRawMode(false);
+    process.stdin.pause();
+    process.stderr.write('\n');
+  }
+}
+
+export async function backupPassword(confirm = false, prompt = promptBackupPassword, supplied: string | null = process.env.TINYWEBUI_BACKUP_PASSWORD ?? null): Promise<string> {
+  if (supplied !== null) {
+    if (supplied.length < 8 || supplied.length > 1024) throw new Error('Backup password must be between 8 and 1024 characters');
+    return supplied;
+  }
+  const password = await prompt('Backup password: ');
+  if (confirm && password !== await prompt('Repeat backup password: ')) throw new Error('Backup passwords do not match');
+  return password;
+}
+
+/** `backup` takes --no-files (no local file contents; R2 markers stay); `restore` does not. */
+export function fullBackupArgs(args: string[], command: 'backup' | 'restore'): { file: string; includeFiles: boolean } {
+  if (!args[0] || args[0].startsWith('--')) throw new Error('usage: tinywebui ' + command + ' <file.zip> [--no-files] [--config path]');
+  const noFiles = command === 'backup' && args.slice(1).includes('--no-files');
+  const extra = args.slice(1).filter(arg => !(command === 'backup' && arg === '--no-files'));
+  if (extra.length && !(extra.length === 2 && extra[0] === '--config' && extra[1])) {
+    throw new Error('Only a ZIP path, --config and --no-files (backup only) are accepted; use TINYWEBUI_BACKUP_PASSWORD for scripts');
+  }
+  return { file: resolve(args[0]), includeFiles: !noFiles };
+}
+
+function fullBackupTargets(opts: ConfigOptions): { targets: RestoreTargets; cfg: ReturnType<ReturnType<typeof createConfigSource>['load']>; source: ReturnType<typeof createConfigSource> } {
+  const source = createConfigSource(opts), cfg = source.load({ persistSecret: false });
+  const config = source.path(), secrets = source.secretsPath(), mcp = source.mcpPath(), database = source.dbPath(cfg);
+  if (!config || !secrets || !mcp || database === ':memory:') throw new Error('Full backup needs file-based settings and database');
+  const files = process.env.TINYWEBUI_FILES_DIR ? resolve(process.env.TINYWEBUI_FILES_DIR) : join(dirname(database), 'tinywebui-files');
+  return { source, cfg, targets: { dataDir: source.dataDir(), database, config, secrets, mcp, files, mcpData: join(source.dataDir(), 'mcp') } };
+}
+
 
 function mcpProblems(servers: McpServers) {
   const problems: string[] = [];
@@ -59,6 +123,44 @@ function redactServers(servers: McpServers): McpServers {
 }
 
 const commands: Record<string, Command> = {
+  async backup(args, opts) {
+    const { file, includeFiles } = fullBackupArgs(args, 'backup'), { targets } = fullBackupTargets(opts);
+    const password = await backupPassword(true);
+    const release = lockDatabaseInstance(targets.database);
+    try {
+      if (!existsSync(targets.database)) throw new Error('Database does not exist');
+      const schema = inspectBackupDatabase(targets.database);
+      const app = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+      await createFullBackup(file, password, {
+        store: { schemaVersion: () => schema, snapshot: dest => snapshotExternalDatabase(targets.database, dest) },
+        library: { directory: () => targets.files, withBackupLock: fn => fn() },
+        paths: { config: targets.config, secrets: targets.secrets, mcp: targets.mcp, mcpData: targets.mcpData }, app, includeFiles
+      });
+      audit('backup.full_download', { by: 'cli' });
+      out('Full backup written to ' + file + (includeFiles ? '' : ' (without files)'));
+      return 0;
+    } finally { release(); }
+  },
+  async restore(args, opts) {
+    const { file } = fullBackupArgs(args, 'restore'), { targets } = fullBackupTargets(opts);
+    const password = await backupPassword();
+    const release = lockDatabaseInstance(targets.database);
+    try {
+      if (pendingFullRestore(targets)) throw new Error('A restore is already pending; cancel it before using the CLI');
+      const queued = await queueFullRestore(file, password, targets, { options: opts });
+      if (!queued.includesFiles) out('This backup has no files. The files on this installation are kept.');
+      let result: ReturnType<typeof applyPendingFullRestore>;
+      try { result = applyPendingFullRestore(targets); }
+      finally {
+        // A rolled-back stage would block the next try, and the CLI has no other way to cancel it.
+        if (pendingFullRestore(targets)?.phase === 'interrupted') cancelFullRestore(targets);
+      }
+      if (result !== 'applied') throw new Error('Restore was not applied: ' + result);
+      audit('backup.restore_applied', { by: 'cli' });
+      out('Restore applied. Previous data is in a pre-restore folder beside the data.');
+      return 0;
+    } finally { release(); }
+  },
   /** Exit 0 with the fingerprint when the files are valid; exit 1 listing every problem. */
   validate(args, opts) {
     const { source, cfg, servers, mcpError } = loadAll(opts);

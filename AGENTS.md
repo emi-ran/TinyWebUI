@@ -11,6 +11,7 @@ A small, dependency-light chat UI for any OpenAI-compatible endpoint, with MCP t
 - `npm run build:web` — the page into `dist/` (gitignored). The server warns at startup, and `/` answers 503, while it is missing.
 - `npm start` — builds the page, then the server on http://127.0.0.1:7777 with `tinywebui.config.json` and `tinywebui.db`. Search is lexical unless remote embeddings are configured and enabled.
 - `node bin/tinywebui.ts validate` — check the config; `--help` lists the other CLI commands.
+- `node bin/tinywebui.ts backup <file.zip> [--no-files]` / `restore <file.zip>` — full encrypted backup or restore with the server stopped; password from the hidden prompt or `TINYWEBUI_BACKUP_PASSWORD`.
 - Trying the server by hand: point it at a copy of the database, never the real one —
   `TINYWEBUI_DB=<copy>.db node bin/tinywebui.ts --port 7790`. Opening a database migrates it.
 - `npm run build` — the npm package's JS, emitted beside each `.ts`, and the page (`npm pack` runs it); `npm run clean` removes the JS. Never commit either.
@@ -21,7 +22,7 @@ A small, dependency-light chat UI for any OpenAI-compatible endpoint, with MCP t
 server/
   server.ts      wiring: builds `app`, the route table, reload and shutdown
   http.ts        json(), readJson() + body limits, security headers, static files
-  store/         the only module that talks to SQLite, including projects and files (see "Store" below)
+  store/         the only module that talks to SQLite, including projects, files and snapshot checks (see "Store" below)
   routes/        one file per API area, each a list of { method, path, feature, handle };
                  types.ts (Route, RouteDeps)
   harness/       model-facing core, imports nothing from the app: agent.ts (the loop),
@@ -37,10 +38,12 @@ server/
   config/        config loading/saving and the Config type (config.ts), model catalog,
                  tool-approval rules
   automations/   scheduled runs: automation.ts (tool + cron), scheduler.ts
-  files/         documents.ts and images.ts normalize uploads; library.ts stores blobs,
+  files/         documents.ts and images.ts normalize uploads; library.ts stores blobs (kept_blobs.ts: what a files-free restore keeps),
                  r2.ts handles R2, processing.ts reads scanned pages with the document model
-  transfer/      export and import: backup.ts (the backup file, its checks, import that
-                 never overwrites), markdown.ts (a chat as a readable transcript)
+  transfer/      export and import: backup.ts (the per-person JSON and its checks),
+                 full_create.ts, full_archive.ts, full_stage.ts, full_pending.ts and full_apply.ts (full backup primitives),
+                 full_size.ts (the stat-only sizes the Data panel shows),
+                 markdown.ts (a chat as a readable transcript)
   mcp.ts         MCP client hub; mcp_serve.ts starts local servers over HTTP (serve);
                  log.ts; audit.ts; cli.ts
 bin/tinywebui.ts the CLI entry

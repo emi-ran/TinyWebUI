@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import { dirname, join, resolve } from 'node:path';
 import { mkdtempSync } from 'node:fs';
-import { mkdir, open as openFile, rename, unlink, readFile, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, open as openFile, rename, unlink, readFile, writeFile, readdir, lstat } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { HttpError } from '../http.ts';
@@ -14,6 +14,7 @@ import { defaultModel, effectiveConfig } from '../config/models.ts';
 import { r2Delete, r2Location, r2Request, type R2Config } from './r2.ts';
 import type { StorageUsageReply, TestReply } from '../../shared/api.ts';
 import { extractText } from './documents.ts';
+import { KEPT_BLOBS } from './kept_blobs.ts';
 
 const log = logger('files');
 
@@ -30,6 +31,7 @@ export function documentConnection(config: Config): { baseUrl: string; apiKey: s
 
 export interface Library {
   directory(): string;
+  withBackupLock<T>(fn: () => Promise<T>): Promise<T>;
   save(stream: Readable, meta: Omit<NewFile, 'hash' | 'size' | 'storage'>, userId: Scope, signal?: AbortSignal): Promise<FileRow & { existing: boolean }>;
   saveOriginal(stream: Readable, fileId: string, userId: Scope, signal?: AbortSignal): Promise<FileRow>;
   savePageImage(stream: Readable, fileId: string, page: number, userId: Scope, signal?: AbortSignal): Promise<void>;
@@ -50,6 +52,16 @@ export function createLibrary(deps: { store: Store; dbPath: string; config(): Co
       ? { endpoint: c.r2Endpoint, bucket: c.r2Bucket, accessKeyId: c.r2AccessKeyId, secretAccessKey: c.r2SecretAccessKey } : null;
   };
   const marker = (hash: string) => join(directory(), `${hash}.r2`);
+  const isPresent = async (path: string) => { try { await lstat(path); return true; } catch (err) { if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false; throw err; } };
+  // A restore without files leaves the blobs it found here listed; cleanup never deletes those (see restore's keepLibrary).
+  const keptBlobs = async (): Promise<Set<string>> => {
+    let text: string;
+    try { text = await readFile(join(directory(), KEPT_BLOBS), 'utf8'); }
+    catch (err) { if ((err as NodeJS.ErrnoException).code === 'ENOENT') return new Set(); throw err; }
+    const value: unknown = JSON.parse(text);
+    if (!Array.isArray(value) || !value.every(hash => typeof hash === 'string' && /^[a-f0-9]{64}$/.test(hash))) throw new Error('Kept blob list is damaged');
+    return new Set<string>(value);
+  };
   const unlinkMissing = async (path: string) => { try { await unlink(path); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; } };
   const backend = async (hash: string): Promise<R2Config> => {
     const c = configR2();
@@ -90,11 +102,13 @@ export function createLibrary(deps: { store: Store; dbPath: string; config(): Co
         const existing = deps.store.files.blob(hash), quota = deps.config().storageQuotaMb * 1024 * 1024;
         if (!existing && quota && deps.store.files.blobBytes() + size > quota) throw new HttpError(413, 'Storage quota exceeded');
         if (existing?.storage === 'r2') await backend(hash);
+        // A restored database can name a local blob whose file did not come with it: the upload brings it back.
+        const repair = existing?.storage === 'local' && !(await isPresent(join(dir, hash)));
         const remote = !existing && size > deps.config().r2ThresholdMb * 1024 * 1024 ? configR2() : null;
         const blob: Omit<BlobRow, 'created_at'> = { hash, size, storage: existing?.storage ?? (remote ? 'r2' : 'local') };
         let made = false;
         try {
-          if (!existing) {
+          if (!existing || repair) {
             if (remote) {
               // No blob row exists for this hash (checked under the lock), so a marker already here is a
               // leftover from a crash and names no blob we still know: replace it.
@@ -120,7 +134,9 @@ export function createLibrary(deps: { store: Store; dbPath: string; config(): Co
   // Each blob is handled on its own: one failure is logged and must not stop the others.
   const sweep = async () => lock(async () => {
     const failed = (what: string, err: unknown) => log.warn(`could not clean up ${what}; it stays for a later sweep: ${err instanceof Error ? err.message : String(err)}`);
+    const kept = await keptBlobs();
     for (const blob of deps.store.files.unreferencedBlobs()) {
+      if (kept.has(blob.hash)) continue;
       try {
         if (blob.storage === 'r2') {
           await r2Delete(await backend(blob.hash), blob.hash);
@@ -136,7 +152,7 @@ export function createLibrary(deps: { store: Store; dbPath: string; config(): Co
     try { names = await readdir(directory()); } catch (err) { if ((err as NodeJS.ErrnoException).code === 'ENOENT') return; throw err; }
     for (const name of names) {
       const match = /^([a-f0-9]{64})\.r2$/.exec(name);
-      if (!match || deps.store.files.blob(match[1])) continue;
+      if (!match || deps.store.files.blob(match[1]) || kept.has(match[1])) continue;
       try { await deleteRemote(await backend(match[1]), match[1]); }
       catch (err) { failed(`marker ${match[1].slice(0, 12)}`, err); }
     }
@@ -145,6 +161,7 @@ export function createLibrary(deps: { store: Store; dbPath: string; config(): Co
   const tidy = async () => { try { await sweep(); } catch (err) { log.warn(`cleanup after a change failed; the blobs stay for a later sweep: ${err instanceof Error ? err.message : String(err)}`); } };
   return {
     directory,
+    withBackupLock: lock,
     async save(stream, meta, userId, signal) {
       if (meta.projectId && !deps.store.projects.get(meta.projectId, userId)) throw new HttpError(404, 'Project not found');
       if (meta.chatId && !deps.store.chats.get(meta.chatId, userId)) throw new HttpError(404, 'Chat not found');
@@ -194,7 +211,7 @@ export function createLibrary(deps: { store: Store; dbPath: string; config(): Co
       if (blob.storage === 'local') {
         // Opened here, not by the caller's stream, so a missing file is a clean error before any response headers.
         const handle = await openFile(join(directory(), hash), 'r').catch((err: NodeJS.ErrnoException) => {
-          if (err.code === 'ENOENT') throw new HttpError(404, 'File blob not found');
+          if (err.code === 'ENOENT') throw new HttpError(404, 'This file is not stored on this computer');
           throw err;
         });
         return handle.createReadStream();

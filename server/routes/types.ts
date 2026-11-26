@@ -8,7 +8,7 @@ import type { Auth, SignedIn } from '../access/auth_gate.ts';
 import type { Feature } from '../access/policy.ts';
 import type { Store } from '../store/index.ts';
 import type { UserRole } from '../store/users.ts';
-import type { Config, ConfigSource, McpServers } from '../config/config.ts';
+import type { Config, ConfigOptions, ConfigSource, McpServers } from '../config/config.ts';
 import type { McpHub } from '../mcp.ts';
 import type { Retrieval } from '../retrieval/retrieval.ts';
 import type { Runs } from '../chat/runs.ts';
@@ -63,6 +63,7 @@ export interface RouteDeps {
   scheduler: Scheduler;
   retrieval: Retrieval;
   source: ConfigSource;
+  restoreValidation: { options: ConfigOptions; host: string };
   version: string;
   config(): Config;
   hub(): McpHub;

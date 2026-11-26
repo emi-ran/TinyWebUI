@@ -28,12 +28,66 @@ async function request<T>(method: string, url: string, body?: unknown, { signal 
 
 type Opts = { signal?: AbortSignal };
 
+/** Without a streaming save picker a full backup must be buffered, so the browser caps its size. */
+export const BUFFERED_BACKUP_LIMIT = 256 * 1024 * 1024;
+type SaveHandle = { createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void>; abort(): Promise<void> }> };
+type SavePicker = (options: unknown) => Promise<SaveHandle>;
+export function hasSavePicker(): boolean {
+  return Boolean((window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker);
+}
+
 export const api = {
   get: <T = Json>(url: string, opts?: Opts) => request<T>('GET', url, undefined, opts),
   post: <T = Json>(url: string, body?: unknown, opts?: Opts) => request<T>('POST', url, body, opts),
   put: <T = Json>(url: string, body?: unknown, opts?: Opts) => request<T>('PUT', url, body, opts),
   patch: <T = Json>(url: string, body?: unknown, opts?: Opts) => request<T>('PATCH', url, body, opts),
   del: <T = Json>(url: string, opts?: Opts) => request<T>('DELETE', url, undefined, opts),
+  async fullBackup(password: string, includeFiles = true): Promise<void> {
+    const picker = (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+    const handle = picker ? await picker.call(window, { suggestedName: 'tinywebui-full-backup.zip',
+      types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }] }) : null;
+    const res = await fetch('/api/full-backup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password, includeFiles }) });
+    if (!res.ok) {
+      const out = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+    }
+    if (handle) {
+      if (!res.body) throw new Error('The browser cannot stream this backup');
+      const output = await handle.createWritable(), reader = res.body.getReader();
+      try {
+        for (;;) {
+          const part = await reader.read();
+          if (part.done) break;
+          await output.write(part.value);
+        }
+        await output.close();
+      } catch (err) { await output.abort(); throw err; }
+      finally { reader.releaseLock(); }
+      return;
+    }
+    // Without a streaming file picker the browser must buffer the download.
+    const length = Number(res.headers.get('content-length'));
+    if (!length || length > BUFFERED_BACKUP_LIMIT) {
+      await res.body?.cancel();
+      throw new Error('This browser can only download full backups up to 256 MiB; use a browser with a file save picker');
+    }
+    const href = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement('a'), { href, download: 'tinywebui-full-backup.zip' });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(href), 10000);
+  },
+  async uploadFullBackup<T>(file: File, password: string): Promise<T> {
+    const pass = new TextEncoder().encode(password), size = new Uint8Array(4);
+    new DataView(size.buffer).setUint32(0, pass.length);
+    let res: Response;
+    try {
+      res = await fetch('/api/full-restore', { method: 'POST', headers: { 'content-type': 'application/octet-stream' },
+        body: new Blob([size, pass, file], { type: 'application/octet-stream' }) });
+    } finally { pass.fill(0); }
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+    return out;
+  },
   async blob(url: string, opts?: Opts): Promise<Blob> {
     const res = await fetch(url, { signal: opts?.signal });
     if (!res.ok) {
