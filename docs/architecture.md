@@ -19,7 +19,7 @@ browser ── page (Vue, web/) ──HTTP/SSE──▶ server (Node, server/) �
 - **The page** is Vue 3 built into `dist/`. The server serves it under a strict
   content security policy: only its own scripts, no inline code.
 - **`shared/`** holds what both sides must agree on: the stream events, the
-  feature names, the setting values, the wording the server writes and the
+  feature names, file-library values, the setting values, the wording the server writes and the
   page recognises (attachment notes), and the shapes of the API replies both
   read (`shared/api.ts`).
 
@@ -47,15 +47,45 @@ so it cannot fall back to seeing everyone's.
 
 ### Where data lives
 
-All SQL is in `server/store/`, one file per area: chats, messages, documents,
+All SQL is in `server/store/`, one file per area: chats, projects, files, messages, documents,
 usage, automations, users. An area that needs another's data calls that area,
 never its tables. Configuration lives in files rather than the database:
 `tinywebui.config.json` for the deployment's shape, and the owner-only
 `tinywebui.secrets.json` for keys.
 
-A person's data leaves and comes back as a backup file (`server/transfer/`):
-their chats with tool output and usage, folders, automations and preferences.
-Uploaded files are not included. Import never overwrites anything. A chat
+Moving a library file into a scope that already has the same content merges it
+into the existing file. Pages, summaries and attachment references are carried
+over in the same transaction, and the destination file keeps its identity.
+
+A project is a folder with a stable ID and a memory mode. Shared is the default;
+isolated projects restrict model access to their own chats, memories and files,
+and hide those from other chats. Deleting a project releases its chats; isolated
+memories are deleted, shared memories become general, and the person chooses
+whether to delete its files or move them to Space. Chat search accepts inclusive
+date bounds as well as a topic, including date-only questions.
+
+Library blobs are SHA-256 deduplicated and stored under `TINYWEBUI_FILES_DIR`
+or beside the database. With R2 configured, new blobs above the threshold live
+in R2, not locally; a quota limits stored blobs. The file tools search and read
+within the chat's scope and can create text files, but cannot modify existing
+files; a turn has a 30-page read budget.
+
+The browser extracts PDF text page by page with lazy-loaded pdf.js and resumes
+missing pages. Scanned pages can be sent to the document model; the default
+automatic limit is 30 unread pages, with a choice for larger jobs. A blank
+document model disables automatic reading. Its separate endpoint inherits the
+main key only for the same origin. Failed or incomplete downloads are retried
+before reporting failure. Still images are oriented and re-encoded in the
+browser without EXIF, at most 2048 pixels; animated GIF and WebP are preserved.
+The server normalizer handles formats the browser cannot decode.
+
+Study blocks render SVG as images, math via KaTeX, code with copy controls,
+visual cards and interactive quizzes. The database schema is version 22.
+
+A person's data leaves and comes back as a version 2 backup file (`server/transfer/`):
+their chats with tool output and usage, projects, memories, automations and preferences.
+Uploaded files and image bytes, search indexes and vectors, server settings, keys
+and other users are not included. Import never overwrites anything. A chat
 already there is skipped, so importing the same file twice changes nothing.
 
 ## What it survives

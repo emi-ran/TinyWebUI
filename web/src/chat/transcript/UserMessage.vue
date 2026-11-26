@@ -15,6 +15,7 @@ import Icon from '../../ui/Icon.vue';
 import ComposerBar from '../composer/ComposerBar.vue';
 import AttachmentTray from '../composer/AttachmentTray.vue';
 import VoiceRecorder from '../composer/VoiceRecorder.vue';
+import { preserveStudyMarker, stripStudyMarker } from '../../../../shared/study_results.ts';
 
 const props = defineProps<{ item: UserItem }>();
 const chat = useChat();
@@ -45,7 +46,7 @@ function view(kind: 'doc' | 'image', i: number) {
 
 function beginEdit() {
   if (chat.busy) return;
-  text.value = props.item.text;
+  text.value = stripStudyMarker(props.item.text);
   dictated = null;
   keptDocs.value = new Set(props.item.docs.map((d) => d.id));
   keptImages.value = new Set(props.item.images.map((_, i) => i));
@@ -65,7 +66,7 @@ async function save() {
     kind: 'edit-question', itemId: props.item.id, seq,
     payload: {
       seq,
-      message: next,
+      message: preserveStudyMarker(next, props.item.text),
       documentIds: docs.filter((d) => keptDocs.value.has(d.id)).map((d) => d.id),
       removeDocumentIds: docs.filter((d) => !keptDocs.value.has(d.id)).map((d) => d.id),
       images: images.filter((_, i) => keptImages.value.has(i)).map(wire),
@@ -94,7 +95,7 @@ function remove() { if (props.item.seq != null) chat.askAction({ kind: 'delete-q
 
 async function copy() {
   try {
-    await navigator.clipboard.writeText(props.item.text);
+    await navigator.clipboard.writeText(stripStudyMarker(props.item.text));
     copied.value = true;
     setTimeout(() => { copied.value = false; }, 1500);
   } catch { /* clipboard blocked: nothing to say */ }
@@ -109,7 +110,7 @@ function onKey(e: KeyboardEvent) {
 
 <template>
   <div class="msg user" :class="{ editing }" :data-item="item.id">
-    <div v-if="!editing" class="body">{{ item.text }}</div>
+    <div v-if="!editing" class="body">{{ stripStudyMarker(item.text).trim() }}</div>
     <div v-if="!editing && item.docs.length" class="msg-attachments">
       <button v-for="(d, i) in item.docs" :key="d.id" type="button" class="attachment-chip" :class="{ uploading: isUploading(d) }"
               :disabled="isUploading(d)" :title="isUploading(d) ? `Uploading ${d.filename}…` : `Open ${d.filename}`" @click="view('doc', i)">

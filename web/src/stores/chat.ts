@@ -17,8 +17,10 @@ import { EVENT } from '../../../shared/events.ts';
 import { isDictatedDraft } from '../model/dictation.ts';
 import { useSession } from './session.ts';
 import { useChats } from './chats.ts';
-import { useAttachments, stagedName } from './attachments.ts';
+import { useAttachments, stagedName, saveChatOriginals } from './attachments.ts';
 import { useUi } from './ui.ts';
+import { useFileProcessing } from './file_processing.ts';
+import type { FileLimitsReply } from '../../../shared/api.ts';
 
 // 409 on a reply means another tab settled it first; its done event updates this one.
 const unless409 = (err: ApiError) => { if (err.status !== 409) throw err; };
@@ -244,6 +246,20 @@ export const useChat = defineStore('chat', () => {
    * `resume`: the same chat reloaded in place to pick its run back up, so what
    * the person is doing around it (a search, staged files, the drawer) stays.
    */
+  async function startChatPdfs(docs: Doc[]) {
+    const pdfs = docs.filter(d => /\.pdf$/i.test(d.filename));
+    if (!pdfs.length) return;
+    try {
+      const limits = await api.get<FileLimitsReply>('/api/files/limits');
+      for (const doc of pdfs) {
+        const detail = await api.get<{ fileId: string | null }>(`/api/documents/${encodeURIComponent(doc.id)}`);
+        if (!detail.fileId) continue;
+        const pages = await api.get<{ file: { pageCount: number | null } }>(`/api/files/${encodeURIComponent(detail.fileId)}/pages`);
+        if (pages.file.pageCount === null) void useFileProcessing().start(detail.fileId, limits.pdfMaxPages);
+      }
+    } catch (err) { addError(`PDF processing: ${err instanceof Error ? err.message : 'Could not start'}`); }
+  }
+
   async function openChat(id: string, { url = 'push' as 'push' | 'replace' | false, resume = false } = {}) {
     cancelLoad();
     const ctrl = new AbortController();
@@ -276,6 +292,7 @@ export const useChat = defineStore('chat', () => {
     // Mid-turn, the server hands back only the settled part of the transcript;
     // the rest arrives as events, exactly as it did for the tab that started it.
     replay(m, (found.messages || []) as StoredMessage[], found.documents || []);
+    void startChatPdfs(found.documents || []);
     m.queue = found.queued || [];
     m.tasks = found.tasks || [];
     model.value = m;
@@ -297,17 +314,23 @@ export const useChat = defineStore('chat', () => {
 
   /* ---------- sending ---------- */
 
-  async function send(voiceTranscript = false) {
-    voiceTranscript ||= isDictatedDraft(draft.value, recoveredVoiceDraft);
+  async function send(voiceTranscript = false, directText?: string): Promise<boolean | undefined> {
+    if (directText === undefined) voiceTranscript ||= isDictatedDraft(draft.value, recoveredVoiceDraft);
     // A dictated draft keeps its note on every path back into the composer, until someone edits it.
     if (voiceTranscript) recoveredVoiceDraft = draft.value;
+    if (busy.value && directText !== undefined) {
+      const result = await enqueue('followup', directText);
+      if (result === 'ended') { busy.value = false; return send(false, directText); }
+      return result === 'ok';
+    }
     if (busy.value) {
-      if (draft.value.trim()) return queueInput('steer', voiceTranscript);
-      return stop();
+      if (draft.value.trim()) { await queueInput('steer', voiceTranscript); return undefined; }
+      await stop();
+      return undefined;
     }
     const attachments = useAttachments();
-    const text = draft.value.trim();
-    const hasAttachments = attachments.pending.length > 0;
+    const text = (directText ?? draft.value).trim();
+    const hasAttachments = directText === undefined && attachments.pending.length > 0;
     if (!text && !hasAttachments) return undefined;
     // A message must never go out without an attachment the person thinks is
     // on it: the model would act on the text alone.
@@ -316,8 +339,7 @@ export const useChat = defineStore('chat', () => {
       addError(`remove ${invalid.map((a) => `"${stagedName(a)}"`).join(', ')} before sending`);
       return undefined;
     }
-    draft.value = '';
-    recoveredVoiceDraft = null;
+    if (directText === undefined) { draft.value = ''; recoveredVoiceDraft = null; }
     const m = model.value;
     // A question is going out: finished tasks are done with, as the server will agree.
     if (m.tasks) m.tasks = m.tasks.filter((t) => t.status !== 'completed');
@@ -332,7 +354,7 @@ export const useChat = defineStore('chat', () => {
     // The question shows at once. A document is read on the server before it
     // can go with the message, which can take a while, so its chip says it is
     // still uploading until then, rather than nothing showing at all.
-    const staged = [...attachments.pending];
+    const staged = directText === undefined ? [...attachments.pending] : [];
     const message = text || (staged.some((s) => s.isImage) && !staged.some((s) => !s.isImage) ? '(attached image)' : '(attached document)');
     addUser(m, message, null,
       staged.filter((s) => !s.isImage).map((s) => ({ id: `${UPLOADING}${s.key}`, filename: stagedName(s), char_len: 0 })),
@@ -340,7 +362,7 @@ export const useChat = defineStore('chat', () => {
     const shown = m.items[m.items.length - 1];
     const takeBack = () => { const at = m.items.indexOf(shown); if (at >= 0) m.items.splice(at, 1); };
 
-    const { docs, images, failed } = await attachments.commit(id, addError);
+    const { docs, images, failed } = directText === undefined ? await attachments.commit(id, addError) : { docs: [], images: [], failed: [] };
     if (failed.length || (!text && !docs.length && !images.length)) {
       takeBack();
       if (failed.length) { draft.value = text; if (voiceTranscript) recoveredVoiceDraft = text; }
@@ -350,6 +372,7 @@ export const useChat = defineStore('chat', () => {
     if (shown.kind === 'user') { shown.docs = docs; shown.images = images; }
 
     let outcome: Outcome | undefined;
+    let accepted = false;
     try {
       // Only the new turn goes up. The server replays the rest from its own
       // copy, so a page-sized tool result crosses the wire once, not every turn.
@@ -363,12 +386,16 @@ export const useChat = defineStore('chat', () => {
         const out = await res.json().catch(() => ({}));
         throw new Error(out.error || `status ${res.status}`);
       }
+      accepted = true;
+      void saveChatOriginals(id, staged, addError);
+      void startChatPdfs(docs);
       outcome = await consume(res, m);
       if (!outcome.lost) recoveries = 0;
       useChats().load();
     } catch (err) {
       if (err.name !== 'AbortError') {
         modelError(m, err.message);
+        if (directText !== undefined && !accepted) takeBack();
         if (voiceTranscript && model.value === m) {
           draft.value = [text, draft.value].filter(Boolean).join('\n\n');
           recoveredVoiceDraft = draft.value;
@@ -384,7 +411,7 @@ export const useChat = defineStore('chat', () => {
         afterRun(outcome, id);
       }
     }
-    return undefined;
+    return accepted;
   }
 
   /** Closing the tab no longer stops a turn, so there has to be a way to actually mean it. */
@@ -418,6 +445,7 @@ export const useChat = defineStore('chat', () => {
     draft.value = '';
     recoveredVoiceDraft = null;
     const queued = await enqueue(kind, text, voiceTranscript, docs, images);
+    if (queued === 'ok') { void saveChatOriginals(id, staged, addError); void startChatPdfs(docs); }
     if (queued !== 'ok') {
       if (model.value !== m) return;
       attachments.restorePending(staged);
@@ -566,6 +594,7 @@ export const useChat = defineStore('chat', () => {
       if (a.kind === 'edit-question') {
         // Files added while editing are uploaded only now, the edit being certain.
         const attachments = useAttachments();
+        const staged = [...attachments.editing];
         const added = await attachments.commit(id, addError, 'edit');
         if (added.failed.length) return;
         const payload = a.payload as { documentIds?: string[], images?: unknown[] };
@@ -574,6 +603,7 @@ export const useChat = defineStore('chat', () => {
           documentIds: [...(payload.documentIds || []), ...added.docs.map((d) => d.id)],
           images: [...(payload.images || []), ...added.images.map((i) => ({ mime: i.mime, data: i.dataBase64 }))]
         });
+        void saveChatOriginals(id, staged, addError);
         return;
       }
       if (a.kind === 'retry') { await rewind(a.payload); return; }

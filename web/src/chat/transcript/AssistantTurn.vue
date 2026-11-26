@@ -17,10 +17,21 @@ import Icon from '../../ui/Icon.vue';
 import { useChat } from '../../stores/chat.ts';
 import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import type { Img } from '../../model/turn_model.ts';
+import { useSession } from '../../stores/session.ts';
+import { FEATURE } from '../../../../shared/features.ts';
 
 const props = defineProps<{ turn: Turn, questionSeq: number | null }>();
 const chat = useChat();
 const viewer = useViewer();
+const session = useSession();
+const quizIdentity = computed(() => {
+  const index = chat.model.items.indexOf(props.turn);
+  const ordinal = chat.model.items.slice(0, index + 1).filter((item) => item.kind === 'turn').length;
+  return `${chat.chatId}:${ordinal}`;
+});
+const quizResults = computed(() => chat.model.items.filter((item) => item.kind === 'user').map((item) => item.text));
+const queuedQuizResults = computed(() => chat.model.queue.map((item) => item.content));
+const sendQuiz = (text: string) => chat.send(false, text).then((sent) => sent === true);
 const imageSrc = (img: Img) => `data:${img.mime};base64,${img.dataBase64 ?? img.data}`;
 function viewImage(index: number) {
   const items: ViewItem[] = props.turn.images.map((img, i) => ({ kind: 'image', name: img.alt || img.filename || `Generated image ${i + 1}`, src: imageSrc(img) }));
@@ -92,7 +103,7 @@ function onKey(e: KeyboardEvent) {
       </button>
     </div>
     <div v-if="turn.answer && !editing" class="msg assistant answer" :class="{ final: turn.done, streaming: !turn.done }">
-      <Markdown :text="turn.answer" />
+      <Markdown :text="turn.answer" :streaming="!turn.done" :identity="quizIdentity" :sent-results="quizResults" :queued-results="queuedQuizResults" :interactive="session.can(FEATURE.CHAT)" :send-result="sendQuiz" />
     </div>
     <form v-if="editing" class="composer composer-inline answer-edit" @submit.prevent="save">
       <textarea ref="area" v-model="text" class="composer-input" rows="3" aria-label="Edit answer" spellcheck="true"

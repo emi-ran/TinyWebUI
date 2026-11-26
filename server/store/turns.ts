@@ -50,13 +50,14 @@ export class TurnStore {
     return out;
   }
 
-  /** Every turn id a user may search, leaving one chat out (the one asking); only one folder's chats when `folder` is set. */
+  /** Search candidates, excluding the asking chat and respecting its project. */
   ids(userId: Scope, { excludeChatId = null, folder = null }: { excludeChatId?: string | null; folder?: string | null } = {}): number[] {
     const s = scope(userId, 'c.user_id');
+    const visibility = this.visibility(excludeChatId, userId, folder);
     return this.db.prepare(`
       SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat_id
-      WHERE m.role = 'user' AND m.chat_id IS NOT ? AND (? IS NULL OR c.folder = ?) AND ${s.sql}
-    `).all(excludeChatId, folder, folder, ...s.params).map((r) => r.id as number);
+      WHERE m.role = 'user' AND m.chat_id IS NOT ? AND ${visibility.sql} AND ${s.sql}
+    `).all(excludeChatId, ...visibility.params, ...s.params).map((r) => r.id as number);
   }
 
   /** BM25 per turn (its best message), higher is better. `any`: any query word may match. */
@@ -64,15 +65,25 @@ export class TurnStore {
     const q = ftsQuery(query, { any });
     if (!q) return new Map();
     const s = scope(userId, 'c.user_id');
+    const visibility = this.visibility(excludeChatId, userId, folder);
     const rows = this.db.prepare(`
       SELECT bm25(messages_fts) AS rank,
         (SELECT u.id FROM messages u WHERE u.chat_id = m.chat_id AND u.role = 'user' AND u.seq <= m.seq ORDER BY u.seq DESC LIMIT 1) AS turn
       FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid JOIN chats c ON c.id = m.chat_id
-      WHERE messages_fts MATCH ? AND m.chat_id IS NOT ? AND (? IS NULL OR c.folder = ?) AND ${s.sql}
-    `).all(q, excludeChatId, folder, folder, ...s.params) as { rank: number; turn: number | null }[];
+      WHERE messages_fts MATCH ? AND m.chat_id IS NOT ? AND ${visibility.sql} AND ${s.sql}
+    `).all(q, excludeChatId, ...visibility.params, ...s.params) as { rank: number; turn: number | null }[];
     const out = new Map<number, number>();
     for (const r of rows) if (r.turn != null) out.set(r.turn, Math.max(out.get(r.turn) ?? -Infinity, -r.rank));
     return out;
+  }
+
+  private visibility(chatId: string | null, userId: Scope, folder: string | null): { sql: string; params: (string | null)[] } {
+    if (!chatId) return folder ? { sql: 'c.folder = ?', params: [folder] } : { sql: '1=1', params: [] };
+    const asking = this.chats.get(chatId, userId);
+    if (!asking) return { sql: '0=1', params: [] };
+    const project = asking.folder && this.db.prepare('SELECT memory_mode FROM folders WHERE name = ? AND user_id IS ?').get(asking.folder, asking.user_id) as { memory_mode: string } | null;
+    if (project && project.memory_mode === 'isolated') return { sql: 'c.user_id IS ? AND c.folder = ?', params: [asking.user_id, asking.folder] };
+    return { sql: "c.user_id IS ? AND NOT EXISTS (SELECT 1 FROM folders f WHERE f.name = c.folder AND f.user_id IS c.user_id AND f.memory_mode = 'isolated')", params: [asking.user_id] };
   }
 
   /** Chats with a question not yet embedded under this model (for backfill). */

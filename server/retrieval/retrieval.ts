@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { CORPUS, type Store } from '../store/index.ts';
+import { ALL_USERS, CORPUS, type Store } from '../store/index.ts';
 import type { CorpusName } from '../store/embeddings.ts';
 import type { Scope } from '../store/scope.ts';
 import type { Turn } from '../store/turns.ts';
@@ -66,6 +66,30 @@ export interface PassageHit extends Scores { passageIdx: number; charStart: numb
 /** `folder`: only chats in that folder (a chat in a folder searches only its own); absent or null, all of them. */
 export interface ChatScope { userId: Scope; excludeChatId: string | null; folder?: string | null }
 export interface TurnHit extends Turn, Scores { chatTitle: string }
+export interface FileScope { userId: Scope; fileIds: string[] }
+export interface FilePageHit extends Scores { fileId: string; page: number; text: string }
+
+export function filesCorpus(store: Store): Corpus<FileScope, FilePageHit> {
+  const pages = ({ userId, fileIds }: FileScope) => fileIds.flatMap(id => store.files.pageStatuses(id, userId)).filter(p => p.text.trim());
+  return {
+    mutable: true,
+    units: fileId => store.files.pageStatuses(fileId, ALL_USERS).filter(p => p.text.trim()).map(p => ({ id: p.id, text: p.text })),
+    ownersMissing: key => store.files.missingVectors(key),
+    ownersOf: scope => scope.fileIds.filter(id => !!store.files.get(id, scope.userId)),
+    candidates: scope => pages(scope).map(p => p.id),
+    lexical(scope, query, { any }) {
+      const allowed = new Set(scope.fileIds);
+      return new Map(store.files.searchPages(query, scope.userId, { any }).filter(p => allowed.has(p.file_id)).map((p, i) => [p.id, 1 / (i + 1)]));
+    },
+    hydrate(hits, scope) {
+      const byId = new Map(pages(scope).map(p => [p.id, p]));
+      return hits.flatMap(hit => {
+        const page = byId.get(hit.id);
+        return page ? [{ ...hit, fileId: page.file_id, page: page.page, text: page.text }] : [];
+      });
+    }
+  };
+}
 
 const cosine = (a: Float32Array, b: Float32Array) => {
   let dot = 0, na = 0, nb = 0;
@@ -188,6 +212,7 @@ export class Retrieval {
     this.pending = new Map(); // "corpus:owner" -> in-flight ingestion, so a query can wait for it
     this.register(CORPUS.DOCUMENTS, documentsCorpus(store));
     this.register(CORPUS.CHATS, chatsCorpus(store));
+    this.register(CORPUS.FILES, filesCorpus(store));
   }
 
   configure(retrieval: Partial<RetrievalConfig>, embedder: Embedder | null): void {
@@ -303,10 +328,38 @@ export class Retrieval {
    */
   search(name: typeof CORPUS.DOCUMENTS, scope: DocumentScope, query: string, limit?: number): Promise<PassageHit[]>;
   search(name: typeof CORPUS.CHATS, scope: ChatScope, query: string, limit?: number): Promise<TurnHit[]>;
+  search(name: typeof CORPUS.FILES, scope: FileScope, query: string, limit?: number): Promise<FilePageHit[]>;
   search(name: CorpusName, scope: unknown, query: string, limit?: number): Promise<unknown[]>;
   async search(name: CorpusName, scope: unknown, query: string, limit = 5): Promise<unknown[]> {
+    const [hits] = await this.searchEach(name, [scope], query, limit);
+    return hits;
+  }
+
+  /**
+   * The same search over several scopes of one corpus, in scope order. The
+   * query is embedded at most once for the whole call, however many scopes
+   * need it (one request per embedder, not per scope).
+   */
+  searchEach(name: typeof CORPUS.DOCUMENTS, scopes: DocumentScope[], query: string, limit?: number): Promise<PassageHit[][]>;
+  searchEach(name: CorpusName, scopes: unknown[], query: string, limit?: number): Promise<unknown[][]>;
+  async searchEach(name: CorpusName, scopes: unknown[], query: string, limit = 5): Promise<unknown[][]> {
     const corpus = this.#corpus(name);
-    if (!String(query ?? '').trim()) return [];
+    if (!String(query ?? '').trim()) return scopes.map(() => []);
+    const queryVectors = new Map<Embedder, Promise<Float32Array[] | null>>();
+    const embedQuery = (embedder: Embedder): Promise<Float32Array[] | null> => {
+      const known = queryVectors.get(embedder);
+      if (known) return known;
+      const { promise: timeout, resolve: expire } = Promise.withResolvers<null>();
+      const timer = setTimeout(() => expire(null), 1000);
+      const pending = Promise.race([embedder.embed([query]), timeout]).finally(() => clearTimeout(timer));
+      queryVectors.set(embedder, pending);
+      return pending;
+    };
+    return Promise.all(scopes.map(scope => this.#searchScope(name, corpus, scope, query, limit, embedQuery)));
+  }
+
+  async #searchScope(name: CorpusName, corpus: Corpus, scope: unknown, query: string, limit: number,
+    embedQuery: (embedder: Embedder) => Promise<Float32Array[] | null>): Promise<unknown[]> {
     const lexicalSearch = () => {
       const hits = [...corpus.lexical(scope, query, { any: false })]
         .sort((a, b) => b[1] - a[1]).slice(0, limit)
@@ -322,9 +375,7 @@ export class Retrieval {
     if (this.embedder !== embedder) return lexicalSearch();
     const vectors = this.store.embeddings.vectors(name, embedder.key, ids);
     if (!vectors.size) return lexicalSearch();
-    const { promise: timeout, resolve: expire } = Promise.withResolvers<null>();
-    const timer = setTimeout(() => expire(null), 1000);
-    const result = await Promise.race([embedder.embed([query]), timeout]).finally(() => clearTimeout(timer));
+    const result = await embedQuery(embedder);
     if (this.embedder !== embedder) return lexicalSearch();
     if (!result) {
       this.fallback = 'Embedding provider timed out; using lexical search';

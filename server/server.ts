@@ -47,6 +47,11 @@ import { themeRoutes } from './routes/themes.ts';
 import { transferRoutes } from './routes/transfer.ts';
 import { memoryRoutes } from './routes/memory.ts';
 import { memoryToolDefs, callMemory } from './tools/memory_tool.ts';
+import { createLibrary, type Library } from './files/library.ts';
+import { fileRoutes } from './routes/files.ts';
+import { filePageRoutes } from './routes/file_pages.ts';
+import { createFileProcessing, type FileProcessing } from './files/processing.ts';
+import { callFileTool, fileToolDefs, FILE_TOOL_NAMES } from './tools/file_tools.ts';
 import { EVENT } from '../shared/events.ts';
 import { FEATURE } from '../shared/features.ts';
 
@@ -57,6 +62,8 @@ export interface App {
   version: string;
   source: ConfigSource;
   store: Store;
+  library: Library;
+  fileProcessing: FileProcessing;
   retrieval: Retrieval;
   cfg: Config;
   hub: McpHub;
@@ -105,7 +112,7 @@ function routeTable(app: App): Route[] {
   // uses; config and hub change at runtime, so they are read through
   // accessors rather than captured.
   const deps: RouteDeps = {
-    store: app.store, runs: app.runs, scheduler: app.scheduler, retrieval: app.retrieval,
+    store: app.store, library: app.library, fileProcessing: app.fileProcessing, runs: app.runs, scheduler: app.scheduler, retrieval: app.retrieval,
     source: app.source, version: app.version,
     config: () => app.cfg, hub: () => app.hub,
     saveConfig: (patch, by) => app.saveConfig(patch, by), refreshConfig: () => app.refreshConfig(),
@@ -115,7 +122,7 @@ function routeTable(app: App): Route[] {
     toolsFor: (features) => app.toolsFor(features), toolsView: (features) => app.toolsView(features), configFor: (auth) => app.configFor(auth)
   };
   return [
-    ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...libraryRoutes(deps),
+    ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...fileRoutes(deps), ...filePageRoutes(deps), ...libraryRoutes(deps),
     ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
     ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps)
   ];
@@ -126,7 +133,7 @@ export const API_ROUTES = routeTable({} as App).map((r) => [r.method, r.path, r.
 
 // Fields a non-admin never sees: credentials, and where the deployment's
 // trust boundary sits.
-const ADMIN_ONLY_FIELDS = /^(apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
+const ADMIN_ONLY_FIELDS = /^(r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
 
 const LOOPBACK_BINDS = ['127.0.0.1', '::1', 'localhost'];
 
@@ -179,6 +186,8 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     version: VERSION,
     source,
     store,
+    library: createLibrary({ store, dbPath: source.dbPath(initial), config: () => app.cfg }),
+    fileProcessing: null as unknown as FileProcessing,
     retrieval: new Retrieval(store, { ...initial.retrieval, mode: embedder ? 'hybrid' : 'lexical', queryPrefix: '', documentPrefix: '' }, embedder),
     cfg: initial,
     // Set by connectHub below, before the server listens.
@@ -266,6 +275,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     toolsFor: (features) => app.hub.activeTools(app.cfg.disabledTools)
       .filter((t) => features.has(FEATURE.AUTOMATIONS) || t.function.name !== 'manage_automation')
       .filter((t) => features.has(FEATURE.MCP) || t.function.name !== MANAGE_MCP)
+      .filter((t) => features.has(FEATURE.ATTACHMENTS) || !(FILE_TOOL_NAMES as readonly string[]).includes(t.function.name))
       .filter((t) => !t.function.name.startsWith('tinywebui_memory_') || (app.cfg.memoryEnabled && features.has(FEATURE.MEMORY)))
       .filter((t) => toolAvailable(t.function.name, app.cfg, features)),
 
@@ -279,7 +289,8 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
       const mark = <T extends { name: string }>(t: T) => ({ ...t, approval: overrideFor(cfg, t.name) });
       return {
         // Built-ins never ask, so they carry no approval state to show.
-        internal: inv.internal.filter((t) => (!t.name.startsWith('tinywebui_memory_') || (cfg.memoryEnabled && features.has(FEATURE.MEMORY))) && toolAvailable(t.name, cfg, features)),
+        internal: inv.internal.filter((t) => (!t.name.startsWith('tinywebui_memory_') || (cfg.memoryEnabled && features.has(FEATURE.MEMORY)))
+          && (features.has(FEATURE.ATTACHMENTS) || !(FILE_TOOL_NAMES as readonly string[]).includes(t.name)) && toolAvailable(t.name, cfg, features)),
         servers: inv.servers.map((s) => ({ ...s, tools: s.tools.map(mark) })),
         disabledTools: cfg.disabledTools || [],
         toolApproval: cfg.toolApproval
@@ -375,14 +386,18 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   };
   const connectHub = async (servers: McpServers) => {
     const hub = await new McpHub(servers, { principal, dataDir: source.dataDir(), secret: source.mcpSecret }).connect();
+    for (const def of fileToolDefs()) hub.registerLocal(def, (args, ctx) => {
+      if (!app.ownerFeatures(ctx.userId ?? null).has(FEATURE.ATTACHMENTS)) return 'Error: files are not available.';
+      return callFileTool(def.function.name, args, { ...ctx, retrieval, processing: app.fileProcessing, library: app.library });
+    }, { readOnly: def.function.name !== 'create_text_file', idempotent: false });
     for (const def of memoryToolDefs()) hub.registerLocal(def, (args, ctx) => {
       if (!app.cfg.memoryEnabled || !app.ownerFeatures(ctx.userId ?? null).has(FEATURE.MEMORY)) return 'Error: memory is not available.';
       const memoryEmbedder = app.cfg.embeddingMemory ? embeddingFor(app.cfg) : null;
-      return callMemory(def.function.name, args, { store, userId: ctx.userId ?? null, budget: app.cfg.expandCharBudget }, memoryEmbedder);
+      return callMemory(def.function.name, args, { store, chatId: ctx.chatId, userId: ctx.userId ?? null, budget: app.cfg.expandCharBudget }, memoryEmbedder);
     }, { readOnly: def.function.name.endsWith('_recall') || def.function.name.endsWith('_list') });
     return hub.registerLocal(expandToolDef(), (args, ctx) => callExpand(args, { ...ctx, store }), { readOnly: true })
       .registerLocal(documentToolDef(), (args, ctx) => callReadDocument(args, { ...ctx, store, retrieval }), { readOnly: true })
-      .registerLocal(chatSearchToolDef(), (args, ctx) => callSearchChats(args, { ...ctx, store, retrieval }), { readOnly: true })
+      .registerLocal(chatSearchToolDef(), (args, ctx) => callSearchChats(args, { ...ctx, store, retrieval, includeLibrary: app.ownerFeatures(ctx.userId ?? null).has(FEATURE.ATTACHMENTS) }), { readOnly: true })
       .registerLocal(imageToolDef(), (args, ctx) => {
         const cfg = app.cfg;
         if (cfg.disabledTools?.includes(GENERATE_IMAGE) || !toolAvailable(GENERATE_IMAGE, cfg, app.ownerFeatures(ctx.userId ?? null))) {
@@ -413,6 +428,8 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
       });
   };
 
+  app.fileProcessing = createFileProcessing({ store, library: app.library, config: () => app.cfg });
+  app.fileProcessing.resume();
   app.hub = await connectHub(source.loadMcpServers());
   // What mcp.json said when the hub was last (re)built, so a reload can tell
   // a real edit from the echo of the UI's own save.
@@ -422,6 +439,11 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   // The hub swap in progress, if any, and whether shutdown has begun.
   let swapping = Promise.resolve();
   let stopping = false;
+  let fileSweep = app.library.sweep().catch(() => { log.warn('file storage sweep failed; unreferenced blobs will be retried'); });
+  const fileSweepTimer = setInterval(() => {
+    fileSweep = fileSweep.then(() => app.library.sweep()).catch(() => { log.warn('file storage sweep failed; unreferenced blobs will be retried'); });
+  }, 60 * 60 * 1000);
+  fileSweepTimer.unref();
   const serversOf = (text: string): McpServers => { try { const p = JSON.parse(text); return p.mcpServers || p; } catch { return {}; } };
 
   log.info(`config: ${source.path() || '(in code, no file)'}`);
@@ -584,6 +606,8 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     const closed = new Promise((resolve) => server.close(resolve));
     server.closeIdleConnections();
     scheduler.stop();
+    await app.fileProcessing.close();
+    clearInterval(fileSweepTimer);
     clearTimeout(reloadTimer);
     for (const w of watchers) w.close();
     process.off('SIGHUP', onHup);
@@ -596,6 +620,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     retrieval.configure(retrieval.cfg, null);
     await backfillJob;
     await swapping;
+    await fileSweep;
     await app.hub.close();
     await Promise.allSettled([...retrieval.pending.values()]);
     retrieval.embedder?.close?.();

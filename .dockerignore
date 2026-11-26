@@ -11,4 +11,5 @@ docs
 tinywebui.config.*
 mcp.json
 models
+tinywebui-files
 dist

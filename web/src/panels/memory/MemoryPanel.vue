@@ -61,7 +61,7 @@ async function remove(memory?: MemoryView) {
         <header><h3>Your memories</h3><p>Review what the assistant remembers about you. Profile memories are included in every recall.</p></header>
         <div v-if="memories.length" class="page-toolbar"><button type="button" :disabled="busy" @click="remove()">Delete all memories</button></div>
         <p v-if="error" role="alert">{{ error }}</p>
-        <p v-if="loading" role="status">Loading memories…</p>
+        <p v-if="loading" role="status">Loading memoriesâ€¦</p>
         <p v-else-if="!memories.length && !error">No memories yet.</p>
         <div v-for="memory in memories" :key="memory.id" class="memory-entry">
           <template v-if="editing === memory.id">
@@ -73,7 +73,7 @@ async function remove(memory?: MemoryView) {
           </template>
           <template v-else>
             <p class="memory-content">{{ memory.content }}</p>
-            <small>{{ memory.kind === 'profile' ? 'Profile' : 'Episodic' }}</small>
+            <small>{{ memory.kind === 'profile' ? 'Profile' : 'Episodic' }}<template v-if="memory.projectName"> · {{ memory.projectName }}</template></small>
             <div class="memory-actions"><button type="button" :disabled="busy" @click="edit(memory)">Edit</button><button type="button" :disabled="busy" @click="remove(memory)">Delete</button></div>
           </template>
         </div>

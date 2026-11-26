@@ -13,13 +13,15 @@
 // its own headless shell (`npx playwright-core install chromium-headless-shell`).
 //   --size 783x508     only that size (repeatable)
 //   --state files      only states whose name contains this (repeatable)
-import { mkdtempSync, mkdirSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../', import.meta.url));
 const OUT = join(REPO, 'layout', 'out');
+const LAYOUT_IMAGE = readFileSync(join(REPO, 'assets', 'tinywebui-icon-logo.png'));
 
 /** Real devices and windows, plus the editor pane the trouble was first seen in. */
 const SIZES = [
@@ -34,6 +36,10 @@ const SIZES = [
 /** Below this the sidebar is a drawer, so "collapsed" means nothing (stores/ui.ts NARROW). */
 const SHELL = 720;
 const CHAT_ID = 'layout-long-chat';
+const STUDY_CHAT_ID = 'layout-study-chat';
+const STUDY_SENT_CHAT_ID = 'layout-study-sent';
+const STUDY_SEND_CHAT_ID = 'layout-study-send';
+const STUDY_QUEUE_CHAT_ID = 'layout-study-queue';
 const COLLAPSE_KEY = 'tinywebui.side.collapsed';
 /** The sidebar's narrowest drag (chat/sidebar/Sidebar.vue SIDE_MIN), remembered under this key. */
 const WIDTH_KEY = 'tinywebui.sideWidth';
@@ -61,15 +67,67 @@ A long unbroken link must wrap: https://example.com/a/very/long/path/that/keeps/
 
 ${'A paragraph long enough to wrap over several lines at every width, so the measure column is exercised. '.repeat(4)}`;
 
+const STUDY_ANSWER = `# Study pack
+
+Inline math: $x^2 + y^2 = z^2$.
+
+$$
+E = mc^2
+$$
+
+\`\`\`ts
+const answer = 42;
+\`\`\`
+
+\`\`\`svg
+<svg viewBox="0 0 200 80" xmlns="http://www.w3.org/2000/svg"><title>A simple diagram</title><rect x="10" y="10" width="180" height="60" fill="#e8e8e8" stroke="#222"/><text x="100" y="46" text-anchor="middle" fill="#222">Study</text></svg>
+\`\`\`
+
+\`\`\`cards
+{"cards":[{"label":"Remember","body":"The area is $a^2$."},{"label":"Caution","body":"Check your units.","tone":"warning"}]}
+\`\`\`
+
+\`\`\`quiz
+{"title":"Answered quiz","questions":[{"question":"What is $2+2$?","options":["Three","Four"],"answer":1,"explanation":"Two pairs make $4$."}]}
+\`\`\`
+
+\`\`\`quiz
+{"title":"Unanswered quiz","questions":[{"question":"What is three plus three?","options":["Six","Seven"],"answer":0}]}
+\`\`\`
+
+- Nested sample
+
+  \`\`\`js
+  const nested = true;
+  \`\`\`
+
+> \`\`\`quiz
+> {"title":"Nested quiz","questions":[{"question":"Pick a letter","options":["Alpha","$b$"],"answer":0}]}
+> \`\`\``;
+
 async function seed(dbPath) {
   const { Store } = await import('../server/store/index.ts');
   const { ALL_USERS } = await import('../server/store/scope.ts');
+  const { writeStudyResult, studyQuizKey } = await import('../shared/study_results.ts');
   const store = new Store(dbPath);
   try {
     store.chats.create({ id: CHAT_ID, title: 'A long chat whose title is long enough to need truncating in the header at narrow widths' });
     for (let n = 1; n <= 6; n++) {
       store.messages.add(CHAT_ID, { role: 'user', content: `Question ${n}: what changed in part ${n}, and how does it compare with the earlier parts?` });
       store.messages.add(CHAT_ID, { role: 'assistant', content: ANSWER(n) });
+    }
+    store.chats.create({ id: STUDY_CHAT_ID, title: 'Study pack layout' });
+    store.messages.add(STUDY_CHAT_ID, { role: 'user', content: 'Help me study.' });
+    store.messages.add(STUDY_CHAT_ID, { role: 'assistant', content: STUDY_ANSWER });
+    const quiz = { title: 'Saved quiz', questions: [{ question: 'Pick one', options: ['First', 'Second'], answer: 1 }] };
+    store.chats.create({ id: STUDY_SENT_CHAT_ID, title: 'Saved quiz results' });
+    store.messages.add(STUDY_SENT_CHAT_ID, { role: 'user', content: 'Quiz me.' });
+    store.messages.add(STUDY_SENT_CHAT_ID, { role: 'assistant', content: `> \`\`\`quiz\n> ${JSON.stringify(quiz)}\n> \`\`\`` });
+    store.messages.add(STUDY_SENT_CHAT_ID, { role: 'user', content: writeStudyResult(studyQuizKey(`${STUDY_SENT_CHAT_ID}:1:0:0`, quiz), quiz, [0]) });
+    for (const id of [STUDY_SEND_CHAT_ID, STUDY_QUEUE_CHAT_ID]) {
+      store.chats.create({ id, title: 'Quiz submission' });
+      store.messages.add(id, { role: 'user', content: 'Quiz me.' });
+      store.messages.add(id, { role: 'assistant', content: `\`\`\`quiz\n${JSON.stringify(quiz)}\n\`\`\`` });
     }
     for (const name of ['quarterly-report-with-a-long-file-name.txt', 'notes.md', 'data.csv']) {
       store.documents.add(CHAT_ID, { filename: name, mime: 'text/plain', content: `The contents of ${name}.\n`.repeat(20) });
@@ -86,15 +144,17 @@ async function startApp() {
   const dir = mkdtempSync(join(tmpdir(), 'tinywebui-layout-'));
   const dbPath = join(dir, 'chats.db');
   await seed(dbPath);
+  const model = createServer((req, res) => { req.resume(); res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'); });
+  await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
   const { start } = await import('../server/server.ts');
   const srv = await start({
     port: 0, host: '127.0.0.1', configFile: false, mcpServers: {}, dbPath,
     config: {
-      authMode: 'local', baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'k', model: 'layout-model',
+      authMode: 'local', baseUrl: `http://127.0.0.1:${model.address().port}/v1`, apiKey: 'k', model: 'layout-model',
       autoTitle: false, transcriptionModel: 'layout-transcription', retrieval: { mode: 'lexical' }
     }
   });
-  return { srv, dir, base: `http://127.0.0.1:${srv.address().port}` };
+  return { srv, model, dir, base: `http://127.0.0.1:${srv.address().port}` };
 }
 
 // ---------- what is checked, in the page ----------
@@ -181,7 +241,7 @@ function audit() {
 const settle = (page) => page.waitForTimeout(250);
 /** On a phone the sidebar is a drawer, and on a desktop it may be collapsed: either way #menu brings it out. */
 async function showSidebar(page, { narrow, collapsed }) {
-  if (narrow || collapsed) { await page.click('#menu'); await settle(page); }
+  if ((narrow || collapsed) && await page.locator('#menu').isVisible()) { await page.click('#menu'); await settle(page); }
 }
 async function openSidebarItem(page, shape, selector) {
   await showSidebar(page, shape);
@@ -202,6 +262,32 @@ async function folderMenu(page, shape) {
   await heading.locator('.folder-options').click();
 }
 
+const fileFixtures = [
+  { id: 'layout-ready', name: 'reading-notes.txt', mime: 'text/plain', kind: 'text', size: 4096, storage: 'local', status: 'ready', pageCount: 2, pagesRead: 2 },
+  { id: 'layout-choice', name: 'scanned-pages.pdf', mime: 'application/pdf', kind: 'pdf', size: 2400000, storage: 'r2', status: 'awaiting_choice', pageCount: 40, pagesRead: 0 },
+  { id: 'layout-processing', name: 'field-notes.pdf', mime: 'application/pdf', kind: 'pdf', size: 100000, storage: 'local', status: 'processing', pageCount: 10, pagesRead: 3 },
+  { id: 'layout-partial', name: 'letter.pdf', mime: 'application/pdf', kind: 'pdf', size: 80000, storage: 'local', status: 'partial', pageCount: 2, pagesRead: 1 },
+  { id: 'layout-failed', name: 'damaged.pdf', mime: 'application/pdf', kind: 'pdf', size: 90000, storage: 'local', status: 'failed', pageCount: 3, pagesRead: 1, error: 'Page could not be read' },
+  { id: 'layout-image', name: 'diagram.png', mime: 'image/png', kind: 'image', size: LAYOUT_IMAGE.length, storage: 'local', status: 'ready', pageCount: 1, pagesRead: 1 },
+  { id: 'layout-stored', name: 'recording.wav', mime: 'audio/wav', kind: 'audio', size: 30000, storage: 'local', status: 'stored', pageCount: null, pagesRead: 0 }
+].map(f => ({ projectId: null, source: 'upload', error: null, readMode: null, createdAt: 1700000000000, ...f }));
+async function mockLibrary(page, empty = false, canRead = true) {
+  await page.route(/\/api\/files(?:[/?]|$)/, async route => {
+    const u = new URL(route.request().url());
+    if (route.request().method() !== 'GET') return route.continue();
+    if (u.pathname === '/api/files') return route.fulfill({ json: { files: empty ? [] : fileFixtures } });
+    if (u.pathname === '/api/files/limits') return route.fulfill({ json: { fileMaxBytes: 104857600, pdfMaxPages: 1000, pdfAutoReadPages: 30, keepOriginalImages: false, quotaBytes: 0, usedBytes: 3000000, canAutoRead: canRead } });
+    if (u.pathname === '/api/files/layout-image/content') return route.fulfill({ contentType: 'image/png', body: LAYOUT_IMAGE });
+    if (u.pathname.endsWith('/read-estimate')) return route.fulfill({ json: { pages: 40, model: 'reader', estimatedInputTokens: 60000, estimatedOutputTokens: 40000 } });
+    return route.continue();
+  });
+}
+async function projectPage(page, shape) {
+  await showSidebar(page, shape);
+  await page.locator('.chat-folder-name').first().click();
+  await page.locator('#project.open').waitFor();
+}
+
 /** Each returns false when the state does not exist at this size (nothing is checked then). */
 const STATES = [
   { name: 'empty chat', run: async () => true },
@@ -213,6 +299,88 @@ const STATES = [
   // The question's edit box: its own mic (the composer's is hidden while an edit is open).
   { name: 'voice recording in edit box', path: `/?chat=${CHAT_ID}`, run: async (page) => { const msg = page.locator('.msg.user').last(); await msg.hover(); await msg.getByRole('button', { name: 'Edit question' }).click(); await page.getByRole('button', { name: 'Record voice message' }).click(); await page.getByText('Recording', { exact: false }).waitFor(); return true; } },
   { name: 'long chat', path: `/?chat=${CHAT_ID}`, run: async () => true },
+  { name: 'study pack', path: `/?chat=${STUDY_CHAT_ID}`, run: async (page) => {
+    await page.locator('.study-card math').first().waitFor();
+    await page.locator('.math-block math').first().waitFor();
+    await page.locator('.study-figure img').waitFor();
+    await page.locator('li .study-code').waitFor();
+    await page.locator('blockquote .study-quiz').getByRole('button', { name: 'Alpha', exact: true }).click();
+    await page.locator('.study-figure').getByRole('button', { name: 'Open' }).click();
+    await page.locator('dialog.viewer[open] img').waitFor();
+    await page.locator('dialog.viewer[open]').getByRole('button', { name: 'Close' }).click();
+    await page.evaluate(() => {
+      Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
+      document.execCommand = () => false;
+    });
+    await page.locator('.study-code').first().getByRole('button', { name: 'Copy' }).click();
+    await page.getByText('Could not copy. Select the text and copy it.').waitFor();
+    await page.evaluate(() => { document.execCommand = () => true; });
+    await page.locator('.study-code').first().getByRole('button', { name: 'Copy' }).click();
+    await page.locator('.study-code').first().getByRole('button', { name: 'Copied' }).waitFor();
+    const choice = page.locator('.study-quiz').first().locator('.study-option').first();
+    await choice.focus();
+    await choice.press('Enter');
+    if (!await choice.evaluate((el) => document.activeElement === el && el.getAttribute('aria-disabled') === 'true')) throw new Error('Answered option lost keyboard focus');
+    await page.locator('.study-question strong math').first().waitFor();
+    await page.locator('.study-question p math').first().waitFor();
+    await page.locator('.study-option math').first().waitFor();
+    await page.reload();
+    await page.locator('blockquote .study-quiz').getByText('Correct', { exact: true }).waitFor();
+    await page.getByText('Correct answer', { exact: true }).waitFor();
+    await page.locator('.study-quiz').first().scrollIntoViewIfNeeded();
+    return true;
+  } },
+  { name: 'study pack sent', path: `/?chat=${STUDY_SENT_CHAT_ID}`, run: async (page) => {
+    const sent = page.getByRole('button', { name: 'Results sent' });
+    await sent.waitFor();
+    if (!await sent.isDisabled()) throw new Error('Saved results must disable the send button');
+    if ((await page.locator('.msg.user').last().innerText()).includes('[Study quiz')) throw new Error('Result marker appeared in the user bubble');
+    await page.locator('.msg.user').last().hover();
+    await page.locator('.msg.user').last().getByRole('button', { name: 'Edit question' }).click();
+    if ((await page.getByRole('textbox', { name: 'Edit question' }).inputValue()).includes('[Study quiz')) throw new Error('Result marker appeared in the edit box');
+    await page.locator('.msg.user').last().getByRole('button', { name: 'Cancel' }).click();
+    return true;
+  } },
+  { name: 'study pack send', path: `/?chat=${STUDY_SEND_CHAT_ID}`, run: async (page) => {
+    let captured;
+    await page.route('**/api/chat', async (route) => {
+      captured = route.request().postDataJSON();
+      await route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"type":"done"}\n\n' });
+    });
+    try {
+      await page.getByRole('button', { name: 'First', exact: true }).click();
+      await page.locator('#input').fill('Draft kept here');
+      await page.getByRole('button', { name: 'Send results' }).click();
+      await page.waitForFunction(() => document.querySelector('.study-score button')?.textContent?.includes('sent'));
+      if (!captured?.message?.includes('Your answer: First') || captured.message.includes('Draft kept here') || captured.voiceTranscript || await page.locator('#input').inputValue() !== 'Draft kept here') throw new Error('Quiz submission changed the draft or sent the wrong message');
+    } finally { await page.unroute('**/api/chat'); }
+    return true;
+  } },
+  { name: 'study pack queue', path: `/?chat=${STUDY_QUEUE_CHAT_ID}`, run: async (page) => {
+    let release;
+    let captured;
+    const waiting = new Promise((resolve) => { release = resolve; });
+    await page.route('**/api/chat', async (route) => { await waiting; await route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"type":"done"}\n\n' }).catch(() => {}); });
+    await page.route(`**/api/chats/${STUDY_QUEUE_CHAT_ID}/queue`, async (route) => {
+      captured = route.request().postDataJSON();
+      await route.fulfill({ status: 200, json: { items: [{ id: 'quiz-result', kind: captured.kind, content: captured.message }] } });
+    });
+    try {
+      await page.locator('#input').fill('Start a turn');
+      await page.locator('#send').click();
+      await page.getByRole('button', { name: 'First', exact: true }).click();
+      await page.locator('#input').fill('Draft kept here');
+      await page.getByRole('button', { name: 'Send results' }).click();
+      await page.getByRole('button', { name: 'Results queued' }).waitFor();
+      if ((await page.locator('.queued-text').last().innerText()).includes('[Study quiz')) throw new Error('Result marker appeared in queue');
+      if (captured?.kind !== 'followup' || !captured.message.includes('Your answer: First') || await page.locator('#input').inputValue() !== 'Draft kept here') throw new Error('Quiz result was not queued correctly');
+    } finally {
+      release();
+      await page.unroute('**/api/chat');
+      await page.unroute(`**/api/chats/${STUDY_QUEUE_CHAT_ID}/queue`);
+    }
+    return true;
+  } },
   { name: 'long chat, model menu', path: `/?chat=${CHAT_ID}`, run: async (page) => { await page.click('.composer-model'); return true; } },
   { name: 'long chat, + menu', path: `/?chat=${CHAT_ID}`, run: async (page) => { await page.click('.composer-attach'); return true; } },
   {
@@ -248,6 +416,123 @@ const STATES = [
   // The sidebar dragged as narrow as it goes.
   { name: 'narrow sidebar', narrowSide: true, run: async (page, shape) => !shape.narrow && !shape.collapsed },
   { name: 'narrow sidebar, last chat menu', narrowSide: true, run: async (page, shape) => { if (shape.narrow || shape.collapsed) return false; await lastChatMenu(page, shape); return true; } },
+  { name: 'project chats', run: async (page, shape) => { await projectPage(page, shape); const close = page.getByRole('button', { name: 'Close project' }); await close.waitFor(); if (!await close.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })) throw new Error('Project close button is covered'); return true; } },
+  { name: 'project composer send', run: async (page, shape) => {
+    let sent;
+    await page.route('**/api/chat', async route => { sent = route.request().postDataJSON(); await route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"type":"done"}\n\n' }); });
+    try {
+      await page.locator('#input').fill('Existing draft'); await projectPage(page, shape);
+      const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/chat');
+      await page.getByRole('textbox', { name: 'New chat in Research' }).fill('Project question');
+      await page.getByRole('textbox', { name: 'New chat in Research' }).press('Enter'); await response;
+      if (sent?.folder !== 'Research' || sent.message !== 'Project question' || await page.locator('#input').inputValue() !== 'Existing draft') throw new Error('Project composer did not preserve the existing draft or project scope');
+    } finally { await page.unroute('**/api/chat'); }
+    return true;
+  } },
+  { name: 'project composer attachment', run: async (page, shape) => {
+    await projectPage(page, shape);
+    const before = await page.evaluate(async () => (await (await fetch('/api/chats')).json()));
+    await page.locator('#project input[type=file]').first().setInputFiles({ name: 'project-note.txt', mimeType: 'text/plain', buffer: Buffer.from('project attachment') });
+    await page.locator('#project').getByText('project-note.txt').first().waitFor();
+    await page.getByRole('textbox', { name: 'New chat in Research' }).fill('Read attachment');
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/chat');
+    await page.getByRole('textbox', { name: 'New chat in Research' }).press('Enter');
+    const reply = await response; const sent = reply.request().postDataJSON();
+    if (!reply.ok() || sent?.folder !== 'Research' || sent.message !== 'Read attachment' || sent.documentIds?.length !== 1) throw new Error('First project message did not carry its attachment and project');
+    await page.locator('.msg.user').getByText('Read attachment').waitFor();
+    await page.locator('.msg.user').getByText('project-note.txt').first().waitFor();
+    const after = await page.evaluate(async () => (await (await fetch('/api/chats')).json()));
+    const previous = new Set(before.chats.map(c => c.id));
+    const added = after.chats.filter(c => !previous.has(c.id));
+    if (added.length !== 1 || added[0].id !== sent.chatId || added[0].folder !== 'Research') throw new Error('Attachment created extra or misplaced chats');
+    return true;
+  } },
+  { name: 'project composer rejected', run: async (page, shape) => {
+    await page.route('**/api/chat', route => route.fulfill({ status: 503, json: { error: 'Temporarily unavailable' } }));
+    try {
+      await projectPage(page, shape);
+      const box = page.getByRole('textbox', { name: 'New chat in Research' });
+      await box.fill('Keep this question');
+      const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/chat');
+      await box.press('Enter'); await response;
+      await page.getByText('Temporarily unavailable', { exact: false }).first().waitFor();
+      await projectPage(page, shape);
+      await page.waitForFunction(() => document.querySelector('[aria-label="New chat in Research"]')?.value === 'Keep this question');
+    } finally { await page.unroute('**/api/chat'); }
+    return true;
+  } },
+  { name: 'project files', run: async (page, shape) => { await mockLibrary(page); await projectPage(page, shape); await page.getByRole('tab', { name: 'Files' }).click(); await page.waitForFunction(() => [...document.querySelectorAll('.library-table td')].some(el => el.textContent.includes('Needs your choice'))); return true; } },
+  { name: 'project create dialog', run: async (page, shape) => { await showSidebar(page, shape); await page.locator('#newFolder').first().click(); await page.getByRole('heading', { name: 'New project' }).waitFor(); return true; } },
+  { name: 'project create error', run: async (page, shape) => {
+    await page.route('**/api/projects', route => route.request().method() === 'POST' ? route.fulfill({ status: 409, json: { error: 'there is already a project with that name' } }) : route.fallback());
+    await showSidebar(page, shape); await page.locator('#newFolder').first().click(); await page.locator('#folderName').fill('New research');
+    await page.getByRole('button', { name: 'Next' }).click(); await page.getByRole('button', { name: 'Create project' }).click();
+    await page.getByRole('alert').getByText('there is already a project with that name').waitFor(); return true;
+  } },
+  { name: 'project delete dialog', run: async (page, shape) => {
+    await projectPage(page, shape);
+    const data = await page.evaluate(async () => (await fetch('/api/projects')).json());
+    data.projects = data.projects.map(p => p.name === 'Research' ? { ...p, chatCount: 4, fileCount: 7 } : p);
+    await page.route('**/api/projects', route => route.request().method() === 'GET' ? route.fulfill({ json: data }) : route.fallback());
+    await page.getByRole('button', { name: 'Project options' }).click(); await page.getByRole('button', { name: 'Delete project', exact: true }).click();
+    await page.getByText('4 chats, 7 files').waitFor(); await page.getByText('Move files to Space').waitFor(); return true;
+  } },
+  { name: 'project delete completes', run: async (page, shape) => {
+    await projectPage(page, shape);
+    const data = await page.evaluate(async () => (await fetch('/api/projects')).json());
+    let deleted = false;
+    await page.route(/\/api\/projects(?:[/?]|$)/, route => {
+      if (route.request().method() === 'DELETE') { deleted = true; return route.fulfill({ json: { deleted: 1 } }); }
+      if (route.request().method() === 'GET') return route.fulfill({ json: deleted ? { projects: [] } : data });
+      return route.fallback();
+    });
+    await page.getByRole('button', { name: 'Project options' }).click(); await page.getByRole('button', { name: 'Delete project', exact: true }).click();
+    const button = page.locator('#folderDialog').getByRole('button', { name: 'Delete project' }); await button.waitFor(); await page.waitForFunction(() => !document.querySelector('#folderDialog button[type=submit]')?.disabled); await button.click();
+    await page.waitForFunction(() => !document.querySelector('#project.open')); if (!deleted) throw new Error('Project deletion was not sent'); return true;
+  } },
+  { name: 'space statuses', run: async (page, shape) => { await mockLibrary(page); await openSidebarItem(page, shape, '#toggle-files'); await page.waitForFunction(() => [...document.querySelectorAll('.library-table td')].some(el => el.textContent.includes('Needs your choice'))); return true; } },
+  { name: 'space no document model', run: async (page, shape) => { await mockLibrary(page, false, false); await openSidebarItem(page, shape, '#toggle-files'); await page.getByText('No document model is configured.', { exact: false }).waitFor(); return true; } },
+  { name: 'space empty', run: async (page, shape) => { await mockLibrary(page, true); await openSidebarItem(page, shape, '#toggle-files'); await page.getByText('No files yet.', { exact: true }).waitFor(); return true; } },
+  { name: 'project upload quota', run: async (page, shape) => {
+    await mockLibrary(page);
+    let sent;
+    await page.route(/\/api\/files(?:[/?]|$)/, async route => {
+      if (route.request().method() !== 'POST' || new URL(route.request().url()).pathname !== '/api/files') return route.fallback();
+      sent = { url: new URL(route.request().url()), body: route.request().postDataBuffer()?.toString(), type: route.request().headers()['content-type'] };
+      await route.fulfill({ status: 413, json: { error: 'Storage quota exceeded' } });
+    });
+    await projectPage(page, shape); await page.getByRole('tab', { name: 'Files' }).click();
+    await page.locator('.library input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Meeting notes') });
+    await page.getByText('Failed: Storage quota exceeded').waitFor();
+    if (!sent?.url.searchParams.get('projectId') || sent.url.searchParams.get('name') !== 'notes.txt' || sent.body !== 'Meeting notes' || sent.type !== 'text/plain') throw new Error('Project upload did not send the raw file with its scope');
+    return true;
+  } },
+  { name: 'space filter', run: async (page, shape) => { await mockLibrary(page); await openSidebarItem(page, shape, '#toggle-files'); await page.getByRole('searchbox', { name: 'Search files' }).fill('scanned'); await page.waitForFunction(() => [...document.querySelectorAll('.library-name')].some(el => el.textContent.includes('scanned-pages.pdf')) && ![...document.querySelectorAll('.library-name')].some(el => el.textContent.includes('reading-notes.txt'))); return true; } },
+  { name: 'space image viewer', run: async (page, shape) => { await mockLibrary(page); await openSidebarItem(page, shape, '#toggle-files'); await page.getByRole('button', { name: 'diagram.png', exact: true }).click(); await page.waitForFunction(() => { const img = document.querySelector('dialog.viewer[open] img'); return img && img.complete && img.naturalWidth > 1; }); return true; } },
+  { name: 'space upload success', run: async (page, shape) => {
+    await mockLibrary(page); let created = false; let sent;
+    await page.route(/\/api\/files(?:[/?]|$)/, async route => {
+      const u = new URL(route.request().url());
+      if (u.pathname !== '/api/files') return route.fallback();
+      if (route.request().method() === 'GET' && created) return route.fulfill({ json: { files: [...fileFixtures, { ...fileFixtures[0], id: 'uploaded', name: 'meeting.txt' }] } });
+      if (route.request().method() !== 'POST') return route.fallback();
+      sent = { name: u.searchParams.get('name'), project: u.searchParams.get('projectId'), body: route.request().postDataBuffer()?.toString() };
+      created = true; return route.fulfill({ json: { file: { ...fileFixtures[0], id: 'uploaded', name: 'meeting.txt' }, existing: false } });
+    });
+    await openSidebarItem(page, shape, '#toggle-files');
+    await page.locator('.library input[type=file]').setInputFiles({ name: 'meeting.txt', mimeType: 'text/plain', buffer: Buffer.from('Meeting notes') });
+    await page.locator('.library-name').getByText('meeting.txt', { exact: true }).waitFor();
+    if (sent?.name !== 'meeting.txt' || sent.project || sent.body !== 'Meeting notes') throw new Error('Space upload did not send raw bytes in Space');
+    return true;
+  } },
+  { name: 'space bottom actions', run: async (page, shape) => { await mockLibrary(page); await openSidebarItem(page, shape, '#toggle-files'); const button = page.getByRole('button', { name: 'Actions for recording.wav' }); await button.scrollIntoViewIfNeeded(); await button.click(); await page.locator('.library-menu').getByRole('button', { name: 'Use in chat' }).waitFor(); return true; } },
+  { name: 'space delete file', run: async (page, shape) => { await mockLibrary(page); await openSidebarItem(page, shape, '#toggle-files'); await page.getByRole('button', { name: 'Actions for reading-notes.txt' }).click(); await page.getByRole('button', { name: 'Delete', exact: true }).click(); await page.getByRole('heading', { name: 'Delete file?' }).waitFor(); return true; } },
+  { name: 'project use file', run: async (page, shape) => { await mockLibrary(page); await projectPage(page, shape); await page.getByRole('tab', { name: 'Files' }).click(); await page.getByRole('button', { name: 'Actions for reading-notes.txt' }).click(); await page.getByRole('button', { name: 'Use in chat' }).click(); await page.waitForFunction(() => document.querySelector('#input')?.value.includes('layout-ready')); if (!(await page.locator('.hello-folder-name').innerText()).includes('Research')) throw new Error('Project file did not start a chat in its project'); return true; } },
+  { name: 'settings storage usage', run: async (page, shape) => {
+    await page.route('**/api/storage/usage', route => route.fulfill({ json: { totalBytes: 6000, quotaBytes: 10000, r2Configured: true, byKind: [{ kind: 'pdf', localBytes: 2000, localCount: 2, r2Bytes: 4000, r2Count: 1 }] } }));
+    await openSettings(page, shape); await page.locator('#toggle-storage').click(); await page.locator('.storage-kind').first().waitFor(); await page.locator('.storage-kind').first().scrollIntoViewIfNeeded(); return true;
+  } },
+  { name: 'settings documents', run: async (page, shape) => { await openSettings(page, shape); await page.locator('#toggle-documents').click(); await page.getByLabel('Reading model').waitFor(); return true; } },
   { name: 'files', run: async (page, shape) => { await openSidebarItem(page, shape, '#toggle-files'); return true; } },
   {
     name: 'file viewer',
@@ -373,7 +658,7 @@ async function main() {
             await check(state.name);
           } catch (err) {
             failures.push(`${where} · ${state.name}: could not open (${String(err.message).split('\n')[0]})`);
-          }
+          } finally { await page.unroute(/\/api\/files(?:[/?]|$)/); await page.unroute('**/api/storage/usage'); await page.unroute('**/api/projects'); await page.unroute(/\/api\/projects(?:[/?]|$)/); }
         }
         await ctx.close();
       }
@@ -381,6 +666,8 @@ async function main() {
   } finally {
     await browser.close();
     await new Promise((resolve) => app.srv.close(resolve));
+    app.model.closeAllConnections();
+    await new Promise(resolve => app.model.close(resolve));
     rmSync(app.dir, { recursive: true, force: true });
   }
   console.log(`layout: ${checked} states checked; screenshots in ${OUT}`);

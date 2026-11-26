@@ -31,6 +31,7 @@ type Opts = { signal?: AbortSignal };
 export const api = {
   get: <T = Json>(url: string, opts?: Opts) => request<T>('GET', url, undefined, opts),
   post: <T = Json>(url: string, body?: unknown, opts?: Opts) => request<T>('POST', url, body, opts),
+  put: <T = Json>(url: string, body?: unknown, opts?: Opts) => request<T>('PUT', url, body, opts),
   patch: <T = Json>(url: string, body?: unknown, opts?: Opts) => request<T>('PATCH', url, body, opts),
   del: <T = Json>(url: string, opts?: Opts) => request<T>('DELETE', url, undefined, opts),
   async blob(url: string, opts?: Opts): Promise<Blob> {

@@ -12,6 +12,7 @@ import { computed, ref } from 'vue';
 import { useChat } from '../../stores/chat.ts';
 import { useUi } from '../../stores/ui.ts';
 import Icon from '../../ui/Icon.vue';
+import { stripStudyMarker } from '../../../../shared/study_results.ts';
 
 const chat = useChat();
 const ui = useUi();
@@ -37,7 +38,7 @@ async function drop(id: string, item: Parameters<typeof chat.removeQueued>[0]) {
     <div v-show="shown" id="queue-items" class="queue-items">
       <div v-for="h in chat.heldHere" :key="h.id" class="queued held">
         <span class="queued-kind" title="Waits here until you send it">held</span>
-        <span class="queued-text">{{ h.content }}</span>
+        <span class="queued-text">{{ stripStudyMarker(h.content) }}</span>
         <button type="button" class="queued-send" aria-label="Send held message" @click="chat.sendHeld(h)">Send</button>
         <button type="button" class="queued-drop" aria-label="Remove held message" @click="chat.dropHeld(h)">×</button>
       </div>
@@ -45,7 +46,7 @@ async function drop(id: string, item: Parameters<typeof chat.removeQueued>[0]) {
         <span class="queued-kind" :title="q.kind === 'steer' ? 'Delivered as soon as the current tool calls finish' : 'Sent as a new message once this turn is done'">
           {{ q.kind === 'steer' ? 'next step' : 'after this' }}
         </span>
-        <span class="queued-text">{{ q.content }}</span>
+        <span class="queued-text">{{ stripStudyMarker(q.content) }}</span>
         <button type="button" class="queued-drop" aria-label="Remove queued message" :disabled="removing.has(q.id)" @click="drop(q.id, q)">×</button>
       </div>
     </div>

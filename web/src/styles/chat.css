@@ -168,6 +168,7 @@ button.quiet:hover { color: var(--fg); background: var(--accent-soft); border-co
 .msg-tools { gap: .125rem; margin-top: .25rem; }
 .msg-tools .icon-btn { width: 1.75rem; height: 1.75rem; }
 .msg-attachments { justify-content: flex-end; }
+.msg-attachments .attachment-chip { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 .msg-images { justify-content: flex-end; }
 .generated-images { justify-content: flex-start; }
 .generated-images .msg-image-btn { max-width: 100%; }

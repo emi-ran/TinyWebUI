@@ -1,7 +1,12 @@
 import { json, readJson } from '../http.ts';
 import { FEATURE } from '../../shared/features.ts';
-import type { SearchHitView, UsageReply } from '../../shared/api.ts';
+import type { SearchHitView, UsageReply, ProjectInfo, ProjectsReply, ProjectReply } from '../../shared/api.ts';
+import type { ProjectRow } from '../store/projects.ts';
 import type { Route, RouteDeps } from './types.ts';
+
+function projectView(p: ProjectRow): ProjectInfo {
+  return { id: p.id, name: p.name, memoryMode: p.memory_mode, prompt: p.prompt, chatCount: p.chatCount, fileCount: p.fileCount };
+}
 
 /** The sidebar's search, usage statistics, and folders. */
 export function libraryRoutes({ runs, store }: Pick<RouteDeps, 'runs' | 'store'>): Route[] {
@@ -31,6 +36,35 @@ export function libraryRoutes({ runs, store }: Pick<RouteDeps, 'runs' | 'store'>
       return json(res, 200, { days: store.usage.rollup(auth.userId, filter), statistics: store.usage.statistics(auth.userId, filter) } satisfies UsageReply);
     } },
 
+    { method: 'GET', path: /^\/api\/projects$/, feature: FEATURE.FOLDERS, handle: ({ res, auth }) =>
+      json(res, 200, { projects: store.projects.list(auth.userId).map(projectView) } satisfies ProjectsReply) },
+    { method: 'POST', path: /^\/api\/projects$/, feature: FEATURE.FOLDERS, handle: async ({ req, res, auth }) => {
+      const body = await readJson(req);
+      if (typeof body.name !== 'string' || !body.name.trim()) return json(res, 400, { error: 'project name required' });
+      const name = body.name.trim().slice(0, 40);
+      if (store.projects.getByName(name, auth.userId)) return json(res, 409, { error: 'there is already a project with that name' });
+      if (body.prompt !== undefined && typeof body.prompt !== 'string') return json(res, 400, { error: 'prompt must be text' });
+      if (body.memoryMode !== undefined && body.memoryMode !== 'shared' && body.memoryMode !== 'isolated') return json(res, 400, { error: 'invalid memory mode' });
+      let project = store.projects.create(name, auth.userId)!;
+      if (body.prompt !== undefined || body.memoryMode !== undefined) project = store.projects.update(project.id, { prompt: body.prompt as string | undefined, memoryMode: body.memoryMode as 'shared' | 'isolated' | undefined }, auth.userId) as ProjectRow;
+      return json(res, 200, { project: projectView(project) } satisfies ProjectReply);
+    } },
+    { method: 'PATCH', path: /^\/api\/projects\/([\w.-]+)$/, feature: FEATURE.FOLDERS, handle: async ({ req, res, auth, params: [id] }) => {
+      const body = await readJson(req);
+      if (body.name !== undefined && (typeof body.name !== 'string' || !body.name.trim())) return json(res, 400, { error: 'project name cannot be blank' });
+      if (body.prompt !== undefined && typeof body.prompt !== 'string') return json(res, 400, { error: 'prompt must be text' });
+      if (body.memoryMode !== undefined && body.memoryMode !== 'shared' && body.memoryMode !== 'isolated') return json(res, 400, { error: 'invalid memory mode' });
+      const project = store.projects.update(id, { name: body.name as string | undefined, prompt: body.prompt as string | undefined, memoryMode: body.memoryMode as 'shared' | 'isolated' | undefined }, auth.userId);
+      if (project === 'taken') return json(res, 409, { error: 'there is already a project with that name' });
+      if (!project) return json(res, 404, { error: 'no such project' });
+      return json(res, 200, { project: projectView(project) } satisfies ProjectReply);
+    } },
+    { method: 'DELETE', path: /^\/api\/projects\/([\w.-]+)$/, feature: FEATURE.FOLDERS, handle: ({ res, auth, params: [id], url }) => {
+      const files = url.searchParams.get('files');
+      if (files !== 'delete' && files !== 'move') return json(res, 400, { error: 'files must be delete or move' });
+      return store.projects.delete(id, files, auth.userId) ? json(res, 200, { deleted: 1 }) : json(res, 404, { error: 'no such project' });
+    } },
+
     // Names stay a plain list (what moving a chat picks from); the folders
     // with instructions of their own come alongside, by name.
     { method: 'GET', path: /^\/api\/folders$/, feature: FEATURE.FOLDERS, handle: ({ res, auth }) =>
@@ -38,6 +72,8 @@ export function libraryRoutes({ runs, store }: Pick<RouteDeps, 'runs' | 'store'>
 
     { method: 'POST', path: /^\/api\/folders$/, feature: FEATURE.FOLDERS, handle: async ({ req, res, auth }) => {
       const { name, prompt } = await readJson(req);
+      if (typeof name !== 'string' || !name.trim()) return json(res, 400, { error: 'folder name required' });
+      if (store.projects.getByName(name.trim().slice(0, 40), auth.userId)) return json(res, 409, { error: 'there is already a folder with that name' });
       if (prompt !== undefined && typeof prompt !== 'string') return json(res, 400, { error: 'prompt must be text' });
       const created = store.chats.createFolder(name, auth.userId);
       if (!created) return json(res, 400, { error: 'folder name required' });
@@ -75,16 +111,16 @@ export function libraryRoutes({ runs, store }: Pick<RouteDeps, 'runs' | 'store'>
       const { name, deleteChats } = await readJson(req);
       if (typeof name !== 'string' || !name.trim()) return json(res, 400, { error: 'folder name required' });
       if (deleteChats !== undefined && typeof deleteChats !== 'boolean') return json(res, 400, { error: 'deleteChats must be true or false' });
-      const done = store.chats.deleteFolder(name, auth.userId, { withChats: deleteChats === true });
-      if (done === 'missing') return json(res, 404, { error: 'no such folder' });
-      return json(res, 200, { folder: name, chats: done.chats, chatsDeleted: deleteChats === true });
+      const project = store.projects.getByName(name, auth.userId);
+      if (!project) return json(res, 404, { error: 'no such folder' });
+      store.projects.delete(project.id, 'move', auth.userId, { withChats: deleteChats === true });
+      return json(res, 200, { folder: name, chats: project.chatCount, chatsDeleted: deleteChats === true });
     } },
 
     { method: 'POST', path: /^\/api\/chats\/([\w.-]+)\/organize$/, feature: FEATURE.FOLDERS, handle: async ({ req, res, auth, params: [chatId] }) => {
       const { folder, tags } = await readJson(req);
       const found = store.chats.get(chatId, auth.userId);
       if (!found) return json(res, 404, { error: 'no such chat' });
-      if (folder) store.chats.createFolder(folder, auth.userId);
       const updated = store.chats.organize(chatId, { folder, tags }, auth.userId);
       return json(res, 200, { folder: updated!.folder });
     } }

@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 // One area of the Store; see index.js.
 
 /** The retrieval corpora whose vectors live here (see retrieval/retrieval.js). */
-export const CORPUS = Object.freeze({ DOCUMENTS: 'documents', CHATS: 'chats' });
+export const CORPUS = Object.freeze({ DOCUMENTS: 'documents', CHATS: 'chats', FILES: 'files' });
 export type CorpusName = (typeof CORPUS)[keyof typeof CORPUS];
 
 /** One unit's vectors: its chunks, in order. */

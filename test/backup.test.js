@@ -49,7 +49,7 @@ const backup = (await alice('/api/export')).data;
 
 test('a full export carries chats, tool output, folders, automations and preferences, but no files', () => {
   assert.equal(backup.format, 'tinywebui-backup');
-  assert.equal(backup.version, 1);
+  assert.equal(backup.version, 2);
   assert.deepEqual(backup.chats.map((c) => c.id).sort(), ['c-fork', 'c-tools']);
   const chat = backup.chats.find((c) => c.id === 'c-tools');
   assert.equal(chat.folder, 'Work');
@@ -64,7 +64,10 @@ test('a full export carries chats, tool output, folders, automations and prefere
   assert.equal(result.artifact.content, 'Revenue rose 12%.');
   assert.deepEqual(answer.usage, { prompt_tokens: 50, completion_tokens: 8 });
   assert.equal(chat.tasks[0].title, 'Check the figures');
-  assert.deepEqual(backup.folders, [{ name: 'Work', prompt: 'Use metric units.' }]);
+  assert.equal(backup.folders[0].name, 'Work');
+  assert.equal(backup.folders[0].prompt, 'Use metric units.');
+  assert.equal(backup.folders[0].memoryMode, 'shared');
+  assert.ok(backup.folders[0].id);
   assert.equal(backup.automations[0].name, 'Weekly');
   assert.equal(backup.preferences.instructions, 'Be brief.');
 });

@@ -8,6 +8,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../../core/api.ts';
 import { FEATURE } from '../../../../shared/features.ts';
+import { stripStudyMarker } from '../../../../shared/study_results.ts';
 import { useSession } from '../../stores/session.ts';
 import { useAdmin } from '../../stores/admin.ts';
 import { useViewer } from '../../stores/viewer.ts';
@@ -308,7 +309,7 @@ onBeforeUnmount(stopPoll);
               <pre>{{ textOf(m.content) }}</pre>
             </details>
             <template v-else>
-              <div v-if="textOf(m.content)" class="admin-msg-body"><Markdown :text="textOf(m.content)" /></div>
+              <div v-if="textOf(m.content)" class="admin-msg-body"><Markdown :text="m.role === 'user' ? stripStudyMarker(textOf(m.content)) : textOf(m.content)" /></div>
               <div v-if="m.images?.length" class="usage">{{ m.images.length }} image(s) attached</div>
               <details v-for="(call, j) in m.tool_calls || []" :key="j">
                 <summary>calls {{ call.function?.name }}</summary>

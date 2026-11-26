@@ -13,7 +13,7 @@ import VoiceWaveform from './VoiceWaveform.vue';
  * appended to the draft and sent; in an edit box it is emitted, and the box
  * appends it and runs its own resubmit.
  */
-const props = defineProps<{ edit?: boolean }>();
+const props = defineProps<{ edit?: boolean, delegated?: boolean }>();
 const emit = defineEmits<{ transcript: [text: string] }>();
 const chat = useChat();
 const config = useConfig();
@@ -124,7 +124,7 @@ async function submit() {
     const text = typeof out === 'object' && out !== null && 'text' in out && typeof out.text === 'string' ? out.text.trim() : '';
     if (!text) throw new Error('No speech was recognised. Retry or discard the recording.');
     if (id !== generation) return;
-    if (props.edit) {
+    if (props.edit || props.delegated) {
       // The edit box appends the text and resubmits; cancel() first so the mic is closed.
       cancel();
       emit('transcript', text);

@@ -18,8 +18,8 @@ const rounds = (n: number) => `${n} round${n === 1 ? '' : 's'}`;
  * prompt saved to the config file replaces the default wholesale; the harness
  * rules have to survive that.
  */
-export function harnessBlock({ maxRounds, hasTools, canAsk = false, now = new Date(), timeZone }:
-  { maxRounds: number; hasTools: boolean; canAsk?: boolean; now?: Date; timeZone?: string }): string {
+export function harnessBlock({ maxRounds, hasTools, canAsk = false, canSearchFiles = false, now = new Date(), timeZone }:
+  { maxRounds: number; hasTools: boolean; canAsk?: boolean; canSearchFiles?: boolean; now?: Date; timeZone?: string }): string {
   const tz = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   let date;
   try {
@@ -30,6 +30,7 @@ export function harnessBlock({ maxRounds, hasTools, canAsk = false, now = new Da
     date = now.toISOString().slice(0, 10);
   }
   const lines = ['# Harness', `Today is ${date} (time zone: ${tz}).`];
+  if (canSearchFiles) lines.push('', 'Search files first, read only the pages needed, and view page images for tables, formulas and figures.');
   if (hasTools) {
     lines.push(
       '',
@@ -54,6 +55,20 @@ export function harnessBlock({ maxRounds, hasTools, canAsk = false, now = new Da
       'If the user does not answer in time, continue on your own assumptions.'
     );
   }
+  lines.push(
+    '',
+    'The page renders math in $...$, $$...$$, \\(...\\), or \\[...\\] delimiters.',
+    'For diagrams, an svg code fence displays a self-contained SVG: include a viewBox',
+    'and <title>, use explicit colours readable on white, and omit scripts and external references.',
+    'For study material, a cards code fence accepts JSON shaped as',
+    '{"cards":[{"label":"...","body":"...","tone":"note"}]} (1–4 cards; tone is',
+    'optional and is "note" or "warning"). A quiz code fence accepts JSON shaped as',
+    '{"title":"...","submitLabel":"...","questions":[{"question":"...",',
+    '"options":["...","..."],"answer":0,"explanation":"..."}]} (1–20 questions;',
+    '2–6 options each; answer is a zero-based index; title, submitLabel and explanation',
+    'are optional). Use cards or quizzes only when the user wants to study or be quizzed.',
+    'After quiz results arrive, review mistakes and continue helping the user.'
+  );
   return lines.join('\n');
 }
 

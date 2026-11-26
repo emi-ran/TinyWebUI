@@ -51,6 +51,17 @@ test('an unknown API route is a 404, not an open door', async () => {
   assert.equal((await admin('/api/secret-new-thing')).status, 404);
 });
 
+test('tools users without attachments do not see file tools', async () => {
+  const limited = await trustedServer({ access: { roles: { user: { features: ['chat', 'tools', 'images'] } } } });
+  try {
+    const response = await limited.as({ id: 'limited' })('/api/tools');
+    assert.equal(response.status, 200);
+    for (const name of ['list_files', 'search_files', 'file_outline', 'read_file_pages', 'view_file_page', 'summarize_file_section', 'create_text_file']) {
+      assert.ok(!response.data.internal.some(tool => tool.name === name), name);
+    }
+  } finally { await limited.srv.shutdown(); }
+});
+
 test('every route declares the feature it needs', () => {
   // Dispatch and permission are one table: each entry must state a feature
   // (null meaning any signed-in caller) and only name features that exist.
@@ -58,7 +69,7 @@ test('every route declares the feature it needs', () => {
     'automations', 'memory', 'attachments', 'images', 'transcription', 'chat', 'admin', 'oversight', 'integrations']);
   assert.ok(API_ROUTES.length > 30);
   for (const [method, re, feature] of API_ROUTES) {
-    assert.ok(['GET', 'POST', 'PATCH', 'DELETE'].includes(method), `${method} ${re}`);
+    assert.ok(['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(method), `${method} ${re}`);
     assert.ok(known.has(feature), `${method} ${re}: unknown feature ${feature}`);
   }
   const samples = ['/api/chats/abc', '/api/chats/abc/stream', '/api/chats/abc/stop', '/api/chats/abc/approve',

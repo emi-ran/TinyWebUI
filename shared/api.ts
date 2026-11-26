@@ -10,6 +10,36 @@
  * next touched.
  */
 import type { CacheMode, CacheTtl, ReasoningReplay, RoleModelSettingKey, RoleSettingKey, ThinkingChoice, ThinkingSend, ToolApproval } from './settings.ts';
+import type { FileKind, FileSource, FileStatus, MemoryMode, PageStatus, ReadMode } from './files.ts';
+
+/** GET/POST /api/projects; PATCH/DELETE /api/projects/:id (DELETE ?files=delete|move). Feature: FOLDERS. */
+export interface ProjectInfo { id: string; name: string; memoryMode: MemoryMode; prompt: string; chatCount: number; fileCount: number }
+export interface ProjectsReply { projects: ProjectInfo[] }
+export interface ProjectReply { project: ProjectInfo }
+
+/** GET /api/files?projectId=; POST /api/files?name=&projectId=&chatId= (raw body). Feature: ATTACHMENTS. */
+export interface FileInfo {
+  id: string; projectId: string | null; name: string; mime: string; kind: FileKind; size: number;
+  storage: 'local' | 'r2'; source: FileSource; status: FileStatus; error: string | null;
+  pageCount: number | null; pagesRead: number; readMode: ReadMode | null; createdAt: number;
+  chatId?: string | null;
+}
+export interface FilesReply { files: FileInfo[] }
+/** POST /api/files; POST /api/files/:id/original (raw); GET /api/files/:id/content; DELETE /api/files/:id. */
+export interface FileReply { file: FileInfo; existing: boolean }
+/** POST /api/chats/:id/image-file: lookup an image already saved for this chat. */
+export interface ChatImageFileReply { fileId: string }
+/** GET /api/files/limits. */
+export interface FileLimitsReply { fileMaxBytes: number; pdfMaxPages: number; pdfAutoReadPages: number; keepOriginalImages: boolean; quotaBytes: number; usedBytes: number; canAutoRead: boolean }
+/** GET /api/storage/usage. */
+export interface StorageUsageReply { totalBytes: number; quotaBytes: number; r2Configured: boolean; byKind: { kind: FileKind; localBytes: number; localCount: number; r2Bytes: number; r2Count: number }[] }
+/** POST /api/storage/test; POST /api/files/test-model (admin only). */
+export interface TestReply { ok: boolean; message: string }
+export interface FilePageInfo { page: number; status: PageStatus; hasText: boolean; hasImage: boolean }
+/** GET /api/files/:id/pages; PUT /api/files/:id/pages/:n { text, needsImage }; PUT /api/files/:id/pages/:n/image (raw); POST /api/files/:id/pages/done { pageCount }. */
+export interface FilePagesReply { file: FileInfo; pages: FilePageInfo[] }
+/** POST /api/files/:id/read { mode: 'all'|'on_demand'|'paused' }; GET /api/files/:id/read-estimate. */
+export interface ReadEstimateReply { pages: number; model: string; estimatedInputTokens: number; estimatedOutputTokens: number; rough?: boolean }
 
 /* ---------- tools: GET /api/tools, and every route that answers with it ---------- */
 
@@ -128,6 +158,10 @@ export interface ConfigReply {
   transcriptionBaseUrl?: string;
   hasTranscriptionApiKey?: boolean;
   transcriptionKeyHint?: string | null;
+  r2Endpoint?: string; r2Bucket?: string; r2ThresholdMb?: number; storageQuotaMb?: number;
+  fileMaxMb?: number; pdfMaxPages?: number; pdfAutoReadPages?: number; keepOriginalImages?: boolean;
+  documentModel?: string; documentModelBaseUrl?: string; hasDocumentModelApiKey?: boolean; documentModelKeyHint?: string | null;
+  hasR2AccessKeyId?: boolean; r2AccessKeyIdHint?: string | null; hasR2SecretAccessKey?: boolean; r2SecretAccessKeyHint?: string | null;
   embeddingBaseUrl?: string;
   hasEmbeddingApiKey?: boolean;
   embeddingKeyHint?: string | null;
@@ -181,7 +215,7 @@ export interface ConfigReply {
 
 /* ---------- MCP servers' management pages: /api/integrations ---------- */
 export type MemoryKind = 'profile' | 'episodic';
-export interface MemoryView { id: string; content: string; kind: MemoryKind; createdAt: number; updatedAt: number }
+export interface MemoryView { id: string; content: string; kind: MemoryKind; createdAt: number; updatedAt: number; projectId: string | null; projectName: string | null }
 export interface MemoriesReply { memories: MemoryView[] }
 export interface MemoryReply { memory: MemoryView }
 export interface MemoriesDeletedReply { deleted: number }

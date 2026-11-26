@@ -10,6 +10,43 @@
 // outside image anyway). Text and code are escaped by marked and by the
 // renderers below. test/markdown.test.js is the injection suite that keeps it so.
 import { Marked, type Token, type Tokens, type TokensList } from 'marked';
+import type { KatexOptions } from 'katex';
+
+let katexRender: ((text: string, options: KatexOptions) => string) | undefined;
+let mathLoading: Promise<void> | undefined;
+export function loadMath(): Promise<void> {
+  return mathLoading ??= import('katex').then((module) => { katexRender = module.default.renderToString; });
+}
+const MATH = /^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|\$(?!\s|\d[\d,.]*(?:\s+[^$\n]*?)?\s+\$\d)([^\n$]*?\S)\$)/;
+function mathAt(text: string): { raw: string; text: string; display: boolean } | null {
+  const match = MATH.exec(text);
+  return match ? { raw: match[0], text: match[1] ?? match[2] ?? match[3] ?? match[4], display: match[1] !== undefined || match[2] !== undefined } : null;
+}
+export function hasMath(src: unknown): boolean {
+  return tokensHaveMath(marked.lexer(String(src ?? '')));
+}
+function tokensHaveMath(tokens: Token[]): boolean {
+  let found = false;
+  marked.walkTokens(tokens, (token) => { if (token.type === 'math') found = true; });
+  return found;
+}
+function mathHtml(text: string, display: boolean): string {
+  if (!katexRender) return esc(text);
+  // KaTeX paints its error text with an inline style (the CSP forbids those); the
+  // stylesheet's .katex-error colour does the same job. Only attributes are touched.
+  return katexRender(text, { output: 'mathml', displayMode: display, trust: false, throwOnError: false, maxExpand: 1000, maxSize: 20 })
+    .replace(/(<[^>]*?)\sstyle="[^"]*"/g, '$1');
+}
+/** Plain text with only inline math interpreted, for card bodies. */
+export function renderInlineMath(src: string): string {
+  let result = '';
+  for (let i = 0; i < src.length;) {
+    const match = mathAt(src.slice(i));
+    if (match && !match.display) { result += mathHtml(match.text, false); i += match.raw.length; }
+    else { result += esc(src[i]); i++; }
+  }
+  return result;
+}
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => (
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]
@@ -38,6 +75,12 @@ const marked = new Marked({
     }
   }
 });
+marked.use({ extensions: [{
+  name: 'math', level: 'inline',
+  start(src) { return src.search(/\$|\\[([]/); },
+  tokenizer(src) { const match = mathAt(src); return match ? { type: 'math', ...match } : undefined; },
+  renderer(token) { return `<span class="${token.display ? 'math-block' : 'math-inline'}">${mathHtml(String(token.text), Boolean(token.display))}</span>`; }
+}] });
 
 type Links = TokensList['links'];
 type Lexed = { text: string, tokens: Token[], links: Links };
@@ -52,7 +95,7 @@ const REREAD = 2;
  * last few are kept and only the rest is read again: reading the whole answer
  * every frame cost several times what the old hand-rolled reader did.
  */
-function blocks(src: unknown, cache: Map<string, string>): { tokens: Token[], links: Links } {
+export function markdownTokens(src: unknown, cache: Map<string, string>): { tokens: Token[], links: Links } {
   // A lone \r is a line break too: a stream can be cut between the \r and \n of a CRLF.
   const text = String(src ?? '').replace(/\r\n?/g, '\n');
   const prev = lexed.get(cache);
@@ -74,12 +117,24 @@ function blocks(src: unknown, cache: Map<string, string>): { tokens: Token[], li
   return { tokens: next.tokens.filter((t) => t.type !== 'space'), links: next.links };
 }
 
+/** Reuse the streaming lexer rather than reading the full answer a second time. */
+export function hasCachedMath(src: unknown, cache: Map<string, string>): boolean {
+  return tokensHaveMath(markdownTokens(src, cache).tokens);
+}
+
 function renderToken(token: Token, links: Links): string {
   // The parser looks up reference-style links ([x][1]) on the list it is given.
   // marked puts a newline after every block tag (</li>\n<li>); each would be a
   // blank text node, a third of a long answer's DOM. Text and code are escaped,
   // so a > and < with only newlines between them are always two tags.
   return marked.parser(Object.assign([token], { links })).trim().replace(/>\n+</g, '><');
+}
+
+export function renderMarkdownToken(token: Token, links: Links, cache: Map<string, string>): string {
+  const key = `${token.type}\n${token.raw}`;
+  const html = cache.get(key) ?? renderToken(token, links);
+  cache.set(key, html);
+  return html;
 }
 
 export function renderMarkdown(src: unknown): string {
@@ -94,7 +149,7 @@ export function renderMarkdown(src: unknown): string {
  * the DOM of the finished ones alone.
  */
 export function renderBlocks(src: unknown, cache: Map<string, string>): string[] {
-  const { tokens, links } = blocks(src, cache);
+  const { tokens, links } = markdownTokens(src, cache);
   const seen = new Map<string, string>();
   const out = tokens.map((token) => {
     const key = `${token.type}\n${token.raw}`;

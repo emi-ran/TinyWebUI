@@ -10,6 +10,7 @@ import type { MessageImage } from '../store/messages.ts';
 import { digest } from './compact.ts';
 import { EVENT } from '../../shared/events.ts';
 import { declinedResult } from '../../shared/declined.ts';
+import { FILE_READ_BUDGET } from '../tools/file_tools.ts';
 
 /** What a tool hook is handed (see the lifecycle hooks in harness/agent.js). */
 export interface CallContext { name: string; args: ToolArgs; call: ToolCall; round: number; signal?: AbortSignal }
@@ -55,7 +56,7 @@ export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, una
   approve: Approve | null; askUser: ((request: AskRequest) => Promise<AskOutcome>) | null;
   footer: (round: number) => string; hooks: Hooks; signal?: AbortSignal;
 }) {
-  const toolCtx = { store, chatId, userId, historyFromSeq, budget: cfg.expandCharBudget || 8000, unattended, askUser: unattended ? null : askUser };
+  const toolCtx = { store, chatId, userId, timeZone: cfg.timezone, historyFromSeq, budget: cfg.expandCharBudget || 8000, fileReadBudget: { remaining: FILE_READ_BUDGET }, unattended, askUser: unattended ? null : askUser };
   // Same tool name + same args, seen earlier in this turn, on a tool that has
   // declared its result depends only on its arguments: re-running it only burns
   // a round. Tracked by round so the model can be told exactly when it already

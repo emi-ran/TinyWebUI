@@ -1,15 +1,32 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { fileURLToPath } from 'node:url';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const API = process.env.TINYWEBUI_API || 'http://127.0.0.1:7777';
+const pdfAssets = resolve(here('../node_modules/pdfjs-dist'));
+const pdfFiles = ['cmaps', 'standard_fonts'].flatMap(dir => readdirSync(resolve(pdfAssets, dir)).map(name => `${dir}/${name}`));
 
 // The page is built into ../dist, which the server serves (server/http.ts) and the
 // npm package ships. `web/public` (themes, icons) is copied over as is.
 export default defineConfig({
   root: here('.'),
-  plugins: [vue()],
+  plugins: [vue(), {
+    name: 'pdf-assets',
+    buildStart() {
+      for (const file of pdfFiles) this.emitFile({ type: 'asset', fileName: `pdfjs/${file}`, source: readFileSync(resolve(pdfAssets, file)) });
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const file = req.url?.split('?')[0]?.replace(/^\/pdfjs\//, '');
+        if (!file || !pdfFiles.includes(file)) return next();
+        res.setHeader('content-type', 'application/octet-stream');
+        res.end(readFileSync(resolve(pdfAssets, file)));
+      });
+    }
+  }],
   build: {
     outDir: here('../dist'),
     emptyOutDir: true,

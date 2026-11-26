@@ -31,7 +31,7 @@
 
 :root[data-theme="fall-fairy"] {
   --bg: #fdf5e9; --panel: #f6e8d4; --line: #dcbd91; --fg: #40271a;
-  --muted: #77563a; --faint: #997750; --accent: #b5482e; --tool: #4f7a3f; --err: #9c3b3b;
+  --muted: #77563a; --faint: #997750; --accent: #b5482e; --tool: #4f7a3f; --err: #9c3b3b; --ok: #356a38;
 
   /* Scene-only tokens. fall-fairy.js reads these off the root element, so the
      canvas and the chrome are never two different autumns — and dark mode
@@ -67,7 +67,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-theme="fall-fairy"] {
     --bg: #1d1628; --panel: #281e35; --line: #4b3860; --fg: #f4e6d2;
-    --muted: #c7a8dc; --faint: #a184be; --accent: #f0a24a; --tool: #7fd9a8; --err: #f28b7d;
+    --muted: #c7a8dc; --faint: #a184be; --accent: #f0a24a; --tool: #7fd9a8; --err: #f28b7d; --ok: #7fd9a8;
 
     --ff-sky-hi: #211730; --ff-sky-lo: #4a2a3f;
     --ff-hill-far: #33233f; --ff-hill-mid: #261a31; --ff-hill-near: #1b1224;

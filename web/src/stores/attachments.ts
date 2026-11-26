@@ -12,6 +12,8 @@ import { newId } from '../core/id.ts';
 import { FEATURE } from '../../../shared/features.ts';
 import { useSession } from './session.ts';
 import type { Doc, Img } from '../model/turn_model.ts';
+import { imageName, processImageWithFallback, uploadOriginal } from '../core/image_processing.ts';
+import type { ChatImageFileReply, FileLimitsReply } from '../../../shared/api.ts';
 
 /** Which box a file is staged for: the composer, or the question being edited. */
 export type Lane = 'compose' | 'edit';
@@ -30,7 +32,7 @@ export type Staged = {
 
 // Some browsers report an empty type for HEIC/AVIF, so a name-based fallback
 // keeps those on the image path instead of the text-extraction one.
-const IMAGE_EXT = /\.(heic|heif|avif|jpe?g|png|webp|gif)$/i;
+const IMAGE_EXT = /\.(heic|heif|avif|jpe?g|png|webp|gif|svg)$/i;
 const isImageFile = (file: File) => file.type.startsWith('image/') || (!file.type && IMAGE_EXT.test(file.name));
 
 // Mirrors what server/files/documents.ts can extract. The server stays
@@ -54,7 +56,7 @@ function unsupportedReason(file: File): string | null {
   return `unsupported file type "${ext}"`;
 }
 
-function toBase64(file: File): Promise<string> {
+function toBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
@@ -64,6 +66,22 @@ function toBase64(file: File): Promise<string> {
 }
 
 export const stagedName = (a: Staged) => a.existing?.filename ?? a.file?.name ?? a.filename ?? '';
+
+/** A turn is already accepted: associate originals by its exact image bytes. */
+export async function saveChatOriginals(chatId: string, staged: Staged[], onError: (text: string) => void): Promise<void> {
+  const images = staged.filter(a => a.file && a.isImage && a.normalized);
+  if (!images.length || !useSession().can(FEATURE.ATTACHMENTS)) return;
+  try {
+    const limits = await api.get<FileLimitsReply>('/api/files/limits');
+    if (!limits.keepOriginalImages) return;
+    for (const image of images) {
+      try {
+        const { fileId } = await api.post<ChatImageFileReply>(`/api/chats/${encodeURIComponent(chatId)}/image-file`, { dataBase64: image.normalized!.data });
+        await uploadOriginal(fileId, image.file!);
+      } catch (err) { onError(`Could not save original "${stagedName(image)}": ${err instanceof Error ? err.message : 'Upload failed'}`); }
+    }
+  } catch (err) { onError(`Could not check image settings: ${err instanceof Error ? err.message : 'Request failed'}`); }
+}
 
 const PASTED_NAME = 'Pasted text';
 // A paste this long (or this many lines) becomes a .txt attachment instead of
@@ -132,8 +150,11 @@ export const useAttachments = defineStore('attachments', () => {
       entry.isImage = true;
       entry.ready = (async () => {
         try {
-          const dataBase64 = await toBase64(file);
-          entry.normalized = await api.post('/api/images/normalize', { mime: file.type, dataBase64 });
+          if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) throw new Error('SVG images cannot be attached to chat.');
+          const image = await processImageWithFallback(file);
+          // The chat endpoint rejects larger image parts; flag it before sending.
+          if (image.size > 5 * 1024 * 1024) throw new Error('Processed image exceeds the 5 MiB chat limit.');
+          entry.normalized = { mime: image.type, data: await toBase64(image) };
         } catch (err) { entry.error = err.message; }
       })();
     } else {
@@ -193,7 +214,7 @@ export const useAttachments = defineStore('attachments', () => {
         if (entry.isImage) {
           await entry.ready;
           if (!entry.normalized) throw new Error(entry.error || 'could not process that image');
-          images.push({ filename: stagedName(entry), mime: entry.normalized.mime, dataBase64: entry.normalized.data });
+          images.push({ filename: imageName(stagedName(entry), entry.normalized.mime), mime: entry.normalized.mime, dataBase64: entry.normalized.data });
           continue;
         }
         if (!file) throw new Error('missing file');
