@@ -19,7 +19,7 @@ import type { FullBackupInfo, FullRestoreQueued, FullRestoreStatus, ImportReply 
 
 const session = useSession();
 const manager = computed(() => Boolean(session.me.isAdmin) && session.can(FEATURE.SETTINGS));
-const fullPassword = ref(''), fullRepeat = ref(''), fullBusy = ref(false), fullMessage = ref('');
+const fullPassword = ref(''), fullRepeat = ref(''), fullBusy = ref(false), fullMessage = ref(''), fullDone = ref(false);
 const restorePassword = ref(''), restoreFile = ref<File | null>(null), restoreDate = ref('Unknown');
 const restoreInput = ref<HTMLInputElement>(), restoreBusy = ref(false), restoreError = ref(''), restoreMessage = ref('');
 const confirmRestore = ref(false), pending = ref<FullRestoreStatus['pending']>(null);
@@ -42,11 +42,11 @@ async function loadFullInfo() {
 }
 
 async function downloadFull() {
-  fullBusy.value = true; fullMessage.value = '';
+  fullBusy.value = true; fullMessage.value = ''; fullDone.value = false;
   try {
     await api.fullBackup(fullPassword.value, includeFiles.value);
     fullPassword.value = ''; fullRepeat.value = '';
-    fullMessage.value = 'Backup downloaded.';
+    fullMessage.value = 'Backup downloaded.'; fullDone.value = true;
   } catch (err) { if (!(err instanceof DOMException && err.name === 'AbortError')) fullMessage.value = "Couldn't download: " + err.message; }
   finally { fullBusy.value = false; }
 }
@@ -155,36 +155,38 @@ const { isOpen } = usePanel(PANEL.DATA, { onOpen: () => { exportMsg.value = ''; 
     <div class="panel-head"><h2>Data</h2></div>
     <div class="settings-content">
       <section v-if="manager" class="set-group">
-        <header><h3>Full backup</h3><p>Chats, images, files, settings, keys, R2 connection and accounts.</p></header>
-        <p class="data-note">Files in R2 stay in R2. Environment variables are not included. A forgotten password cannot be recovered.</p>
+        <header><h3>Full backup</h3><p>Chats, files, settings, keys and accounts. Files in R2 stay in R2; environment variables are left out.</p></header>
         <div class="set-grid">
-          <div><label for="fullBackupIncludeFiles">Include files</label><Switch id="fullBackupIncludeFiles" :on="includeFiles" label="Include files" :toggle="async (next: boolean) => { includeFiles = next; }" />
-            <small>{{ includeFiles ? fileNote : 'Files stay out of the backup. Restoring it keeps the files already on that installation; on another computer they are listed but cannot be opened.' }}</small></div>
-          <div><label for="fullBackupEstimate">Estimated size</label><output id="fullBackupEstimate">{{ backupBytes === null ? '—' : 'About ' + sizeText(backupBytes) }}</output>
-            <small v-if="sizeWarning" role="status">{{ sizeWarning }}</small></div>
-        </div>
-        <div class="set-grid">
+          <div class="switch-row"><label for="fullBackupIncludeFiles">Include files</label><Switch id="fullBackupIncludeFiles" :on="includeFiles" label="Include files" :toggle="async (next: boolean) => { includeFiles = next; }" />
+            <small>{{ includeFiles ? fileNote : 'Left out. Restoring keeps the files already on that installation; on another computer they cannot be opened.' }}</small></div>
           <div><label for="fullBackupPassword">Password</label><input id="fullBackupPassword" v-model="fullPassword" type="password" autocomplete="new-password">
-            <small>{{ fullPassword && fullPassword.length < 8 ? 'Use at least 8 characters.' : 'At least 8 characters.' }}</small></div>
+            <small>{{ fullPassword && fullPassword.length < 8 ? 'Use at least 8 characters.' : 'At least 8 characters. A forgotten password cannot be recovered.' }}</small></div>
           <div><label for="fullBackupRepeat">Repeat password</label><input id="fullBackupRepeat" v-model="fullRepeat" type="password" autocomplete="new-password">
             <small v-if="fullRepeat && fullRepeat !== fullPassword">Passwords do not match.</small></div>
         </div>
+        <p v-if="sizeWarning" class="data-note" role="status">{{ sizeWarning }}</p>
         <div class="pw-actions"><button type="button" class="primary" :disabled="!passwordValid || fullBusy" @click="downloadFull">{{ fullBusy ? 'Preparing…' : 'Download full backup' }}</button>
-          <span class="pw-msg" role="status">{{ fullMessage }}</span></div>
+          <span v-if="backupBytes !== null" class="backup-size">About {{ sizeText(backupBytes) }}</span>
+          <span class="pw-msg" :class="{ ok: fullDone }" role="status">{{ fullMessage }}</span></div>
       </section>
       <section v-if="manager" class="set-group">
         <header><h3>Restore</h3><p>Replaces this installation's data and settings with the backup's. The current ones are kept in a pre-restore folder. Only restore a backup you made.</p></header>
-        <div class="pw-actions"><button type="button" :disabled="restoreBusy || !!pending" @click="restoreInput?.click()">Choose backup…</button>
-          <input ref="restoreInput" type="file" accept=".zip,application/zip" hidden @change="selectRestore">
-          <span v-if="restoreFile" class="backup-file-name">{{ restoreFile.name }}</span></div>
-        <div class="set-grid"><div><label for="restorePassword">Password</label><input id="restorePassword" v-model="restorePassword" type="password" autocomplete="new-password" :disabled="restoreBusy || !!pending"></div></div>
+        <div class="set-grid">
+          <div><label for="restoreChoose">Backup file</label>
+            <div class="backup-pick"><button id="restoreChoose" type="button" aria-label="Choose backup file" :disabled="restoreBusy || !!pending" @click="restoreInput?.click()">Choose backup…</button>
+              <input ref="restoreInput" type="file" accept=".zip,application/zip" hidden @change="selectRestore">
+              <span v-if="restoreFile" class="backup-file-name">{{ restoreFile.name }}</span></div>
+            <small>A .zip from Download full backup.</small></div>
+          <div><label for="restorePassword">Password</label><input id="restorePassword" v-model="restorePassword" type="password" autocomplete="new-password" :disabled="restoreBusy || !!pending">
+            <small>The one set when the backup was downloaded.</small></div>
+        </div>
         <div class="pw-actions"><button type="button" class="primary" :disabled="restoreBusy || !!pending || !restoreFile || restorePassword.length < 8" @click="confirmRestore = true">Restore</button>
           <button v-if="pending && (pending.phase === 'ready' || pending.phase === 'interrupted')" type="button" :disabled="restoreBusy" @click="cancelPending">Cancel pending restore</button></div>
         <p v-if="pending" class="data-note" role="status">{{ pending.phase === 'ready' ? 'Restart TinyWebUI to finish restoring.' : pending.phase === 'interrupted' ? 'The restore was interrupted and rolled back. Cancel it before trying again.' : 'A restore is ' + pending.phase + '.' }}</p>
         <p v-if="pending && pending.includesFiles === false" class="data-note">This backup has no files. The files on this installation are kept.</p>
-        <p v-if="restoreBusy" role="status">Preparing restore…</p>
-        <p v-if="restoreMessage" role="status">{{ restoreMessage }}</p>
-        <p v-if="restoreError" role="alert">{{ restoreError }}</p>
+        <p v-if="restoreBusy" class="data-note" role="status">Preparing restore…</p>
+        <p v-if="restoreMessage" class="data-note" role="status">{{ restoreMessage }}</p>
+        <p v-if="restoreError" class="pw-msg" role="alert">{{ restoreError }}</p>
       </section>
       <Modal v-if="confirmRestore && restoreFile" labelledby="restoreTitle" title="Replace and restore?" danger @close="confirmRestore = false">
         <div class="modal-body"><p class="backup-file-name">Replace this installation using {{ restoreFile.name }}?</p><p>Backup date: {{ restoreDate }}.</p>
@@ -218,5 +220,8 @@ const { isOpen } = usePanel(PANEL.DATA, { onOpen: () => { exportMsg.value = ''; 
 </template>
 
 <style scoped>
+.backup-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; }
 .backup-file-name { min-width: 0; overflow-wrap: anywhere; }
+.backup-pick .backup-file-name { font-size: var(--fs-meta); color: var(--muted); }
+.backup-size { font-size: var(--fs-meta); color: var(--muted); }
 </style>

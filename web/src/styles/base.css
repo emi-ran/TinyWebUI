@@ -1640,6 +1640,9 @@ button.pop-item:active:not(:disabled) { transform: none; }
 .set-grid > div > label:first-child { grid-column: 1; grid-row: 1; padding-top: .5rem; }
 .set-grid > div > small { grid-column: 1; grid-row: 2; }
 .set-grid > div.span-2 { display: block; }
+/* A switch is too small to hold the control column: it sits at the row's right edge, level with its name, at every width. */
+.set-grid > div.switch-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.set-grid > div.switch-row > .switch { justify-self: end; margin-top: .5625rem; }
 /* Short controls share one width, so the control column has one right edge; text and prompts take the full column. */
 .set-grid input[type="number"], .set-grid select { max-width: 20rem; }
 .set-group label { color: var(--fg); font-weight: 500; font-size: var(--fs-small); margin-bottom: .3125rem; }
@@ -1649,6 +1652,7 @@ button.pop-item:active:not(:disabled) { transform: none; }
   .set-panel .settings-content { padding: .5rem 1rem 2rem; }
   .set-grid > div { display: block; }
   .set-grid > div > label:first-child { padding-top: 0; }
+  .set-grid > div.switch-row > .switch { margin-top: .0625rem; }
 }
 /* The draft pages' Save: only there while something is unsaved. */
 .save-bar {
