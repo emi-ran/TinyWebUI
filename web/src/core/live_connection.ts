@@ -2,7 +2,7 @@ import { api } from './api.ts';
 import { delegationContextMessages, sessionContextMessages } from './live_messages.ts';
 
 export type LiveReply = { id: string; chatId: string; sdp: string; expiresAt: number };
-export type LiveEvent = { type?: string; turn?: { role?: string; transcript?: string }; item?: { id?: string; text?: string }; [key: string]: unknown };
+export type LiveEvent = { type?: string; turn?: { role?: string; transcript?: string }; item?: { id?: string; text?: string; content?: { text?: string }[] }; [key: string]: unknown };
 
 // Longer than a provider takes to hang up, or to give up on it.
 const LINGER_MS = 12_000;
@@ -62,7 +62,6 @@ export function createLiveConnection(onEvent: (event: LiveEvent) => void, onFail
             const message = JSON.parse(String(event.data)) as LiveEvent;
             // A call being ended is only waited on to say it is closed.
             if (stopped) { if (message.type === 'session.closed') cleanup(); return; }
-            if (message.type === 'delegation.created' && typeof message.item?.id === 'string') send(delegationContextMessages(message.item.id));
             onEvent(message);
           } catch { /* Ignore malformed provider events. */ }
         };
@@ -83,6 +82,7 @@ export function createLiveConnection(onEvent: (event: LiveEvent) => void, onFail
       } catch (error) { cleanup(); throw error; }
     },
     sendText(text: string) { send(sessionContextMessages(text)); },
+    sendDelegation(id: string, text: string) { if (!stopped) send(delegationContextMessages(id, text)); },
     mute(muted: boolean) { for (const track of stream?.getAudioTracks() || []) track.enabled = !muted; },
     levels: () => ({ input: sample(input), output: sample(output) }),
     async stop(keepalive = false) {

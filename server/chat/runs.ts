@@ -67,6 +67,7 @@ export interface RunOptions {
   thinking?: string | null;
   /** A new chat's first message: a title is asked for from it beside the turn (autoTitle). */
   titleFrom?: string | null;
+  voiceRequest?: boolean;
 }
 
 /** The part of the app| null;
@@ -117,7 +118,7 @@ export function createRuns(app: RunsApp) {
    * `lead` is a queued follow-up that starts this run: stored after baseCount
    * and sent as an event, so a live view and a reload each show it once.
    */
-  function start({ chat, tools, onFinish, historyFromSeq = null, unattended = false, model = null, lead = null, leadImages = [], instructions = null, thinking = null, role = null, titleFrom = null }: RunOptions): Run {
+  function start({ chat, tools, onFinish, historyFromSeq = null, unattended = false, model = null, lead = null, leadImages = [], instructions = null, thinking = null, role = null, titleFrom = null, voiceRequest = false }: RunOptions): Run {
     const run: Run = {
       events: [],
       subs: new Set(),
@@ -236,6 +237,7 @@ export function createRuns(app: RunsApp) {
         const cfg = { ...base, systemPrompt: [
           base.systemPrompt,
           instructions ? `The user's own instructions:\n${instructions}` : '',
+          voiceRequest ? 'This request comes from a live voice conversation. Answer in the user\'s language, briefly, in plain text suitable for reading aloud.' : '',
           folderPrompt ? `This chat is in the user's folder "${row?.folder}". Instructions for the chats in it:\n${folderPrompt}` : ''
         ].filter(Boolean).join('\n\n') };
         // A model its admin set to no tools gets none, whatever the person's role allows.

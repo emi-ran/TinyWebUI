@@ -39,6 +39,7 @@ defineExpose({ log });
       <div id="wrap" ref="wrap" class="wrap">
         <template v-for="item in chat.model.items" :key="item.id">
           <UserMessage v-if="item.kind === 'user'" :item="item" />
+          <div v-else-if="item.kind === 'voice-request'" class="voice-request"><Icon name="mic" size="1rem" /><span>Voice request: {{ item.text }}</span></div>
           <AutomationRun v-else-if="item.kind === 'automation'" :origin="item.origin" />
           <AssistantTurn v-else-if="item.kind === 'turn'" :turn="item" :question-seq="seqs.get(item.id) ?? null" />
           <div v-else class="err">{{ item.text }}</div>

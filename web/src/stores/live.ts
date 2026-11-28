@@ -14,7 +14,10 @@ export const useLive = defineStore('live', () => {
   const chat = useChat();
   let connection: ReturnType<typeof createLiveConnection> | null = null;
   let generation = 0, target: string | null = null, timer = 0, expiresAt = 0, speakingTurn = false, lastOutput = 0;
+  let callId: string | null = null;
   let saving: Promise<void> = Promise.resolve(), closing: Promise<void> = Promise.resolve();
+  let delegations: Promise<void> = Promise.resolve(), releaseSaves: (() => void) | null = null;
+  let savesHeld: Promise<void> = Promise.resolve();
   const heard = ref<LiveLine[]>([]);
   let lineId = 0;
   const lines = computed(() => heard.value.filter((line) => line.chat === chat.chatId));
@@ -45,6 +48,7 @@ export const useLive = defineStore('live', () => {
     if (!keepalive) for (const line of heard.value.filter((line) => !line.done)) settle(line.role, line.text);
     else heard.value = [];
     const old = connection; connection = null;
+    callId = null;
     if (old) closing = old.stop(keepalive).catch(() => {});
     if (!keepError) { active.value = false; error.value = ''; target = null; }
   }
@@ -58,7 +62,11 @@ export const useLive = defineStore('live', () => {
     const id = target;
     if (!id || !text.trim()) { drop(line); return Promise.resolve(); }
     saving = saving.then(async () => {
-      await api.post(`/api/chats/${encodeURIComponent(id)}/live-transcript`, { role, text, typed });
+      await savesHeld;
+      for (;;) {
+        try { await api.post(`/api/chats/${encodeURIComponent(id)}/live-transcript`, { role, text, typed }); break; }
+        catch (err) { if ((err as ApiError).status !== 409) throw err; await new Promise(resolve => setTimeout(resolve, 500)); }
+      }
       await chat.refresh(id);
       void useChats().load();
     }).catch((err: ApiError) => {
@@ -66,6 +74,20 @@ export const useLive = defineStore('live', () => {
       if (err.status !== 404) fail(`Could not save voice transcript: ${err.message}`);
     }).then(() => drop(line));
     return saving;
+  }
+  function delegate(itemId: string, text: string, call: ReturnType<typeof createLiveConnection>, id: string, currentCallId: string) {
+    delegations = delegations.then(async () => {
+      const until = Date.now() + 1500;
+      while (openLine('user') && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
+      await saving;
+      savesHeld = new Promise<void>(resolve => { releaseSaves = resolve; });
+      let result: string | null = null;
+      try { result = text.trim() ? await chat.delegate(id, currentCallId, text) : null; }
+      finally { releaseSaves?.(); releaseSaves = null; savesHeld = Promise.resolve(); }
+      if (connection === call) {
+        try { call.sendDelegation(itemId, result || 'Sorry, I could not complete that request.'); } catch { /* call ended */ }
+      }
+    }).catch(() => {});
   }
   async function start(id = chat.chatId) {
     if (active.value && !error.value) return;
@@ -80,6 +102,10 @@ export const useLive = defineStore('live', () => {
       if (!ready) { buffered.push(event); return; }
       if (event.type === 'session.closed') { end(); return; }
       if (event.type === 'error') { fail('Voice provider reported an error.'); return; }
+      if (event.type === 'delegation.created' && typeof event.item?.id === 'string' && target && connection && callId) {
+        const text = Array.isArray(event.item.content) ? event.item.content.map(part => typeof part?.text === 'string' ? part.text : '').join('\n') : '';
+        delegate(event.item.id, text, connection, target, callId);
+      }
       if (event.type === 'output_transcript.added' || (event.type === 'turn.delta' && event.turn?.role === 'assistant') || (event.type === 'turn.created' && event.turn?.role === 'assistant')) { speakingTurn = true; state.value = 'speaking'; }
       const speaker = event.type === 'input_transcript.added' ? 'user' : event.type === 'output_transcript.added' ? 'assistant' : null;
       if (speaker && typeof event.item?.text === 'string') hear(speaker, event.item.text);
@@ -98,7 +124,7 @@ export const useLive = defineStore('live', () => {
     try {
       const result = await current.start(id);
       if (token !== generation) { await current.stop(); return; }
-      target = result.chatId; expiresAt = result.expiresAt;
+      target = result.chatId; callId = result.id; expiresAt = result.expiresAt;
       if (chat.chatId !== target) await chat.openChat(target, { url: 'replace' });
       if (token !== generation) return;
       void useChats().load();

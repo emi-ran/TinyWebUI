@@ -63,7 +63,11 @@ export function createLiveCalls({ retryMs = 3000 } = {}) {
     return done;
   }
   return {
-    async create(config: Config, owner: Scope, chatId: string, sdp: string, context: Context, abandoned: () => boolean) {
+    owns(id: string, owner: Scope, chatId: string) {
+      const call = calls.get(id);
+      return Boolean(call && call.owner === owner && call.chatId === chatId);
+    },
+    async create(config: Config, owner: Scope, chatId: string, sdp: string, context: Context, abandoned: () => boolean, instructions = config.liveInstructions) {
       if (stop.signal.aborted || owners.has(owner)) throw new LiveError(429, 'A voice conversation is already active.');
       if (!config.liveModel.trim()) throw new LiveError(503, 'Live voice is not configured.');
       // Providers name voices in lower case; a typed "Cove" means "cove".
@@ -79,7 +83,7 @@ export function createLiveCalls({ retryMs = 3000 } = {}) {
       if (!key && fallback.apiKey && fallback.baseUrl) {
         try { if (new URL(fallback.baseUrl).origin === endpoint.origin) key = fallback.apiKey; } catch { /* no safe fallback */ }
       }
-      const body = JSON.stringify({ sdp, model: config.liveModel.trim(), voice, instructions: config.liveInstructions, context });
+      const body = JSON.stringify({ sdp, model: config.liveModel.trim(), voice, instructions, context });
       if (Buffer.byteLength(body) > LIMIT) throw new LiveError(413, 'Voice request is too large.');
       owners.add(owner);
       let finished!: () => void;

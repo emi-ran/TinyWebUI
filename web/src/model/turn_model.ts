@@ -18,6 +18,7 @@ import { splitAttachmentNotes } from '../../../shared/attachment_note.ts';
 import { visibleVoiceMessage } from '../../../shared/voice_note.ts';
 import type { RawUsage } from '../../../shared/usage.ts';
 import { isDeclined } from '../../../shared/declined.ts';
+import { isVoiceRequest, visibleVoiceRequest } from '../../../shared/voice_request.ts';
 
 export type Doc = { id: string, filename: string, char_len: number };
 /** Freshly staged images carry `dataBase64`; replayed ones the stored `data`. */
@@ -70,6 +71,7 @@ export type Turn = {
 export type UserItem = { kind: 'user', id: string, seq: number | null, text: string, docs: Doc[], images: Img[] };
 export type Item =
   | UserItem
+  | { kind: 'voice-request', id: string, seq: number | null, text: string }
   | { kind: 'automation', id: string, seq: number | null, origin: AutomationOrigin }
   | Turn
   | { kind: 'error', id: string, text: string };
@@ -198,6 +200,7 @@ export const UPLOADING = 'uploading:';
 export const isUploading = (d: Doc) => d.id.startsWith(UPLOADING);
 
 export function addUser(m: Model, text: string, seq: number | null = null, docs: Doc[] = [], images: Img[] = []) {
+  if (isVoiceRequest(text)) { m.items.push({ kind: 'voice-request', id: nextId(m, 'v'), seq, text: visibleVoiceRequest(text) }); return; }
   m.items.push({ kind: 'user', id: nextId(m, 'u'), seq, text, docs, images });
 }
 
@@ -400,7 +403,7 @@ export function tally(items: readonly Item[]): Tally {
       out.questions++;
       for (const d of it.docs) docs.add(d.id);
       out.images += it.images.length;
-    } else if (it.kind === 'automation') out.questions++;
+    } else if (it.kind === 'automation' || it.kind === 'voice-request') out.questions++;
     else if (it.kind === 'turn') {
       if (it.answer) out.answers++;
       out.images += it.images.length;
@@ -420,7 +423,7 @@ export function questionSeqs(m: Model): Map<string, number | null> {
   const out = new Map<string, number | null>();
   let current: number | null = null;
   for (const it of m.items) {
-    if (it.kind === 'user' || it.kind === 'automation') current = it.seq;
+    if (it.kind === 'user' || it.kind === 'automation' || it.kind === 'voice-request') current = it.seq;
     out.set(it.id, current);
   }
   return out;
@@ -433,7 +436,7 @@ export function questionSeqs(m: Model): Map<string, number | null> {
  * from the store instead.
  */
 export function adoptSeqs(m: Model, seqs: readonly number[]): boolean {
-  const asked = m.items.filter((it): it is Extract<Item, { kind: 'user' | 'automation' }> => it.kind === 'user' || it.kind === 'automation');
+  const asked = m.items.filter((it): it is Extract<Item, { kind: 'user' | 'automation' | 'voice-request' }> => it.kind === 'user' || it.kind === 'automation' || it.kind === 'voice-request');
   if (asked.length !== seqs.length) return false;
   asked.forEach((it, i) => { it.seq = seqs[i]; });
   return true;

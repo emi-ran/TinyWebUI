@@ -11,7 +11,12 @@ import { fileURLToPath } from 'node:url';
 const TOY = join(dirname(fileURLToPath(import.meta.url)), '..', 'test-fixtures', 'toy-mcp-server.mjs');
 
 // First request of a turn calls toy__echo; the one after the result answers.
+const voiceRequests = [];
 const fake = createServer((req, res) => {
+  if (req.url.endsWith('/live')) {
+    let body = ''; req.on('data', chunk => { body += chunk; }); req.on('end', () => { voiceRequests.push(JSON.parse(body)); res.writeHead(201, { 'content-type': 'application/json' }); res.end(JSON.stringify({ id: 'voice', sdp: 'v=0 answer', expires_at: Math.floor(Date.now() / 1000) + 300 })); }); return;
+  }
+  if (req.method === 'DELETE') { res.writeHead(200); res.end(); return; }
   let body = '';
   req.on('data', (d) => { body += d; });
   req.on('end', () => {
@@ -40,7 +45,7 @@ writeFileSync(process.env.TINYWEBUI_MCP, JSON.stringify({
 }));
 
 const { start } = await import('../server/server.ts');
-const srv = await start({ port: 0, host: '127.0.0.1', config: { authMode: 'local' } });
+const srv = await start({ port: 0, host: '127.0.0.1', config: { authMode: 'local', liveModel: 'voice' } });
 const base = `http://127.0.0.1:${srv.address().port}`;
 
 const post = (path, body) => fetch(`${base}${path}`, {
@@ -118,4 +123,40 @@ test('answering a call that is not waiting is refused', async () => {
   const { chatId } = await converse('echo hi', 'allow');
   const r = await post(`/api/chats/${chatId}/approve`, { id: 'nope', decision: 'allow' });
   assert.equal(r.status, 409);
+});
+
+test('voice delegation runs tools with the ordinary approval gate and rejects concurrent work', async () => {
+  const call = await (await post('/api/live', { sdp: 'v=0 offer' })).json();
+  const path = `/api/chats/${call.chatId}/live-delegation`;
+  assert.equal((await post(path, { callId: call.id, text: '' })).status, 400);
+  assert.equal((await post(path, { callId: 'other', text: 'echo' })).status, 404);
+  const response = await post(path, { callId: call.id, text: 'echo hi' });
+  assert.equal(response.status, 200);
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let buf = '', approval = false, tool = false, answer = false;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let at;
+    while ((at = buf.indexOf('\n\n')) !== -1) {
+      const frame = buf.slice(0, at).trim(); buf = buf.slice(at + 2);
+      if (!frame.startsWith('data:')) continue;
+      const event = JSON.parse(frame.slice(5));
+      if (event.type === 'approval') {
+        approval = true;
+        assert.equal((await post(path, { callId: call.id, text: 'another' })).status, 409);
+        assert.equal((await post(`/api/chats/${call.chatId}/approve`, { id: event.id, decision: 'allow' })).status, 200);
+      }
+      if (event.type === 'tool_result') { assert.ok(approval); tool = true; }
+      if (event.type === 'text' && event.delta?.includes('saw:')) answer = true;
+    }
+  }
+  assert.ok(approval && tool && answer);
+  const history = await (await fetch(`${base}/api/chats/${call.chatId}`)).json();
+  assert.equal(history.title, 'New chat');
+  assert.ok(history.messages.some(m => m.role === 'user' && m.content.includes('tinywebui-voice-request-v1')));
+  await fetch(`${base}/api/live/${call.id}`, { method: 'DELETE' });
+  const next = await (await post('/api/live', { chatId: call.chatId, sdp: 'v=0 offer' })).json();
+  assert.ok(!voiceRequests.at(-1).context.some(message => message.text.includes('echo hi')));
+  await fetch(`${base}/api/live/${next.id}`, { method: 'DELETE' });
 });
