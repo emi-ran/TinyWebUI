@@ -1,4 +1,5 @@
 import { ALL_USERS, CORPUS, type Store } from '../store/index.ts';
+import { visibleFiles } from './file_tools.ts';
 import type { DocumentRow } from '../store/documents.ts';
 import type { Retrieval } from '../retrieval/retrieval.ts';
 import type { ToolArgs, ToolContext, ToolDef } from './types.ts';
@@ -101,7 +102,8 @@ export async function callReadDocument(args: ToolArgs, { store, retrieval = null
   if (!doc) return `Error: no document "${id}". Ids appear in the "[Attached document: ...]" note.`;
   const asking = store.chats.byId(chatId);
   const target = store.chats.byId(doc.chat_id);
-  if (!asking || !target || !store.projects.canReadChat(asking, target)) return `Error: document "${id}" does not belong to this conversation or an accessible project.`;
+  if (!asking || !target || !store.projects.canReadChat(asking, target) || (store.projects.projectFor(asking)?.file_access === 'isolated' && asking.id !== target.id && store.projects.projectFor(asking)?.id !== store.projects.projectFor(target)?.id)) return `Error: document "${id}" does not belong to this conversation or an accessible project.`;
+  if (doc.file_id && asking.id !== target.id && !visibleFiles(store, chatId, asking.user_id)?.files.some(f => f.id === doc.file_id)) return `Error: document "${id}" does not belong to this conversation or an accessible project.`;
   if (asking.id !== target.id && !target.folder && store.messages.nextSeq(target.id) === 0 && store.documents.isPending(doc.id, target.user_id)) {
     return `Error: document "${id}" does not belong to this conversation or an accessible project.`;
   }
@@ -109,7 +111,8 @@ export async function callReadDocument(args: ToolArgs, { store, retrieval = null
   if (args.query) {
     const result = await queryView(store, retrieval, doc, String(args.query), budget);
     const current = store.chats.byId(chatId), owner = store.chats.byId(doc.chat_id);
-    if (!current || !owner || !store.projects.canReadChat(current, owner)
+    if (!current || !owner || !store.projects.canReadChat(current, owner) || (store.projects.projectFor(current)?.file_access === 'isolated' && current.id !== owner.id && store.projects.projectFor(current)?.id !== store.projects.projectFor(owner)?.id)
+      || (doc.file_id && current.id !== owner.id && !visibleFiles(store, chatId, current.user_id)?.files.some(f => f.id === doc.file_id))
       || (current.id !== owner.id && !owner.folder && store.messages.nextSeq(owner.id) === 0 && store.documents.isPending(doc.id, owner.user_id))) return `Error: document "${id}" is no longer accessible.`;
     return result;
   }

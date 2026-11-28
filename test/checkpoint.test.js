@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 
 import { Store, ALL_USERS } from '../server/store/index.ts';
 import { runChat } from '../server/chat/llm.ts';
+import { memoryToolDefs, MEMORY_RECALL } from '../server/tools/memory_tool.ts';
 import { CHECKPOINT_PROMPT, checkpointSource } from '../server/harness/checkpoint.ts';
 
 const GOOD = ['Objective', 'User constraints', 'Decisions', 'Verified findings',
@@ -140,4 +141,33 @@ test('the summary source cuts long tool results and keeps their artifact id', ()
 test('llmCompaction is on by default', async () => {
   const { DEFAULTS } = await import('../server/config/config.ts');
   assert.equal(DEFAULTS.llmCompaction, true);
+});
+
+test('profile prompt respects user, project, creation time, edits and approval', async () => {
+  const p = await provider();
+  const store = new Store(':memory:');
+  try {
+    store.users.ensureOwner('alice'); store.users.ensureOwner('bob');
+    const project = store.projects.create('Private', 'alice');
+    store.projects.update(project.id, { memoryMode: 'isolated' }, 'alice');
+    const shared = store.memories.save('shared fact', 'profile', 'alice', { createdAt: 1 }).memory;
+    const privateFact = store.memories.save('private fact', 'profile', 'alice', { createdAt: 1, projectId: project.id }).memory;
+    store.memories.save('bob fact', 'profile', 'bob', { createdAt: 1 });
+    store.memories.save('late fact', 'profile', 'alice', { createdAt: 3 });
+    const chat = store.chats.create({ title: 'test', createdAt: 2 }, 'alice');
+    store.messages.add(chat.id, { role: 'user', content: 'hello' });
+    const cfg = { baseUrl: p.baseUrl, apiKey: 'k', model: 'm', systemPrompt: 'sys', keepTurns: 1 };
+    const hub = { instructionsBlock: () => '', call: async () => '', isLocal: () => true };
+    const run = (more = {}) => runChat({ cfg: { ...cfg, ...more }, chatId: chat.id, store, tools: memoryToolDefs(), hub, emit: () => {} });
+    await run();
+    let prompt = p.chats.at(-1).messages[0].content;
+    assert.match(prompt, /shared fact/); assert.match(prompt, new RegExp(shared.id));
+    assert.doesNotMatch(prompt, /private fact|bob fact|late fact/);
+    store.memories.update(shared.id, { content: 'edited fact' }, 'alice');
+    await run(); assert.match(p.chats.at(-1).messages[0].content, /edited fact/);
+    store.chats.organize(chat.id, { folder: 'Private' }, 'alice');
+    await run(); prompt = p.chats.at(-1).messages[0].content;
+    assert.match(prompt, new RegExp(privateFact.id)); assert.doesNotMatch(prompt, /edited fact|bob fact/);
+    await run({ confirmTools: [MEMORY_RECALL] }); assert.doesNotMatch(p.chats.at(-1).messages[0].content, /private fact/);
+  } finally { p.close(); store.close(); }
 });

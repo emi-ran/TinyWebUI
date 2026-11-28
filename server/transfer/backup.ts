@@ -44,7 +44,7 @@ export interface Backup {
   exportedAt: string;
   app: string;
   chats: BackupChat[];
-  folders?: { name: string; prompt: string; id?: string; memoryMode?: MemoryMode }[];
+  folders?: { name: string; prompt: string; id?: string; memoryMode?: MemoryMode; fileAccess?: MemoryMode }[];
   automations?: BackupAutomation[];
   preferences?: { instructions: string | null; theme: string | null };
   memories?: (Memory & { projectId?: string | null })[];
@@ -140,7 +140,7 @@ export interface BackupParts {
 export function buildBackup(store: Store, chats: ChatRow[], { userId, app, parts }: { userId: Scope; app: string; parts: BackupParts | null }): Backup {
   const backup: Backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), app, chats: chats.map((c) => chatRecord(store, c)) };
   if (parts?.folders) {
-    backup.folders = store.projects.list(userId).map((p) => ({ name: p.name, prompt: p.prompt, id: p.id, memoryMode: p.memory_mode }));
+    backup.folders = store.projects.list(userId).map((p) => ({ name: p.name, prompt: p.prompt, id: p.id, memoryMode: p.memory_mode, fileAccess: p.file_access }));
   }
   if (parts?.automations) {
     // Only the ones whose chat is in the file: an automation posts into its chat and means nothing without it.
@@ -292,7 +292,8 @@ export function readBackup(doc: unknown) {
       const id = f.id === undefined ? undefined : requiredText(f.id, 'a folder id', 64);
       if (id !== undefined && !CHAT_ID.test(id)) throw new BackupError('invalid folder id');
       if (f.memoryMode !== undefined && f.memoryMode !== 'shared' && f.memoryMode !== 'isolated') throw new BackupError('invalid folder memory mode');
-      return { name: text(f.name, 'a folder name', 200)?.trim().slice(0, 40) || '', prompt: text(f.prompt, 'a folder prompt', 20000)?.trim() || '', id, memoryMode: f.memoryMode as MemoryMode | undefined };
+      if (f.fileAccess !== undefined && f.fileAccess !== 'shared' && f.fileAccess !== 'isolated') throw new BackupError('invalid folder file access');
+      return { name: text(f.name, 'a folder name', 200)?.trim().slice(0, 40) || '', prompt: text(f.prompt, 'a folder prompt', 20000)?.trim() || '', id, memoryMode: f.memoryMode as MemoryMode | undefined, fileAccess: f.fileAccess as MemoryMode | undefined };
     })
     .filter((f) => f.name);
   const folderIds = new Set<string>();
@@ -377,8 +378,8 @@ export function importBackup(store: Store, doc: unknown, opts: ImportOptions): I
       // A folder's own instructions are never overwritten, only filled in where it has none.
       if (f.prompt && !prompts[name]) store.chats.updateFolder(name, { prompt: f.prompt }, userId);
       let project = store.projects.getByName(name, userId);
-      if (!existed && project && f.memoryMode === 'isolated') {
-        store.projects.update(project.id, { memoryMode: 'isolated' }, userId);
+      if (!existed && project && (f.memoryMode === 'isolated' || f.fileAccess === 'isolated')) {
+        store.projects.update(project.id, { memoryMode: f.memoryMode, fileAccess: f.fileAccess }, userId);
         project = store.projects.get(project.id, userId);
       }
       if (f.id && f.memoryMode && project && project.memory_mode === f.memoryMode) projectIds.set(f.id, project.id);

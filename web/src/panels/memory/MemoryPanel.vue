@@ -82,7 +82,7 @@ async function remove(memory?: MemoryView) {
         </div>
       </div>
       <section class="set-group">
-        <header><h3>Your memories</h3><p>What the assistant remembers about you. Profile memories are included in every recall.</p></header>
+        <header><h3>Your memories</h3><p>What the assistant remembers about you. Visible profile memories are included in the chat prompt.</p></header>
         <p v-if="error" class="long-err" role="alert">{{ error }}</p>
         <p v-if="loading && !memories.length" class="empty" role="status">Loading memories…</p>
         <p v-else-if="!memories.length && !error" class="empty">No memories yet.</p>

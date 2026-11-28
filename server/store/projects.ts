@@ -3,9 +3,9 @@ import { ownerOf, scope, type Scope } from './scope.ts';
 import type { ChatRow, ChatStore } from './chats.ts';
 import type { FileStore } from './files.ts';
 import type { MemoryStore } from './memory.ts';
-import type { MemoryMode } from '../../shared/files.ts';
+import type { FileAccess, MemoryMode } from '../../shared/files.ts';
 
-export interface ProjectRow { id: string; name: string; user_id: string | null; prompt: string; memory_mode: MemoryMode; created_at: number; chatCount: number; fileCount: number }
+export interface ProjectRow { id: string; name: string; user_id: string | null; prompt: string; memory_mode: MemoryMode; file_access: FileAccess; created_at: number; chatCount: number; fileCount: number }
 export class ProjectStore {
   db: DatabaseSync;
   chats: ChatStore;
@@ -31,13 +31,14 @@ export class ProjectStore {
     return from?.memory_mode === 'isolated' ? from.id === to?.id : to?.memory_mode !== 'isolated';
   }
   create(name: string, userId: Scope): ProjectRow | null { const clean=this.chats.createFolder(name,userId); return clean ? this.getByName(clean,ownerOf(userId)) : null; }
-  update(id: string, patch: { name?: string; prompt?: string; memoryMode?: MemoryMode }, userId: Scope): ProjectRow | null | 'taken' {
+  update(id: string, patch: { name?: string; prompt?: string; memoryMode?: MemoryMode; fileAccess?: FileAccess }, userId: Scope): ProjectRow | null | 'taken' {
     const p=this.get(id,userId); if (!p) return null;
     this.db.exec('SAVEPOINT update_project');
     try {
       const result=this.chats.updateFolder(p.name,{rename:patch.name,prompt:patch.prompt},p.user_id);
       if (result==='taken' || result==='missing') { this.db.exec('RELEASE update_project'); return result === 'taken' ? 'taken' : null; }
       if (patch.memoryMode !== undefined) this.chats.setFolderMemoryMode(id,patch.memoryMode,p.user_id);
+      if (patch.fileAccess !== undefined) this.db.prepare('UPDATE folders SET file_access = ? WHERE id = ? AND user_id IS ?').run(patch.fileAccess, id, p.user_id);
       const updated = this.get(id,p.user_id);
       this.db.exec('RELEASE update_project');
       return updated;

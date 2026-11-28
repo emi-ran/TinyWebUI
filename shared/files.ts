@@ -26,6 +26,7 @@ export type ReadMode = typeof READ_MODES[number];
 export type FileSource = typeof FILE_SOURCES[number];
 export type FileKind = typeof FILE_KINDS[number];
 export type MemoryMode = typeof MEMORY_MODES[number];
+export type FileAccess = 'shared' | 'isolated';
 
 /** MIME takes precedence; the extension helps when the sender has no useful MIME. */
 export function fileKind(mime: string, name: string): FileKind {

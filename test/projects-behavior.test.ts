@@ -124,6 +124,7 @@ test('backups preserve isolated memory scope and skip unsafe project matches', a
   const source = setup();
   const dest = new Store(':memory:');
   try {
+    source.store.projects.update(source.project.id, { fileAccess: 'isolated' }, 'alice');
     source.store.memories.save('isolated backup', 'episodic', 'alice', { projectId: source.project.id });
     source.store.memories.save('global backup', 'episodic', 'alice');
     const backup = buildBackup(source.store, [source.privateChat], { userId: 'alice', app: 'test', parts: { folders: true, memories: true, automations: false, preferences: null } });
@@ -131,6 +132,7 @@ test('backups preserve isolated memory scope and skip unsafe project matches', a
     importBackup(dest, backup, opts);
     const project = dest.projects.getByName('Private', null)!;
     assert.equal(project.memory_mode, 'isolated');
+    assert.equal(project.file_access, 'isolated');
     assert.match(JSON.stringify(dest.memories.visible(null, project.id)), /isolated backup/);
     assert.doesNotMatch(JSON.stringify(dest.memories.visible(null, null)), /isolated backup/);
     assert.match(JSON.stringify(dest.memories.visible(null, null)), /global backup/);

@@ -28,6 +28,7 @@ export interface ToolContext {
   /** Characters one result may return. */
   budget: number;
   fileReadBudget?: { remaining: number };
+  promptProfiles?: { cutoff: number; ids: string[] };
   /** No one is there to ask: an automation run. */
   unattended: boolean;
   askUser: ((request: AskRequest) => Promise<AskOutcome>) | null;
