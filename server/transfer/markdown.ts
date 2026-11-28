@@ -5,6 +5,7 @@
  * out; the backup file keeps those.
  */
 import { splitAttachmentNotes } from '../../shared/attachment_note.ts';
+import { APP_NAME } from '../../shared/brand.ts';
 import { visibleVoiceMessage } from '../../shared/voice_note.ts';
 import { ORIGIN } from '../../shared/origins.ts';
 import type { ChatRow } from '../store/chats.ts';
@@ -27,7 +28,7 @@ function toolNames(r: MessageRow): string[] {
 }
 
 export function chatMarkdown(chat: ChatRow, rows: MessageRow[]): string {
-  const out: string[] = [`# ${chat.title}`, '', `Exported from TinyWebUI on ${when(Date.now())}. Created ${when(chat.created_at)}.`];
+  const out: string[] = [`# ${chat.title}`, '', `Exported from ${APP_NAME} on ${when(Date.now())}. Created ${when(chat.created_at)}.`];
   // One answer can be many rows (text, tool calls, tool results, more text): gathered until the next question.
   let answer: { texts: string[]; tools: string[]; model: string | null; images: number } | null = null;
   const flush = () => {

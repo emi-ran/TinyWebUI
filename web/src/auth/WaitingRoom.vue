@@ -8,6 +8,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../core/api.ts';
 import { useSession } from '../stores/session.ts';
 import Icon from '../ui/Icon.vue';
+import AuthScene from './AuthScene.vue';
 
 // How often the waiting room asks whether an admin has let this person in.
 const POLL_MS = 15_000;
@@ -34,7 +35,8 @@ onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
-  <div id="gate" :class="{ off: disabled }">
+  <AuthScene>
+    <div class="login-gate" :class="{ off: disabled }">
     <div class="login-card gate-card" role="status" aria-live="polite">
       <div class="gate-icon" aria-hidden="true"><Icon name="clock" /></div>
       <h2>{{ disabled ? 'Access turned off' : 'Waiting for approval' }}</h2>
@@ -50,5 +52,6 @@ onBeforeUnmount(() => clearTimeout(timer));
       </div>
       <small v-if="note" class="usage">{{ note }}</small>
     </div>
-  </div>
+    </div>
+  </AuthScene>
 </template>

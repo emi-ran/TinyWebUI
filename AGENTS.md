@@ -48,7 +48,8 @@ server/
                  log.ts; audit.ts; cli.ts
 bin/tinywebui.ts the CLI entry
 shared/          imported by the server and the page (events, features, files, usage, origins,
-                 settings value lists, attachment_note, declined, api: typed reply shapes);
+                 settings value lists, attachment_note, declined, api: typed reply shapes,
+                 brand: the name people see, "Peyk"; internal identifiers keep the project's);
                  imports nothing
 web/             the page: Vue 3 + TS, built by Vite (vite.config.ts) into dist/
   src/main.ts    creates the app

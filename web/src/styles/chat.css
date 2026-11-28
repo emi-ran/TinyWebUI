@@ -212,7 +212,6 @@ main.empty-chat .log-area { display: none; }
 main.empty-chat #hello { display: block; }
 .hello-mascot { width: 3.75rem; height: 3.75rem; margin: 0 auto .875rem; display: block; animation: bob 4s ease-in-out infinite; }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-.login-logo { width: 2.75rem; height: 2.75rem; margin-bottom: .25rem; }
 .login-msg { color: var(--err); }
 
 

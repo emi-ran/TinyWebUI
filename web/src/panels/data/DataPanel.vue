@@ -5,6 +5,7 @@
  * (server/transfer/backup.ts); this page says so in words and reports back.
  */
 import { computed, ref } from 'vue';
+import { APP_NAME } from '../../../../shared/brand.ts';
 import { api, BUFFERED_BACKUP_LIMIT, hasSavePicker } from '../../core/api.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { useSession } from '../../stores/session.ts';
@@ -98,7 +99,7 @@ const exportMsg = ref('');
 async function exportAll() {
   exporting.value = true;
   exportMsg.value = '';
-  try { await api.download('/api/export', 'tinywebui-backup.json'); }
+  try { await api.download('/api/export', 'peyk-backup.json'); }
   catch (err) { exportMsg.value = `Couldn't export: ${err.message}`; }
   finally { exporting.value = false; }
 }
@@ -131,7 +132,7 @@ async function onFile() {
   result.value = null;
   try {
     let doc: unknown;
-    try { doc = JSON.parse(await file.text()); } catch { throw new Error('that file is not JSON; pick a TinyWebUI backup (.json)'); }
+    try { doc = JSON.parse(await file.text()); } catch { throw new Error(`that file is not JSON; pick a ${APP_NAME} backup (.json)`); }
     const r = await api.post<ImportReply>('/api/import', doc);
     result.value = r;
     await useChats().load();
@@ -182,7 +183,7 @@ const { isOpen } = usePanel(PANEL.DATA, { onOpen: () => { exportMsg.value = ''; 
         </div>
         <div class="pw-actions"><button type="button" class="primary" :disabled="restoreBusy || !!pending || !restoreFile || restorePassword.length < 8" @click="confirmRestore = true">Restore</button>
           <button v-if="pending && (pending.phase === 'ready' || pending.phase === 'interrupted')" type="button" :disabled="restoreBusy" @click="cancelPending">Cancel pending restore</button></div>
-        <p v-if="pending" class="data-note" role="status">{{ pending.phase === 'ready' ? 'Restart TinyWebUI to finish restoring.' : pending.phase === 'interrupted' ? 'The restore was interrupted and rolled back. Cancel it before trying again.' : 'A restore is ' + pending.phase + '.' }}</p>
+        <p v-if="pending" class="data-note" role="status">{{ pending.phase === 'ready' ? `Restart ${APP_NAME} to finish restoring.` : pending.phase === 'interrupted' ? 'The restore was interrupted and rolled back. Cancel it before trying again.' : 'A restore is ' + pending.phase + '.' }}</p>
         <p v-if="pending && pending.includesFiles === false" class="data-note">This backup has no files. The files on this installation are kept.</p>
         <p v-if="restoreBusy" class="data-note" role="status">Preparing restore…</p>
         <p v-if="restoreMessage" class="data-note" role="status">{{ restoreMessage }}</p>
@@ -193,7 +194,7 @@ const { isOpen } = usePanel(PANEL.DATA, { onOpen: () => { exportMsg.value = ''; 
           <div class="dialog-actions"><button type="button" @click="confirmRestore = false">Cancel</button><button type="button" class="primary danger-solid" @click="doRestore">Replace and restore</button></div></div>
       </Modal>
       <section class="set-group">
-        <header><h3>{{ manager ? 'Your chats (JSON)' : 'Export' }}</h3><p>One file you can keep, or import here or on another TinyWebUI.</p></header>
+        <header><h3>{{ manager ? 'Your chats (JSON)' : 'Export' }}</h3><p>One file you can keep, or import here or on another {{ APP_NAME }}.</p></header>
         <ul class="data-list">
           <li v-for="item in included" :key="item">{{ item }}</li>
         </ul>

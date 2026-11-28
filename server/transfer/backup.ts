@@ -16,6 +16,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { splitAttachmentNotes } from '../../shared/attachment_note.ts';
+import { APP_NAME } from '../../shared/brand.ts';
 import { validateSchedule } from '../automations/automation.ts';
 import type { Store } from '../store/index.ts';
 import type { ChatRow, RestoredChat, TaskStatus } from '../store/chats.ts';
@@ -275,9 +276,9 @@ function readChat(v: unknown, i: number): ReadChat {
 
 /** The file checked through, or a BackupError saying what is wrong with it. Writes nothing. */
 export function readBackup(doc: unknown) {
-  if (!isObj(doc) || doc.format !== BACKUP_FORMAT) throw new BackupError('this is not a TinyWebUI backup file');
+  if (!isObj(doc) || doc.format !== BACKUP_FORMAT) throw new BackupError(`this is not a ${APP_NAME} backup file`);
   if (!int(doc.version, 1)) throw new BackupError('the backup has no version');
-  if (doc.version > BACKUP_VERSION) throw new BackupError(`the backup is version ${doc.version}, newer than this TinyWebUI reads (${BACKUP_VERSION}); upgrade TinyWebUI`);
+  if (doc.version > BACKUP_VERSION) throw new BackupError(`the backup is version ${doc.version}, newer than ${APP_NAME} reads (${BACKUP_VERSION}); upgrade ${APP_NAME}`);
   if (!Array.isArray(doc.chats)) throw new BackupError('the backup has no chats list');
   if (doc.chats.length > MAX_CHATS) throw new BackupError(`the backup has more than ${MAX_CHATS} chats`);
   const chats = doc.chats.map(readChat);

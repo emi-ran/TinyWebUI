@@ -8,6 +8,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { FEATURE } from '../../../../shared/features.ts';
+import { APP_NAME } from '../../../../shared/brand.ts';
 import { stripStudySnippet } from '../../../../shared/study_results.ts';
 import { markSnippet } from '../../core/md.ts';
 import { useSession } from '../../stores/session.ts';
@@ -360,9 +361,9 @@ function rowKey(e: KeyboardEvent, go: () => void) {
   <aside id="side" ref="sideEl" aria-label="Chat history" :class="{ open: ui.narrow && ui.drawerOpen }"
          :inert="ui.narrow && !ui.drawerOpen" :aria-hidden="ui.narrow && !ui.drawerOpen ? 'true' : undefined">
     <div class="brand">
-      <button class="brand-home" type="button" title="New chat" aria-label="TinyWebUI, start a new chat" @click="newChat">
+      <button class="brand-home" type="button" title="New chat" :aria-label="`${APP_NAME}, start a new chat`" @click="newChat">
         <img class="logo" src="/favicon.svg" alt="" aria-hidden="true">
-        <span class="brand-name">TinyWebUI</span>
+        <span class="brand-name">{{ APP_NAME }}</span>
       </button>
       <button v-if="session.can(FEATURE.SEARCH)" id="side-search" ref="searchBtn" class="icon-btn" type="button"
               :class="{ active: showSearch }" aria-label="Search chats" title="Search chats (Ctrl+K)" @mousedown.prevent @click="showSearch ? closeSearch() : openSearch()">
