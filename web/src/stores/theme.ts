@@ -13,7 +13,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api } from '../core/api.ts';
-import { APP_NAME } from '../../../shared/brand.ts';
 
 export type ThemeDef = { id: string, name: string, file: string, js?: string };
 export type CustomTheme = { id: string, name: string, shared: boolean };
@@ -95,8 +94,10 @@ export const useTheme = defineStore('theme', () => {
     if (server.value?.canChoose !== false && exists(pick)) return pick;
     return defaultId.value;
   });
-  const nameOf = (id: string) => (id === '' ? APP_NAME : themes.value.find((t) => t.id === id)?.name
-    || server.value?.custom.find((t) => t.id === id)?.name || APP_NAME);
+  // '' is the app's own look with no theme on; it is not called after the app,
+  // which has a built-in theme of that name.
+  const nameOf = (id: string) => (id === '' ? 'Classic' : themes.value.find((t) => t.id === id)?.name
+    || server.value?.custom.find((t) => t.id === id)?.name || 'Classic');
 
   async function apply(theme: Applied | null) {
     const id = theme?.id || '';
