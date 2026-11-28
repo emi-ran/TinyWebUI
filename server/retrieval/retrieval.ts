@@ -9,6 +9,9 @@ import { logger } from '../log.ts';
 
 const log = logger('retrieval');
 const INGEST_FAILURE_COOLDOWN_MS = 30_000;
+// A query embedding slower than this falls back to word matching. A hosted provider
+// often needs more than a second.
+const QUERY_EMBED_TIMEOUT_MS = 3000;
 
 /**
  * Search for everything the model can look things up in: lexical (FTS5 BM25,
@@ -350,7 +353,7 @@ export class Retrieval {
       const known = queryVectors.get(embedder);
       if (known) return known;
       const { promise: timeout, resolve: expire } = Promise.withResolvers<null>();
-      const timer = setTimeout(() => expire(null), 1000);
+      const timer = setTimeout(() => expire(null), QUERY_EMBED_TIMEOUT_MS);
       const pending = Promise.race([embedder.embed([query]), timeout]).finally(() => clearTimeout(timer));
       queryVectors.set(embedder, pending);
       return pending;

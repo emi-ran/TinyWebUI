@@ -84,7 +84,7 @@ export function createRemoteEmbedder(cfg: EmbeddingSettings): Embedder | null {
   };
   return {
     key,
-    queryTimedOut() { outage.failure(`Embedding provider unavailable; ${diagnosticContext(url, cfg.embeddingModel, [cfg.embeddingApiKey])} batch=1: query timeout after 1000 ms`); },
+    queryTimedOut() { outage.failure(`Embedding provider unavailable; ${diagnosticContext(url, cfg.embeddingModel, [cfg.embeddingApiKey])} batch=1: query timeout`); },
     ...(cfg.embeddingDimensions !== null ? { dim: cfg.embeddingDimensions } : {}),
     async embed(texts) {
       const batches: string[][] = [];
