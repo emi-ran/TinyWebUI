@@ -17,6 +17,7 @@ import { logger } from '../log.ts';
 import { fileKind } from '../../shared/files.ts';
 import { createHash } from 'node:crypto';
 import type { ChatImageFileReply } from '../../shared/api.ts';
+import { startSend } from './send.ts';
 
 const MAX_IMAGES = 8;
 const fileLog = logger('files');
@@ -443,7 +444,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       const existing = runs.get(chat.id);
       const run = existing && !existing.done
         ? existing
-        : runs.start({ chat, tools: toolsFor(auth.features), model, instructions: instructionsFor(auth.user?.id), thinking: thinkingAsked(body), role: auth.role, titleFrom });
+        : startSend({ runs, toolsFor, instructionsFor }, auth, chat, model, { thinking: thinkingAsked(body), titleFrom });
       return runs.attach(run, res, 0);
     } }
   ];

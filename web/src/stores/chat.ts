@@ -21,6 +21,7 @@ import { useAttachments, stagedName, saveChatOriginals } from './attachments.ts'
 import { useUi } from './ui.ts';
 import { useFileProcessing } from './file_processing.ts';
 import type { FileLimitsReply } from '../../../shared/api.ts';
+import { wrapVoiceRequest } from '../../../shared/voice_request.ts';
 
 // 409 on a reply means another tab settled it first; its done event updates this one.
 const unless409 = (err: ApiError) => { if (err.status !== 409) throw err; };
@@ -328,6 +329,33 @@ export const useChat = defineStore('chat', () => {
   }
 
   /* ---------- sending ---------- */
+
+  async function delegate(id: string, callId: string, text: string): Promise<string | null> {
+    if (busy.value || chatId.value !== id) return null;
+    const m = model.value;
+    busy.value = true;
+    addUser(m, wrapVoiceRequest(text));
+    const shown = m.items[m.items.length - 1];
+    let accepted = false;
+    let outcome: Outcome | undefined;
+    try {
+      const res = await fetch(`/api/chats/${encodeURIComponent(id)}/live-delegation`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, callId })
+      });
+      if (!res.ok) throw new Error('Could not start voice request.');
+      accepted = true;
+      outcome = await consume(res, m);
+      const turn = m.items.slice(m.items.indexOf(shown) + 1).filter(item => item.kind === 'turn').at(-1);
+      if (outcome.lost || !turn || turn.kind !== 'turn' || turn.errors.length || !turn.answer.trim()) return null;
+      return turn.answer;
+    } catch {
+      if (!accepted) { const at = m.items.indexOf(shown); if (at >= 0) m.items.splice(at, 1); }
+      return null;
+    } finally {
+      if (model.value === m) { busy.value = false; void afterRun(outcome, id); }
+      void useChats().load();
+    }
+  }
 
   async function send(voiceTranscript = false, directText?: string): Promise<boolean | undefined> {
     if (directText === undefined) voiceTranscript ||= isDictatedDraft(draft.value, recoveredVoiceDraft);
@@ -692,7 +720,7 @@ export const useChat = defineStore('chat', () => {
 
   return {
     model, busy, loading, draft, draftFolder, focusTick, chatId, empty, heldHere,
-    addError, newChat, refresh, openChat, send, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
+    addError, newChat, refresh, openChat, send, delegate, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
     approve, answer, rewind, init, start,
     action, askAction, cancelAction, confirmAction, editing, beginEdit
   };

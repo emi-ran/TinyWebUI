@@ -22,8 +22,9 @@ export function sessionContextMessages(text: string) {
   return liveTextChunks(text).map((part) => ({ type: 'session.context.append', content: [{ type: 'input_text', text: part }] }));
 }
 
-export function delegationContextMessages(id: string) {
-  return liveTextChunks('Tools are unavailable in this conversation. Please answer the user yourself.').map((text) => ({
+export function delegationContextMessages(id: string, result = 'Tools are unavailable in this conversation. Please answer the user yourself.') {
+  // Slice by code point so the limit never leaves half of a surrogate pair.
+  return liveTextChunks(Array.from(result).slice(0, 4000).join('')).map((text) => ({
     type: 'delegation.context.append', delegation_item_id: id, content: [{ type: 'input_text', text }]
   }));
 }

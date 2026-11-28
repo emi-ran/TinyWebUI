@@ -7,6 +7,9 @@ import { liveRoutes } from '../server/routes/live.ts';
 import { createModel, replay } from '../web/src/model/turn_model.ts';
 import { createLiveCalls } from '../server/live.ts';
 import { DEFAULTS } from '../server/config/config.ts';
+import { Store } from '../server/store/index.ts';
+import { FEATURE } from '../shared/features.ts';
+import { MEMORY_RECALL, MEMORY_SAVE } from '../server/tools/memory_tool.ts';
 
 const seen = [];
 let refuseHangups = false;
@@ -32,7 +35,9 @@ test('creates a call with server-owned context and keeps the key private', async
   const sent = seen.at(-1);
   assert.equal(sent.authorization, 'Bearer private-key');
   assert.equal(sent.url, '/v1/live');
-  assert.deepEqual(JSON.parse(sent.body), { sdp: 'v=0\r\noffer', model: 'cx/voice', voice: 'cove', instructions: '', context: [{ role: 'user', text: 'Earlier question' }] });
+  const sentBody = JSON.parse(sent.body);
+  assert.match(sentBody.instructions, /delegate.*checking/i);
+  assert.deepEqual({ ...sentBody, instructions: '' }, { sdp: 'v=0\r\noffer', model: 'cx/voice', voice: 'cove', instructions: '', context: [{ role: 'user', text: 'Earlier question' }] });
   assert.equal((await alice('/api/live', { method: 'POST', body: { chatId: 'voice-chat', sdp: 'v=0' } })).status, 429);
   assert.equal((await bob(`/api/live/${reply.data.id}`, { method: 'DELETE' })).status, 404);
   assert.equal((await alice(`/api/live/${reply.data.id}`, { method: 'DELETE' })).status, 200);
@@ -72,6 +77,43 @@ test('transcripts reject a chat with a text run in progress', async () => {
   let status; const res = { req: { headers: {} }, writeHead: (code) => { status = code; }, end() {} };
   await route.handle({ req, res, auth: { userId: 'alice' }, params: ['x'] });
   assert.equal(status, 409);
+});
+
+test('call instructions use only visible profile memories when memory is available', async () => {
+  const store = new Store(':memory:');
+  store.users.ensureOwner('alice');
+  const chat = store.chats.create({ id: 'mem' }, 'alice');
+  const project = store.projects.create('Private', 'alice');
+  store.projects.update(project.id, { memoryMode: 'isolated' }, 'alice');
+  store.memories.save('general fact', 'profile', 'alice');
+  store.memories.save('private fact', 'profile', 'alice', { projectId: project.id });
+  store.memories.save('private episode', 'episodic', 'alice', { projectId: project.id });
+  let instructions = '';
+  let offered = [MEMORY_RECALL, MEMORY_SAVE].map(name => ({ function: { name } }));
+  const cfg = { ...DEFAULTS, baseUrl: 'http://example.test/v1', model: 'm', liveModel: 'voice', liveInstructions: 'First.', memoryEnabled: true };
+  const route = liveRoutes({ config: () => cfg, store, runs: { isRunning: () => false }, retrieval: {}, modelFor: () => 'm', toolsFor: () => offered, instructionsFor: () => null,
+    liveCalls: { create: async (_cfg, _owner, _chat, _sdp, _context, _abandoned, text) => { instructions = text; return {}; } } })[0];
+  const invoke = async () => {
+    const req = Readable.from([Buffer.from(JSON.stringify({ chatId: chat.id, sdp: 'v=0' }))]); req.headers = {};
+    const res = { req: { headers: {} }, writableFinished: false, once() {}, off() {}, writeHead() {}, end() {} };
+    await route.handle({ req, res, auth: { userId: 'alice', user: { id: 'alice' }, role: null, features: new Set([FEATURE.CHAT, FEATURE.LIVE_VOICE, FEATURE.MEMORY]) } });
+  };
+  try {
+    await invoke();
+    assert.ok(instructions.startsWith('First.')); assert.match(instructions, /general fact/); assert.doesNotMatch(instructions, /private fact|episode/);
+    store.chats.organize(chat.id, { folder: 'Private' }, 'alice');
+    await invoke(); assert.match(instructions, /private fact/); assert.doesNotMatch(instructions, /general fact|episode/);
+    offered = []; await invoke(); assert.doesNotMatch(instructions, /private fact|general fact/);
+    cfg.liveInstructions = 'x'.repeat(16000); await invoke(); assert.equal(instructions.length, 16000);
+  } finally { store.close(); }
+});
+
+test('delegation requires chat permission as well as the live voice route feature', async () => {
+  const route = liveRoutes({})[3];
+  let status, payload;
+  const res = { req: { headers: {} }, writeHead: code => { status = code; }, end: data => { payload = JSON.parse(data); } };
+  await route.handle({ res, auth: { features: new Set([FEATURE.LIVE_VOICE]) }, params: ['x'] });
+  assert.equal(status, 403); assert.equal(payload.feature, FEATURE.CHAT);
 });
 
 test('a separate provider never receives the default connection key', async () => {

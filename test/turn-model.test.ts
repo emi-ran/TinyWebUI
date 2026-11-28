@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EVENT } from '../shared/events.ts';
+import { wrapVoiceRequest } from '../shared/voice_request.ts';
 import {
   createModel, applyEvent, replay, finishTurn, beginTurn, statusOf, tally, questionSeqs, adoptSeqs,
   type Model, type StreamEvent, type StoredMessage
@@ -23,6 +24,17 @@ function replayed(messages: StoredMessage[]): Model {
   replay(m, messages);
   return m;
 }
+
+test('voice requests render identically live and after replay', () => {
+  const content = wrapVoiceRequest('Find my notes');
+  const fresh = live([{ type: EVENT.USER, content, seq: 4 }]);
+  const stored = replayed([{ role: 'user', content, seq: 4 }]);
+  assert.deepEqual(drawn(fresh), drawn(stored));
+  assert.equal(fresh.items[0].kind, 'voice-request');
+  assert.equal((fresh.items[0] as { text: string }).text, 'Find my notes');
+  assert.equal(adoptSeqs(fresh, [4]), true);
+  assert.equal(questionSeqs(fresh).get(fresh.items[0].id), 4);
+});
 
 /** What is drawn, without what only a watched turn can know (timings) or bookkeeping ids. */
 function drawn(m: Model) {

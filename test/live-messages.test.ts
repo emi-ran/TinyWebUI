@@ -22,3 +22,10 @@ test('delegation response names the item and asks the model to answer', () => {
   }
   assert.match(messages.map((message) => message.content[0].text).join(''), /tools are unavailable.*answer/i);
 });
+
+test('delegation results are capped and chunked without splitting Unicode', () => {
+  const text = '😀'.repeat(4500);
+  const messages = delegationContextMessages('item-2', text);
+  assert.equal(messages.map((message) => message.content[0].text).join(''), '😀'.repeat(4000));
+  assert.ok(messages.every((message) => Buffer.byteLength(message.content[0].text, 'utf8') <= 500));
+});
