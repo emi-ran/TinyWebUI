@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * The voice call's picture: a turning sphere of dots that the voice pushes out
- * of shape. Drawn on a canvas, since hundreds of moving points are too many
- * elements. Decorative: the status line under it says the same in words.
+ * The voice call's picture: the Peyk mark come alive. The satellite circles, and
+ * the voice ripples the ring and swells the body in its middle. Decorative: the
+ * status line under it says the same in words.
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { drawOrbit } from '../../ui/orbit.ts';
 
 const props = defineProps<{
   state: 'connecting' | 'listening' | 'speaking' | 'muted' | 'ending';
@@ -13,16 +14,9 @@ const props = defineProps<{
 
 const canvas = ref<HTMLCanvasElement>();
 
-const COUNT = 420;
-// Evenly spread over the sphere (a Fibonacci lattice).
-const DOTS = Array.from({ length: COUNT }, (_, i) => {
-  const y = 1 - (i / (COUNT - 1)) * 2;
-  const ring = Math.sqrt(1 - y * y);
-  const turn = i * Math.PI * (3 - Math.sqrt(5));
-  return { x: Math.cos(turn) * ring, y, z: Math.sin(turn) * ring };
-});
-const TILT = 0.35;
-const SPEED = { connecting: 1.1, listening: 0.75, speaking: 1.2, muted: 0.12, ending: 0.75 } as const;
+const SPEED = { connecting: 1.6, listening: 0.65, speaking: 1.15, muted: 0.12, ending: 0.65 } as const;
+/** Where the satellite rests: up and to the right, as in the mark. */
+const REST = -Math.PI / 4;
 
 let frame = 0;
 let last = 0;
@@ -50,27 +44,22 @@ function draw() {
   if (el.width !== pixels) el.width = el.height = pixels;
   ctx.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
   ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = getComputedStyle(el).color;
 
-  const half = size / 2;
-  // Room for the furthest a dot is pushed (1 + 0.34).
-  const breath = props.state === 'connecting' && !still?.matches ? 0.05 * Math.sin(clock * 4) : 0;
-  const radius = half * (0.72 + breath);
-  const cos = Math.cos(clock * 0.45);
-  const sin = Math.sin(clock * 0.45);
-  const tiltCos = Math.cos(TILT);
-  const tiltSin = Math.sin(TILT);
-  for (const dot of DOTS) {
-    const push = 1 + level * 0.34 * Math.sin(dot.y * 6 + clock * 5) * Math.cos(dot.x * 4 - clock * 3);
-    const x = (dot.x * cos + dot.z * sin) * push;
-    const z = (dot.z * cos - dot.x * sin) * push;
-    const y = dot.y * push;
-    const depth = Math.min(1, Math.max(0, (y * tiltSin + z * tiltCos + 1.4) / 2.8));
-    ctx.globalAlpha = 0.15 + depth * 0.85;
-    ctx.beginPath();
-    ctx.arc(half + x * radius, half + (y * tiltCos - z * tiltSin) * radius, 0.4 + depth * 1.1, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // Connecting: the ring is still being drawn behind the satellite.
+  const drawing = props.state === 'connecting' && !still?.matches;
+  drawOrbit(ctx, {
+    x: size / 2,
+    y: size / 2,
+    radius: size * 0.34,
+    angle: REST + clock * 0.9,
+    gap: 1.3,
+    drawn: drawing ? 0.55 + 0.45 * Math.sin(clock * 2) : 1,
+    line: size * 0.05,
+    satellite: size * 0.055 * (1 + level * 0.35),
+    core: size * 0.095 * (1 + level * 0.7),
+    wave: level * size * 0.055,
+    phase: clock * 9,
+  }, getComputedStyle(el).color);
 }
 
 function tick(now: number) {
@@ -85,7 +74,7 @@ function tick(now: number) {
   frame = requestAnimationFrame(tick);
 }
 
-/** Runs the loop, or under reduced motion draws one resting sphere. */
+/** Runs the loop, or under reduced motion draws the mark at rest. */
 function restart() {
   cancelAnimationFrame(frame);
   if (still?.matches) {
@@ -121,9 +110,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .live-visual { display: block; width: 8rem; height: 8rem; color: var(--muted); }
-.live-visual.listening { color: var(--tool); }
+.live-visual.listening { color: var(--fg); }
 /* Mixed with the text colour, so it holds its contrast in light and dark. */
-.live-visual.speaking { color: color-mix(in srgb, #4a7bea 78%, var(--fg)); }
+.live-visual.speaking { color: color-mix(in srgb, var(--brand) 88%, var(--fg)); }
 .live-visual.ending { color: var(--fg); }
 .live-visual.muted { color: var(--faint); }
 </style>

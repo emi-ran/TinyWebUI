@@ -12,7 +12,6 @@ import AppShell from './AppShell.vue';
 
 const session = useSession();
 const phase = ref<'booting' | 'login' | 'gate' | 'ready'>('booting');
-
 onMounted(async () => {
   // Last visit's theme straight away, sign-in page included; AppShell corrects it.
   useTheme().init();

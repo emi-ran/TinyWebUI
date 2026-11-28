@@ -7,6 +7,7 @@ import { json, readJson, BACKUP_LIMIT, HttpError } from '../http.ts';
 import { customizeFor } from '../access/policy.ts';
 import { CORPUS } from '../store/index.ts';
 import { FEATURE } from '../../shared/features.ts';
+import { APP_NAME } from '../../shared/brand.ts';
 import { BackupError, buildBackup, importBackup } from '../transfer/backup.ts';
 import { chatMarkdown } from '../transfer/markdown.ts';
 import { builtInIds, THEME_ID } from './themes.ts';
@@ -89,13 +90,13 @@ export function backupError(err: unknown, restoring: boolean): HttpError {
   const e = err instanceof Error ? err : new Error('Unknown error');
   if ((e as NodeJS.ErrnoException).code === 'ENOSPC') return new HttpError(507, 'Not enough disk space for the backup operation');
   if (e.message === 'A restore is already pending') return new HttpError(409, e.message);
-  if (/newer than this TinyWebUI|newer than this app|unsupported backup database schema/i.test(e.message)) {
-    return new HttpError(400, 'Backup database schema is newer than this TinyWebUI');
+  if (/newer than this (?:TinyWebUI|Peyk|app)|unsupported backup database schema/i.test(e.message)) {
+    return new HttpError(400, `Backup database schema is newer than ${APP_NAME}`);
   }
   if (/exceeds the ZIP size limit|exceeds the 4 GiB ZIP limit/i.test(e.message)) return new HttpError(413, 'Backup exceeds the 4 GiB ZIP limit');
   if (/exceeds 16 MiB/.test(e.message)) return new HttpError(413, 'A backup settings file exceeds the 16 MiB limit');
   if (e.message === 'Backup configuration would not start: local mode requires a loopback host'
-    || e.message === 'Backup configuration would prevent TinyWebUI from starting') return new HttpError(400, e.message);
+    || e.message === 'Backup configuration would prevent TinyWebUI from starting') return new HttpError(400, e.message.replace('TinyWebUI', APP_NAME));
   if (!restoring) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return new HttpError(400, 'A library or MCP data file is missing. For a library file, back up without files');
     if (/R2 location marker/i.test(e.message)) return new HttpError(400, 'An R2 location marker is missing or invalid');

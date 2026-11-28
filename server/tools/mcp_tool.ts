@@ -20,6 +20,7 @@
  */
 
 import type { McpServerSpec, McpServers } from '../config/config.ts';
+import { APP_NAME } from '../../shared/brand.ts';
 import type { ToolArgs, ToolContext, ToolDef } from './types.ts';
 
 export const MANAGE_MCP = 'manage_mcp';
@@ -69,7 +70,7 @@ export function mcpToolDef(): ToolDef {
         'Secrets. You can write API keys but never read them back: results show header and env',
         'NAMES only. To change one header, pass just that header; the others are kept. Pass null',
         'to remove one. Prefer "${NAME}" over a literal key, e.g. {"Authorization": "Bearer',
-        '${GITHUB_TOKEN}"}: TinyWebUI fills it in from its own environment, so the key is never',
+        '${GITHUB_TOKEN}"}: ' + APP_NAME + ' fills it in from its own environment, so the key is never',
         'stored in mcp.json or in this chat. Use a literal value only if the user gave you the key',
         'in this conversation, and never repeat a key in your replies.',
         '',
@@ -255,7 +256,7 @@ function notes(spec: McpServerSpec, wrote: string[]) {
     .map(([k]) => k);
   if (plain.length) {
     out.hint = `${plain.join(', ')} is stored as plain text in mcp.json. To keep a key out of the file, set an environment`
-      + ' variable for TinyWebUI and use "${NAME}" as the value instead.';
+      + ` variable for ${APP_NAME} and use "\${NAME}" as the value instead.`;
   }
   if (spec.url && spec.headers && new URL(spec.url).protocol === 'http:' && !/^(localhost|127\.|\[::1\])/.test(new URL(spec.url).hostname)) {
     out.warning = 'This URL is plain http to another machine, so its headers travel unencrypted. Prefer https.';

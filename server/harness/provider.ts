@@ -1,5 +1,6 @@
 /* The provider side of a turn: request shape, prompt caching, retries and the SSE stream. */
 import { EVENT } from '../../shared/events.ts';
+import { APP_NAME } from '../../shared/brand.ts';
 import type {
   CacheDirective, CacheMode, ChatMessage, Chunk, Emit, ProviderConfig, ReasoningReplay, RequestBody, RequestPlan,
   ThinkingLevel, ThinkingSend, WireMessage
@@ -419,7 +420,7 @@ export async function post(cfg: ProviderConfig, plan: RequestPlan, signal: Abort
           ...(isOpenRouter(cfg)
             ? {
                 'http-referer': 'https://github.com/TinySuiteHQ/tinywebui',
-                'x-title': 'TinyWebUI'
+                'x-title': APP_NAME
               }
             : {})
         },

@@ -6,13 +6,14 @@
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { api } from '../core/api.ts';
+import AuthScene from './AuthScene.vue';
 import { useSession } from '../stores/session.ts';
 
 type Mode = 'setup' | 'join' | 'signin' | 'request';
 const TEXT: Record<Mode, { title: string, help: string, submit: string }> = {
   setup: { title: 'Create the administrator', help: 'The first account owns this installation and can invite others.', submit: 'Create administrator' },
-  join: { title: 'Join TinyWebUI', help: 'Create your account using this invitation.', submit: 'Create account' },
-  signin: { title: 'TinyWebUI', help: '', submit: 'Sign in' },
+  join: { title: 'Accept invitation', help: 'Create your account using this invitation.', submit: 'Create account' },
+  signin: { title: 'Sign in', help: '', submit: 'Sign in' },
   request: { title: 'Request access', help: 'An administrator approves each request before you can start.', submit: 'Send request' }
 };
 
@@ -27,6 +28,8 @@ const confirm = ref('');
 const note = ref('');
 const msg = ref('');
 const busy = ref(false);
+const failed = ref(false);
+const switched = ref(false);
 const emailEl = ref<HTMLInputElement>();
 const passwordEl = ref<HTMLInputElement>();
 const confirmEl = ref<HTMLInputElement>();
@@ -37,6 +40,8 @@ const other = computed<Mode | null>(() => (mode.value === 'signin' && me.canRequ
 
 function show(next: Mode, text = '') {
   mode.value = next;
+  switched.value = !switched.value;
+  failed.value = false;
   msg.value = text;
   nextTick(() => emailEl.value?.focus());
 }
@@ -50,8 +55,10 @@ const signIn = () => api.post('/api/auth/login', { email: email.value, password:
 
 async function submit() {
   msg.value = '';
+  failed.value = false;
   if (creating.value && password.value !== confirm.value) {
     msg.value = 'The two passwords do not match.';
+    failed.value = true;
     confirmEl.value?.select();
     return;
   }
@@ -75,6 +82,7 @@ async function submit() {
     else location.reload();
   } catch (err) {
     msg.value = err.message;
+    failed.value = true;
     if (mode.value === 'signin') passwordEl.value?.select();
   } finally {
     busy.value = false;
@@ -85,26 +93,25 @@ onMounted(() => emailEl.value?.focus());
 </script>
 
 <template>
-  <div id="login">
-    <form class="login-card" @submit.prevent="submit">
-      <img class="login-logo" src="/favicon.svg" alt="" aria-hidden="true">
+  <AuthScene :busy="busy" :error="failed" @input="failed = false">
+    <form class="login-card" :class="{ 'login-switched': switched }" @submit.prevent="submit">
       <h2>{{ TEXT[mode].title }}</h2>
       <div v-if="TEXT[mode].help" class="usage">{{ TEXT[mode].help }}</div>
       <label for="loginEmail">Email</label>
-      <input id="loginEmail" ref="emailEl" v-model="email" type="email" autocomplete="email" required>
+      <span class="login-field"><input id="loginEmail" ref="emailEl" v-model="email" type="email" autocomplete="email" required></span>
       <label for="loginPassword">Password</label>
-      <input id="loginPassword" ref="passwordEl" v-model="password" type="password" required
+      <span class="login-field"><input id="loginPassword" ref="passwordEl" v-model="password" type="password" required
              :autocomplete="creating ? 'new-password' : 'current-password'"
-             :minlength="creating && me.passwordMin ? me.passwordMin : undefined">
+             :minlength="creating && me.passwordMin ? me.passwordMin : undefined"></span>
       <!-- A new password is typed twice, and the rule is said before the server has to. -->
       <template v-if="creating">
         <small v-if="me.passwordMin" class="login-rule">At least {{ me.passwordMin }} characters.</small>
         <label for="loginConfirm">Confirm password</label>
-        <input id="loginConfirm" ref="confirmEl" v-model="confirm" type="password" autocomplete="new-password" required>
+        <span class="login-field"><input id="loginConfirm" ref="confirmEl" v-model="confirm" type="password" autocomplete="new-password" required></span>
       </template>
       <template v-if="mode === 'request'">
         <label for="loginNote">Note to the administrator <span class="login-optional">(optional)</span></label>
-        <textarea id="loginNote" v-model="note" rows="3" maxlength="500" placeholder="Who you are, or why you need access" />
+        <span class="login-field"><textarea id="loginNote" v-model="note" rows="3" maxlength="500" placeholder="Who you are, or why you need access" /></span>
       </template>
       <button class="primary" type="submit" :disabled="busy">{{ TEXT[mode].submit }}</button>
       <div v-if="msg" class="usage login-msg" role="alert">{{ msg }}</div>
@@ -113,5 +120,5 @@ onMounted(() => emailEl.value?.focus());
         <button type="button" class="link" @click="switchMode">{{ other === 'request' ? 'Request access' : 'Sign in' }}</button>
       </p>
     </form>
-  </div>
+  </AuthScene>
 </template>

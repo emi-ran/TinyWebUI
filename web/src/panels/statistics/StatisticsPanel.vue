@@ -10,6 +10,7 @@
  */
 import { computed, ref } from 'vue';
 import { api } from '../../core/api.ts';
+import { APP_NAME } from '../../../../shared/brand.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
 import type { AttributionTotal, DayUsage, UsageReply, UsageStatistics } from '../../../../shared/api.ts';
@@ -165,7 +166,7 @@ const misses = computed<Record<string, number>>(() => cache.value.misses || {});
 const missTotal = computed(() => Object.values(misses.value).reduce((n, v) => n + v, 0));
 
 const CATEGORY_LABELS: Record<string, string> = {
-  operator: 'Operator / system prompt', harness: 'TinyWebUI harness', mcp_instructions: 'MCP guidance', checkpoint: 'Conversation summary',
+  operator: 'Operator / system prompt', harness: `${APP_NAME} harness`, mcp_instructions: 'MCP guidance', checkpoint: 'Conversation summary',
   tool_schemas: 'Tool schemas', user_messages: 'User messages (including document notes)',
   assistant_history: 'Assistant history', tool_history: 'Tool-call history', tool_results: 'Tool results',
   reasoning_history: 'Reasoning resent on wire', image_allowance: 'Image allowance', attachments_other: 'Other attachments',

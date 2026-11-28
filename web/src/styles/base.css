@@ -354,11 +354,41 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
   flex-direction: column; overflow: hidden;
 }
 #admin.open { display: flex; }
-#login { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; background:var(--bg); }
-.login-card { width:min(22rem,100%); display:flex; flex-direction:column; gap:.6rem; padding:1.5rem; border:1px solid var(--line); border-radius:var(--r-md); background:var(--raise); }
-.login-card h2 { margin:0 0 .5rem; }
+#login { position:fixed; inset:0; z-index:50; overflow:auto; background:var(--bg); container-type:inline-size; }
+.login-scene { position:relative; min-height:100%; display:grid; grid-template-columns:46% 54%; align-items:center; }
+.login-orbit { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.login-column { grid-column:2; position:relative; width:min(20rem, calc(100% - 2rem)); justify-self:center; padding:2rem 0; }
+.login-wordmark { color:var(--brand); font-size:15px; font-weight:500; margin-bottom:1.5rem; animation:login-rise .35s both; }
+.login-card { display:flex; flex-direction:column; gap:.6rem; }
+.login-card h2 { margin:0 0 .25rem; font-size:22px; font-weight:500; animation:login-rise .35s .04s both; }
+.login-card > :not(h2) { animation:login-rise .35s .08s both; }
+.login-card.login-switched > * { animation:login-cross .25s both; }
+.login-card label { margin-top:.45rem; }
+.login-card input, .login-card textarea { width:100%; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:.5rem 0; background:transparent; color:var(--fg); box-shadow:none; outline:none; }
+.login-field { position:relative; display:block; }
+.login-field::after { content:""; position:absolute; bottom:0; left:0; width:100%; height:2px; background:var(--brand); transform:scaleX(0); transform-origin:left; transition:transform .35s var(--ease); pointer-events:none; }
+.login-field:focus-within::after { transform:scaleX(1); }
+/* The line is the whole focus mark here: the app's box and halo are taken off. */
+.login-card input:focus, .login-card textarea:focus { border-color:var(--line); box-shadow:none; }
+.login-card input:-webkit-autofill { -webkit-text-fill-color:var(--fg); box-shadow:0 0 0 1000px var(--bg) inset; }
+.login-card button.primary { width:100%; min-height:40px; margin-top:.7rem; border:0; border-radius:var(--r-pill); background:var(--brand-strong); color:white; }
+.login-card button.primary:hover:not(:disabled) { filter:brightness(1.12); }
+.login-card button.primary:active:not(:disabled) { transform:scale(.98); }
+.login-card button.primary:focus-visible { outline:2px solid var(--brand); outline-offset:3px; }
+.login-card button.primary:disabled { opacity:.5; cursor:not-allowed; }
+@keyframes login-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes login-cross { from { opacity:0; } to { opacity:1; } }
+@container (max-width: 640px) {
+  .login-scene { display:flex; flex-direction:column; align-items:stretch; }
+  .login-orbit { height:180px; }
+  .login-column { width:min(20rem, calc(100% - 2rem)); align-self:center; padding:1rem 0 2rem; margin-top:180px; }
+}
+@media (prefers-reduced-motion: reduce) { .login-wordmark, .login-card > *, .login-card.login-switched > *, .login-card input:focus, .login-card textarea:focus { animation:none; } .login-field::after { transition:none; } }
+@media (forced-colors: active) { .login-card input:focus, .login-card textarea:focus { outline:2px solid Highlight; outline-offset:2px; } }
 #gate { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; background:var(--bg); }
 .gate-card { width:min(26rem,100%); align-items:center; text-align:center; gap:.5rem; padding:2rem 1.5rem 1.5rem; }
+.login-gate .gate-card { width:100%; align-items:flex-start; text-align:left; padding:0; }
+.login-gate.off .gate-icon { background:color-mix(in srgb, var(--err) 12%, transparent); color:var(--err); }
 .gate-card h2 { margin:0; }
 .gate-card p { margin:0; line-height:1.5; }
 .gate-icon { width:3rem; height:3rem; border-radius:var(--r-pill); display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); margin-bottom:.25rem; }
@@ -1171,6 +1201,8 @@ details.tool > summary select.approval {
    expanding, a press. Nothing moves on its own, and all of it is switched off
    under reduced motion at the bottom of this block. */
 :root { --ease: cubic-bezier(.2, .7, .2, 1); --t-fast: .14s; --t-med: .22s; }
+/* The mark's own colour, the same in every theme; the strong one carries white text. */
+:root { --brand: #d85a30; --brand-strong: #993c1d; }
 
 /* Full-column panels slide up and fade in instead of popping. They stay in
    layout (display:flex) and are hidden with visibility, which is what lets

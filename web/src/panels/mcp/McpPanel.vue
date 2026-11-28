@@ -7,6 +7,7 @@
  * and the global approval mode open the list for them too.
  */
 import { computed, ref, watch } from 'vue';
+import { APP_NAME } from '../../../../shared/brand.ts';
 import { api } from '../../core/api.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { useConfig } from '../../stores/config.ts';
@@ -229,7 +230,7 @@ const { isOpen } = usePanel(PANEL.MCP, {
           <section class="panel-card int-card">
             <div class="int-head">
               <span class="int-icon"><Icon :name="ICON.tool" /></span>
-              <div class="int-name"><h4>Built-in tools</h4><span class="usage">part of TinyWebUI · never ask before running</span></div>
+              <div class="int-name"><h4>Built-in tools</h4><span class="usage">part of {{ APP_NAME }} · never ask before running</span></div>
             </div>
             <details class="int-tools">
               <summary>Tools · {{ onCount(builtins) }}</summary>

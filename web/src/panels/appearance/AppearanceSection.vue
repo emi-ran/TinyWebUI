@@ -6,6 +6,7 @@
 import { computed, ref } from 'vue';
 import { useConfig } from '../../stores/config.ts';
 import { useTheme } from '../../stores/theme.ts';
+import { APP_NAME } from '../../../../shared/brand.ts';
 
 // Select values that are not theme ids: an id never starts with ':'.
 const FOLLOW = ':default';
@@ -99,7 +100,7 @@ async function onDelete() {
         <select id="theme" :value="pickValue" @change="onPick">
           <option v-if="s.multiUser" :value="FOLLOW">Default ({{ theme.nameOf(theme.defaultId) }})</option>
           <optgroup label="Built-in">
-            <option :value="PLAIN">TinyWebUI</option>
+            <option :value="PLAIN">{{ APP_NAME }}</option>
             <option v-for="t in theme.themes" :key="t.id" :value="t.id">{{ t.name }}</option>
           </optgroup>
           <optgroup v-if="s.custom.length" label="Custom">
@@ -110,7 +111,7 @@ async function onDelete() {
         <!-- Only themes everyone can see can be everyone's default. -->
         <select id="defaultTheme" :value="defaultValue" :disabled="defaultLocked" :title="defaultLocked ? 'set in the config file' : undefined" @change="onDefault">
           <optgroup label="Built-in">
-            <option :value="PLAIN">TinyWebUI</option>
+            <option :value="PLAIN">{{ APP_NAME }}</option>
             <option v-for="t in theme.themes" :key="t.id" :value="t.id">{{ t.name }}</option>
           </optgroup>
           <optgroup v-if="s.custom.some((t) => t.shared)" label="Custom">
@@ -120,7 +121,7 @@ async function onDelete() {
         <small>What people see unless their role may pick their own.</small></div>
     </div>
     <div class="theme-actions">
-      <a class="btn" href="/themes/template.css" download="tinywebui-theme.css">Download template</a>
+      <a class="btn" href="/themes/template.css" download="peyk-theme.css">Download template</a>
       <button type="button" @click="fileInput?.click()">Import theme…</button>
       <input ref="fileInput" type="file" accept=".css,text/css" hidden @change="onFile">
       <label v-if="setsDefault" class="theme-share"><input type="checkbox" :disabled="shareForced" :checked="shareForced || share" @change="share = ($event.target as HTMLInputElement).checked"> for everyone</label>
