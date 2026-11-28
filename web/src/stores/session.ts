@@ -62,6 +62,7 @@ export const useSession = defineStore('session', () => {
   }
 
   async function logout() {
+    dispatchEvent(new Event('tinywebui:logout'));
     try { await api.post('/api/auth/logout'); } catch { /* going anyway */ }
     // Behind a gateway, the gateway owns the session; ending it is its job.
     if (me.value.logoutUrl) location.href = me.value.logoutUrl;

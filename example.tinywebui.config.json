@@ -13,6 +13,11 @@
   "temperature": null,
   "maxTokens": null,
   "maxToolRounds": 12,
+  "liveModel": "",
+  "liveBaseUrl": "",
+  "liveApiKey": "",
+  "liveVoice": "cove",
+  "liveInstructions": "",
 
   "cache": true,
   "cacheMode": "auto",

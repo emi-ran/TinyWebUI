@@ -312,6 +312,21 @@ export const useChat = defineStore('chat', () => {
     else reclaimQueue();
   }
 
+  /**
+   * Re-reads the open chat in place, for messages saved outside a run (live
+   * voice): no loading state, and the draft and staged files stay.
+   */
+  async function refresh(id: string) {
+    if (chatId.value !== id || busy.value || loading.value) return;
+    const found = await api.get(`/api/chats/${encodeURIComponent(id)}`);
+    if (chatId.value !== id || busy.value || loading.value) return;
+    const m = createModel({ id: found.id, title: found.title });
+    replay(m, (found.messages || []) as StoredMessage[], found.documents || []);
+    m.queue = found.queued || [];
+    m.tasks = found.tasks || [];
+    model.value = m;
+  }
+
   /* ---------- sending ---------- */
 
   async function send(voiceTranscript = false, directText?: string): Promise<boolean | undefined> {
@@ -677,7 +692,7 @@ export const useChat = defineStore('chat', () => {
 
   return {
     model, busy, loading, draft, draftFolder, focusTick, chatId, empty, heldHere,
-    addError, newChat, openChat, send, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
+    addError, newChat, refresh, openChat, send, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
     approve, answer, rewind, init, start,
     action, askAction, cancelAction, confirmAction, editing, beginEdit
   };

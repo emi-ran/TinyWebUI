@@ -331,7 +331,7 @@ export type StoredMessage = {
   role: string, content?: string | null, seq?: number, reasoning?: string | null,
   tool_calls?: { id: string, function: { name: string, arguments?: string } }[],
   tool_call_id?: string, usage?: RawUsage | null, compacted?: boolean,
-  images?: Img[], origin?: AutomationOrigin | null
+  images?: Img[], origin?: AutomationOrigin | null // a live voice answer's origin carries only its type
 };
 
 /**
@@ -341,8 +341,12 @@ export type StoredMessage = {
  */
 export function historyToEvents(messages: StoredMessage[], documents: Doc[] = []): StreamEvent[] {
   const out: StreamEvent[] = [];
+  // Voice answers can follow one another with no question between: they share
+  // a turn, so each after the first starts its own paragraph.
+  let spoke = false;
   for (const msg of messages) {
     if (msg.role === 'user') {
+      spoke = false;
       if (msg.origin?.type === ORIGIN.AUTOMATION) { out.push({ type: EVENT.USER, origin: msg.origin, seq: msg.seq ?? null }); continue; }
       // The stored text carries the model's "[Attached document ...]" notes;
       // the page shows them as chips, and edit needs them as such to drop one.
@@ -360,7 +364,11 @@ export function historyToEvents(messages: StoredMessage[], documents: Doc[] = []
         try { args = JSON.parse(tc.function.arguments || '{}'); } catch { /* keep {} */ }
         out.push({ type: EVENT.TOOL_CALL, id: tc.id, name: tc.function.name, args });
       }
-      if (prose && !msg.tool_calls?.length) out.push({ type: EVENT.TEXT, delta: prose });
+      const voice = msg.origin?.type === ORIGIN.VOICE;
+      if (prose && !msg.tool_calls?.length) out.push({ type: EVENT.TEXT, delta: voice && spoke ? `
+
+${prose}` : prose });
+      if (voice && prose) spoke = true;
       // Per-round usage is stored on the message, so a reopened chat still
       // shows what each round cost.
       if (msg.usage) out.push({ type: EVENT.USAGE, usage: msg.usage });

@@ -43,6 +43,26 @@
       "type": "string",
       "x-change": "editable (UI writes it back here)"
     },
+    "liveModel": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "liveBaseUrl": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "liveApiKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "liveVoice": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "liveInstructions": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
     "r2Endpoint": {
       "type": "string",
       "x-change": "editable (UI writes it back here)"
@@ -777,6 +797,7 @@
                           "attachments",
                           "images",
                           "transcription",
+                          "live-voice",
                           "search",
                           "folders",
                           "automations",
@@ -914,6 +935,7 @@
                           "attachments",
                           "images",
                           "transcription",
+                          "live-voice",
                           "search",
                           "folders",
                           "automations",
@@ -1055,6 +1077,7 @@
                         "attachments",
                         "images",
                         "transcription",
+                        "live-voice",
                         "search",
                         "folders",
                         "automations",

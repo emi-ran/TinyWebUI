@@ -4,5 +4,6 @@
  * message as what it is (web/src/model/turn_model.ts), not as a user bubble.
  */
 export const ORIGIN = Object.freeze({
-  AUTOMATION: 'automation'          // a scheduled or manually triggered automation run
+  AUTOMATION: 'automation',         // a scheduled or manually triggered automation run
+  VOICE: 'voice'                    // what the live voice model said
 } as const);
