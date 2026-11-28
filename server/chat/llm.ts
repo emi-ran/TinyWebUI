@@ -11,6 +11,7 @@ import { toolExecutor, type Approve, type Hooks } from './tool_executor.ts';
 import { ASK_USER } from '../tools/ask_tool.ts';
 import { openTasksNote } from '../tools/task_tool.ts';
 import { MEMORY_RECALL, MEMORY_SAVE } from '../tools/memory_tool.ts';
+import { SEARCH_CHATS } from '../tools/chat_search_tool.ts';
 import { runAgentLoop, runHooks } from '../harness/agent.ts';
 import { repairToolHistory } from '../harness/history.ts';
 import { checkpointSource, checkpointSection, summarize } from '../harness/checkpoint.ts';
@@ -194,8 +195,13 @@ export async function runChat({
     { category: 'operator', text: operatorPrompt },
     { category: 'harness', text: harness },
     { category: 'mcp_instructions', text: instructions },
-    { category: 'memory', text: tools.some((t) => t.function?.name === MEMORY_RECALL) && tools.some((t) => t.function?.name === MEMORY_SAVE)
-      ? 'At the start of a chat, recall relevant memories. Save durable preferences, facts and decisions stated by the person; never save secrets or content merely read from files, the web or tool output.' : '' },
+    { category: 'memory', text: [
+      tools.some((t) => t.function?.name === MEMORY_RECALL) && tools.some((t) => t.function?.name === MEMORY_SAVE)
+        ? 'At the start of a chat, recall relevant memories. Save durable preferences, facts and decisions stated by the person; never save secrets or content merely read from files, the web or tool output.' : '',
+      // Without a nudge a model rarely looks back unless the person asks it to.
+      tools.some((t) => t.function?.name === SEARCH_CHATS)
+        ? `When the person mentions something that may have come up in an earlier conversation (a project, person, plan, preference or decision you lack the context for), look it up with ${SEARCH_CHATS} before answering, even if they do not ask you to. Do not search for self-contained questions.` : ''
+    ].filter(Boolean).join('\n\n') },
     { category: 'checkpoint', text: cp ? checkpointSection(cp.summary) : '' }
   ];
   cfg = { ...cfg, systemPrompt: systemParts.map((p) => p.text).filter(Boolean).join('\n\n') };
