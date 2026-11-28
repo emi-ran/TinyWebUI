@@ -17,6 +17,7 @@ test('folder migration preserves distinct prompts and is idempotent', () => {
     const first = db.prepare('SELECT id, name, prompt FROM folders').all();
     assert.equal(first.length, 1);
     assert.equal(first[0].prompt, 'first\n\nsecond');
+    assert.equal(db.prepare('SELECT file_access FROM folders').get()!.file_access, 'shared');
     migrate(db, { fresh: false });
     assert.deepEqual(db.prepare('SELECT id, name, prompt FROM folders').all(), first);
   } finally { db.close(); }

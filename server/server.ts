@@ -443,7 +443,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     for (const def of memoryToolDefs()) hub.registerLocal(def, (args, ctx) => {
       if (!app.cfg.memoryEnabled || !app.ownerFeatures(ctx.userId ?? null).has(FEATURE.MEMORY)) return 'Error: memory is not available.';
       const memoryEmbedder = app.cfg.embeddingMemory ? embeddingFor(app.cfg) : null;
-      return callMemory(def.function.name, args, { store, chatId: ctx.chatId, userId: ctx.userId ?? null, budget: app.cfg.expandCharBudget }, memoryEmbedder);
+      return callMemory(def.function.name, args, { store, chatId: ctx.chatId, userId: ctx.userId ?? null, budget: app.cfg.expandCharBudget, promptProfiles: ctx.promptProfiles }, memoryEmbedder);
     }, { readOnly: def.function.name.endsWith('_recall') || def.function.name.endsWith('_list') });
     return hub.registerLocal(expandToolDef(), (args, ctx) => callExpand(args, { ...ctx, store }), { readOnly: true })
       .registerLocal(documentToolDef(), (args, ctx) => callReadDocument(args, { ...ctx, store, retrieval }), { readOnly: true })

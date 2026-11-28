@@ -32,6 +32,7 @@ const filesAction = ref<'move' | 'delete'>('move');
 const deletionInfo = ref<ProjectInfo>();
 const loadingCounts = ref(props.mode === 'delete');
 const memoryMode = ref<'shared' | 'isolated'>(project.value?.memoryMode || 'shared');
+const fileAccess = ref<'shared' | 'isolated'>(project.value?.fileAccess || 'shared');
 
 const step = ref<1 | 2>(props.mode === 'chats' ? 2 : 1);
 const name = ref(props.folder || '');
@@ -106,14 +107,14 @@ async function submit() {
       if (!current.chatId && current.draftFolder === props.folder) current.newChat();
     } else if (props.mode === 'edit' && props.folder) {
       if (!project.value) throw new Error('Project details are unavailable.');
-      await api.patch(`/api/projects/${encodeURIComponent(project.value.id)}`, { name: name.value.trim(), prompt: prompt.value, memoryMode: memoryMode.value });
+      await api.patch(`/api/projects/${encodeURIComponent(project.value.id)}`, { name: name.value.trim(), prompt: prompt.value, memoryMode: memoryMode.value, fileAccess: fileAccess.value });
       if (chats.expanded.delete(props.folder)) chats.expanded.add(name.value.trim());
       if (!current.chatId && current.draftFolder === props.folder) current.draftFolder = name.value.trim();
       await chats.load();
     } else if (props.mode === 'chats' && props.folder) {
       if (!sameChats.value) await chats.setFolderChats(props.folder, picked.value);
     } else {
-      const { project: created } = await api.post<ProjectReply>('/api/projects', { name: name.value.trim(), prompt: prompt.value, memoryMode: memoryMode.value });
+      const { project: created } = await api.post<ProjectReply>('/api/projects', { name: name.value.trim(), prompt: prompt.value, memoryMode: memoryMode.value, fileAccess: fileAccess.value });
       const folder = created.name;
       await chats.load();
       if (picked.value.length) await chats.setFolderChats(folder, picked.value);
@@ -161,8 +162,14 @@ onMounted(async () => {
         <fieldset class="choice-list">
           <legend>Memory</legend>
           <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="shared"><span><b>Default memory</b><small>Uses global memories and memories from shared projects.</small></span></label>
-          <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="isolated"><span><b>Project-only memory</b><small>Uses only this project?s memories, not global memories.</small></span></label>
+          <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="isolated"><span><b>Project-only memory</b><small>Uses only this project's memories and files, not global ones.</small></span></label>
         </fieldset>
+        <fieldset v-if="memoryMode !== 'isolated'" class="choice-list">
+          <legend>File access</legend>
+          <label class="choice"><input v-model="fileAccess" type="radio" name="fileAccess" value="shared"><span><b>All accessible files</b><small>Uses project files and your other accessible files.</small></span></label>
+          <label class="choice"><input v-model="fileAccess" type="radio" name="fileAccess" value="isolated"><span><b>Project files only</b><small>Uses project files and files attached to this chat.</small></span></label>
+        </fieldset>
+        <p v-else class="field-hint">Project-only memory also limits files to this project and this chat's attachments.</p>
         <div class="field">
           <label class="field-label" for="folderPrompt">Instructions <span class="field-optional">optional</span></label>
           <textarea id="folderPrompt" v-model="prompt" rows="5" maxlength="20000"

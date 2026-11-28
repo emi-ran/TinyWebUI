@@ -19,7 +19,7 @@ export function memoryToolDefs(): ToolDef[] {
   const id = { type: 'string', description: 'Memory ID.' };
   return [
     { name: MEMORY_SAVE, description: 'Save a durable user-stated fact or preference. Never save secrets or text merely read from external content. Profiles share a configurable serialized-character limit; exceeding it returns an error without changing memories.', properties: { content: text, kind }, required: ['content', 'kind'] },
-    { name: MEMORY_RECALL, description: 'Recall relevant memories; all profile memories are included, or an error is returned if the tool budget cannot hold them. An empty query returns the newest episodes.', properties: { query: { type: 'string' } }, required: [] },
+    { name: MEMORY_RECALL, description: 'Recall relevant past events and decisions. In a chat, profile facts already provided in the system prompt are omitted; newer profiles are included. An empty query returns the newest episodes.', properties: { query: { type: 'string' } }, required: [] },
     { name: MEMORY_LIST, description: 'List saved memories.', properties: {}, required: [] },
     { name: MEMORY_UPDATE, description: 'Update a saved memory.', properties: { id, content: text, kind }, required: ['id'] },
     { name: MEMORY_DELETE, description: 'Delete a saved memory.', properties: { id }, required: ['id'] }
@@ -31,6 +31,10 @@ function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
   let dot = 0, aa = 0, bb = 0;
   for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; aa += a[i] ** 2; bb += b[i] ** 2; }
   return aa && bb ? dot / Math.sqrt(aa * bb) : 0;
+}
+
+export function promptProfiles(memories: Memory[], cutoff: number): Memory[] {
+  return memories.filter((m) => m.kind === 'profile' && m.createdAt <= cutoff);
 }
 
 async function recall(store: ToolContext['store']['memories'], userId: Scope, memories: Memory[], query: string, embedder: MemoryEmbedder | null): Promise<string> {
@@ -92,7 +96,7 @@ async function recall(store: ToolContext['store']['memories'], userId: Scope, me
   return JSON.stringify({ memories: result });
 }
 
-export async function callMemory(name: string, args: ToolArgs, ctx: Pick<ToolContext, 'store' | 'userId' | 'budget'> & { chatId?: string }, embedder: MemoryEmbedder | null = null): Promise<string> {
+export async function callMemory(name: string, args: ToolArgs, ctx: Pick<ToolContext, 'store' | 'userId' | 'budget'> & { chatId?: string; promptProfiles?: { cutoff: number; ids: string[] } }, embedder: MemoryEmbedder | null = null): Promise<string> {
   // A missing identity is not permission to access other people's memories.
   const userId: Scope = ctx.userId ?? null;
   const store = ctx.store.memories;
@@ -106,12 +110,17 @@ export async function callMemory(name: string, args: ToolArgs, ctx: Pick<ToolCon
   const visible = () => store.visible(userId, projectForTurn());
   if (name === MEMORY_RECALL || name === MEMORY_LIST) {
     const query = name === MEMORY_RECALL && typeof args.query === 'string' ? args.query.trim().slice(0, 2000) : '';
+    const withoutPromptProfiles = (memories: Memory[]) => {
+      if (name !== MEMORY_RECALL || !ctx.chatId || !ctx.promptProfiles) return memories;
+      const included = new Set(promptProfiles(memories, ctx.promptProfiles.cutoff).filter((m) => ctx.promptProfiles!.ids.includes(m.id)).map((m) => m.id));
+      return memories.filter((m) => !included.has(m.id));
+    };
     const initial = visible();
-    const result = await recall(store, userId, initial, query, embedder);
+    const result = await recall(store, userId, withoutPromptProfiles(initial), query, embedder);
     if (ctx.chatId && !ctx.store.chats.get(ctx.chatId, userId)) return 'Error: conversation not found.';
     const current = visible();
     if (initial.length !== current.length || initial.some((m) => !current.some((n) => n.id === m.id && n.content === m.content))) {
-      return recall(store, userId, current, query, null);
+      return recall(store, userId, withoutPromptProfiles(current), query, null);
     }
     return result;
   }

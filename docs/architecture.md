@@ -105,7 +105,7 @@ one list, with one row for a file that is both. A document pairs with its librar
 file by the stored file id. A message image stores no such id, so it pairs by chat
 and name, which is why a rename has to reach the message.
 
-A project is a folder with a stable ID and a memory mode. Shared is the default;
+A project is a folder with a stable ID, a memory mode and a file access setting. File access defaults to all otherwise accessible files; project-only access limits model file tools to project files and the current chat?s attachments. Project files are named in the model prompt and appear first in file results. Shared is the default;
 isolated projects restrict model access to their own chats, memories and files,
 and hide those from other chats. Deleting a project releases its chats; isolated
 memories are deleted, shared memories become general, and the person chooses

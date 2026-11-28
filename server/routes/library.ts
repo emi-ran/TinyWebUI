@@ -5,7 +5,7 @@ import type { ProjectRow } from '../store/projects.ts';
 import type { Route, RouteDeps } from './types.ts';
 
 function projectView(p: ProjectRow): ProjectInfo {
-  return { id: p.id, name: p.name, memoryMode: p.memory_mode, prompt: p.prompt, chatCount: p.chatCount, fileCount: p.fileCount };
+  return { id: p.id, name: p.name, memoryMode: p.memory_mode, fileAccess: p.file_access, prompt: p.prompt, chatCount: p.chatCount, fileCount: p.fileCount };
 }
 
 /** The sidebar's search, usage statistics, and folders. */
@@ -45,8 +45,9 @@ export function libraryRoutes({ runs, store }: Pick<RouteDeps, 'runs' | 'store'>
       if (store.projects.getByName(name, auth.userId)) return json(res, 409, { error: 'there is already a project with that name' });
       if (body.prompt !== undefined && typeof body.prompt !== 'string') return json(res, 400, { error: 'prompt must be text' });
       if (body.memoryMode !== undefined && body.memoryMode !== 'shared' && body.memoryMode !== 'isolated') return json(res, 400, { error: 'invalid memory mode' });
+      if (body.fileAccess !== undefined && body.fileAccess !== 'shared' && body.fileAccess !== 'isolated') return json(res, 400, { error: 'invalid file access' });
       let project = store.projects.create(name, auth.userId)!;
-      if (body.prompt !== undefined || body.memoryMode !== undefined) project = store.projects.update(project.id, { prompt: body.prompt as string | undefined, memoryMode: body.memoryMode as 'shared' | 'isolated' | undefined }, auth.userId) as ProjectRow;
+      if (body.prompt !== undefined || body.memoryMode !== undefined || body.fileAccess !== undefined) project = store.projects.update(project.id, { prompt: body.prompt as string | undefined, memoryMode: body.memoryMode as 'shared' | 'isolated' | undefined, fileAccess: body.fileAccess as 'shared' | 'isolated' | undefined }, auth.userId) as ProjectRow;
       return json(res, 200, { project: projectView(project) } satisfies ProjectReply);
     } },
     { method: 'PATCH', path: /^\/api\/projects\/([\w.-]+)$/, feature: FEATURE.FOLDERS, handle: async ({ req, res, auth, params: [id] }) => {
@@ -54,7 +55,8 @@ export function libraryRoutes({ runs, store }: Pick<RouteDeps, 'runs' | 'store'>
       if (body.name !== undefined && (typeof body.name !== 'string' || !body.name.trim())) return json(res, 400, { error: 'project name cannot be blank' });
       if (body.prompt !== undefined && typeof body.prompt !== 'string') return json(res, 400, { error: 'prompt must be text' });
       if (body.memoryMode !== undefined && body.memoryMode !== 'shared' && body.memoryMode !== 'isolated') return json(res, 400, { error: 'invalid memory mode' });
-      const project = store.projects.update(id, { name: body.name as string | undefined, prompt: body.prompt as string | undefined, memoryMode: body.memoryMode as 'shared' | 'isolated' | undefined }, auth.userId);
+      if (body.fileAccess !== undefined && body.fileAccess !== 'shared' && body.fileAccess !== 'isolated') return json(res, 400, { error: 'invalid file access' });
+      const project = store.projects.update(id, { name: body.name as string | undefined, prompt: body.prompt as string | undefined, memoryMode: body.memoryMode as 'shared' | 'isolated' | undefined, fileAccess: body.fileAccess as 'shared' | 'isolated' | undefined }, auth.userId);
       if (project === 'taken') return json(res, 409, { error: 'there is already a project with that name' });
       if (!project) return json(res, 404, { error: 'no such project' });
       return json(res, 200, { project: projectView(project) } satisfies ProjectReply);

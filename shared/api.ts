@@ -10,10 +10,10 @@
  * next touched.
  */
 import type { CacheMode, CacheTtl, ReasoningReplay, RoleModelSettingKey, RoleSettingKey, ThinkingChoice, ThinkingSend, ToolApproval } from './settings.ts';
-import type { FileKind, FileSource, FileStatus, MemoryMode, PageStatus, ReadMode } from './files.ts';
+import type { FileKind, FileSource, FileStatus, FileAccess, MemoryMode, PageStatus, ReadMode } from './files.ts';
 
 /** GET/POST /api/projects; PATCH/DELETE /api/projects/:id (DELETE ?files=delete|move). Feature: FOLDERS. */
-export interface ProjectInfo { id: string; name: string; memoryMode: MemoryMode; prompt: string; chatCount: number; fileCount: number }
+export interface ProjectInfo { id: string; name: string; memoryMode: MemoryMode; fileAccess: FileAccess; prompt: string; chatCount: number; fileCount: number }
 export interface ProjectsReply { projects: ProjectInfo[] }
 export interface ProjectReply { project: ProjectInfo }
 

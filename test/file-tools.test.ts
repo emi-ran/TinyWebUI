@@ -12,6 +12,7 @@ import { createLibrary } from '../server/files/library.ts';
 import { createFileProcessing } from '../server/files/processing.ts';
 import { createRemoteEmbedder } from '../server/retrieval/embedding.ts';
 import { toolExecutor } from '../server/chat/tool_executor.ts';
+import { callReadDocument } from '../server/tools/document_tool.ts';
 import { callFileTool, fileToolDefs } from '../server/tools/file_tools.ts';
 
 test('file tools apply project and user visibility to lists, search and every id operation', async () => {
@@ -73,12 +74,21 @@ test('shared projects and Space are visible with the current project ranked firs
     for (const [projectId, name] of [[null, 'space'], [other.id, 'other'], [own.id, 'own']] as const) {
       await library.save(Readable.from([`needle ${name}`]), { projectId, name: `${name}.txt`, mime: 'text/plain', kind: 'text', source: 'upload' }, null);
     }
+    const outsideChat = store.chats.create({}, null)!;
+    const outsideDoc = store.documents.add(outsideChat.id, { filename: 'outside.txt', content: 'private outside text' });
+    assert.equal(await callFileTool('search_files', { query: '' }, ctx), await callFileTool('list_files', {}, ctx));
     for (const [name, args] of [['list_files', {}], ['search_files', { query: 'needle' }]] as const) {
       const result = await callFileTool(name, args, ctx);
       assert.ok(result.indexOf('own.txt') < result.indexOf('space.txt'));
       assert.ok(result.indexOf('own.txt') < result.indexOf('other.txt'));
       assert.match(result, /space.txt/); assert.match(result, /other.txt/);
+      assert.match(result, /own.txt[^\n]*project file/); assert.match(result, /space.txt[^\n]*outside project/);
     }
+    const outsideFile = store.files.list(null, null)[0];
+    store.projects.update(own.id, { fileAccess: 'isolated' }, null);
+    assert.doesNotMatch(await callFileTool('list_files', {}, ctx), /space.txt|other.txt|outside.txt/);
+    assert.match(await callFileTool('read_file_pages', { file_id: outsideFile.id, from: 1, to: 1 }, ctx), /not accessible/);
+    assert.match(await callReadDocument({ document_id: outsideDoc.id }, ctx), /does not belong/);
   } finally { await processing.close(); store.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

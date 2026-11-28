@@ -385,7 +385,7 @@ const SUPERSEDE_CLEANUP = `
  * database. Stored in SQLite's user_version, so deployments can see where a
  * file stands and run migrations deliberately (`tinywebui migrate`).
  */
-export const SCHEMA_VERSION = 22;
+export const SCHEMA_VERSION = 23;
 
 /**
  * Adds a column if it isn't already there. `CREATE TABLE IF NOT EXISTS` is a
@@ -477,6 +477,7 @@ export function migrate(db: DatabaseSync, { fresh }: { fresh: boolean }): void {
     ensureColumn(db, 'folders', 'prompt', "TEXT NOT NULL DEFAULT ''");
     ensureColumn(db, 'folders', 'id', 'TEXT');
     ensureColumn(db, 'folders', 'memory_mode', "TEXT NOT NULL DEFAULT 'shared' CHECK(memory_mode IN ('shared', 'isolated'))");
+    ensureColumn(db, 'folders', 'file_access', "TEXT NOT NULL DEFAULT 'shared' CHECK(file_access IN ('shared', 'isolated'))");
     db.exec(`
     UPDATE folders AS f SET prompt = COALESCE((SELECT group_concat(prompt, char(10) || char(10)) FROM
       (SELECT DISTINCT x.prompt AS prompt FROM folders x

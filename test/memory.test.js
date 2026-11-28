@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, ALL_USERS } from '../server/store/index.ts';
-import { callMemory, MEMORY_RECALL, MEMORY_SAVE, MEMORY_UPDATE } from '../server/tools/memory_tool.ts';
+import { callMemory, MEMORY_RECALL, MEMORY_LIST, MEMORY_SAVE, MEMORY_UPDATE, promptProfiles } from '../server/tools/memory_tool.ts';
 import { ProfileBudgetError } from '../server/store/memory.ts';
 import { buildBackup, importBackup, BackupError } from '../server/transfer/backup.ts';
 import { DEFAULTS, configProblems } from '../server/config/config.ts';
@@ -182,4 +182,19 @@ test('profile limit config validates its range and integer values', () => {
   assert.equal(DEFAULTS.profileMemoryLimit, 16000);
   for (const value of [1000, 16000, 100000]) assert.deepEqual(configProblems({ profileMemoryLimit: value }), []);
   for (const value of [999, 100001, 1000.5, '16000']) assert.ok(configProblems({ profileMemoryLimit: value }).some((p) => p.includes('profileMemoryLimit')));
+});
+
+test('chat recall omits only profile facts provided in its prompt', async () => {
+  const store = fixture();
+  try {
+    const old = store.memories.save('old fact', 'profile', 'alice', { createdAt: 1 }).memory;
+    const late = store.memories.save('new fact', 'profile', 'alice', { createdAt: 3 }).memory;
+    const episode = store.memories.save('past event', 'episodic', 'alice', { createdAt: 1 }).memory;
+    const chat = store.chats.create({ title: 'test', createdAt: 2 }, 'alice');
+    const snapshot = { cutoff: 2, ids: promptProfiles(store.memories.visible('alice', null), 2).map(m => m.id) };
+    const ctx = { store, userId: 'alice', chatId: chat.id, budget: 1, promptProfiles: snapshot };
+    assert.deepEqual(new Set(JSON.parse(await callMemory(MEMORY_RECALL, {}, ctx)).memories.map(m => m.id)), new Set([late.id, episode.id]));
+    assert.ok(JSON.parse(await callMemory(MEMORY_LIST, {}, ctx)).memories.some(m => m.id === old.id));
+    assert.ok(JSON.parse(await callMemory(MEMORY_RECALL, {}, { store, userId: 'alice', budget: 1 })).memories.some(m => m.id === old.id));
+  } finally { store.close(); }
 });
