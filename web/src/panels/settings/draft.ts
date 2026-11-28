@@ -138,6 +138,7 @@ export function fromConfig(cfg: ConfigReply): Draft {
     embeddingSearch: String(cfg.embeddingSearch === true),
     embeddingMemory: String(cfg.embeddingMemory === true),
     memoryEnabled: String(cfg.memoryEnabled === true),
+    profileMemoryLimit: str(cfg.profileMemoryLimit, '16000'),
     imageSize: str(cfg.imageSize, 'auto'),
     imageQuality: str(cfg.imageQuality, 'auto'),
     imageBackground: str(cfg.imageBackground, 'auto'),
@@ -287,6 +288,7 @@ export function buildPatch(d: Draft, { admin, lockedKeys }: { admin: boolean, lo
       embeddingSearch: f.embeddingSearch === 'true',
       embeddingMemory: f.embeddingMemory === 'true',
       memoryEnabled: f.memoryEnabled === 'true',
+      profileMemoryLimit: Number(f.profileMemoryLimit),
       // The top-level endpoint only while it is shown; saving it otherwise
       // would bring the card back with nothing on it.
       ...(d.defaultEndpoint ? { baseUrl: (f.baseUrl || '').trim(), ...(f.apiKey ? { apiKey: f.apiKey } : {}) } : {}),

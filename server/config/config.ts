@@ -70,6 +70,7 @@ export interface Config {
   embeddingSearch: boolean;
   embeddingMemory: boolean;
   memoryEnabled: boolean;
+  profileMemoryLimit: number;
   imageSize: typeof IMAGE_SIZES[number];
   imageQuality: typeof IMAGE_QUALITIES[number];
   imageBackground: typeof IMAGE_BACKGROUNDS[number];
@@ -225,6 +226,7 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   embeddingSearch: false,
   embeddingMemory: false,
   memoryEnabled: false,
+  profileMemoryLimit: 16000,
   imageSize: 'auto',
   imageQuality: 'auto',
   imageBackground: 'auto',
@@ -711,6 +713,10 @@ export function configProblems(raw: Record<string, any>): string[] {
       continue;
     }
     if (!(key in DEFAULTS)) continue;
+    if (key === 'profileMemoryLimit') {
+      if (!(Number.isInteger(value) && value >= 1000 && value <= 100000)) problems.push('profileMemoryLimit must be a whole number from 1000 to 100000');
+      continue;
+    }
     if (key === 'compactionMaxTokens') {
       if (!(Number.isInteger(value) && value >= 256)) problems.push('compactionMaxTokens must be a whole number >= 256');
       continue;
@@ -746,7 +752,7 @@ export const WRITABLE = new Set([
   'liveModel', 'liveBaseUrl', 'liveApiKey', 'liveVoice', 'liveInstructions',
   'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb',
   'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey',
-  'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled',
+  'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled', 'profileMemoryLimit',
   'cacheTtl', 'cacheMode', 'compactThreshold', 'keepTurns', 'maxInlineChars',
   'compactMinSaved', 'maxTurnChars', 'maxHistoryTokens', 'timezone', 'theme',
   'toolApproval', 'confirmTools', 'autoApproveTools', 'disabledTools',

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { api } from '../../core/api.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
+import Icon from '../../ui/Icon.vue';
 import type { MemoriesReply, MemoryReply, MemoriesDeletedReply, MemoryKind, MemoryView } from '../../../../shared/api.ts';
+
+const KIND_LABEL: Record<MemoryKind, string> = { profile: 'Profile', episodic: 'Episodic' };
 
 const memories = ref<MemoryView[]>([]);
 const loading = ref(false);
@@ -12,6 +15,15 @@ const error = ref('');
 const editing = ref<string | null>(null);
 const content = ref('');
 const kind = ref<MemoryKind>('episodic');
+const filter = ref<MemoryKind | 'all'>('all');
+
+const shown = computed(() => filter.value === 'all' ? memories.value : memories.value.filter((item) => item.kind === filter.value));
+const filters = computed(() => (['all', 'profile', 'episodic'] as const).map((key) => ({
+  key,
+  label: key === 'all' ? 'All' : KIND_LABEL[key],
+  n: key === 'all' ? memories.value.length : memories.value.filter((item) => item.kind === key).length,
+})));
+const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 async function load() {
   loading.value = true;
@@ -22,6 +34,10 @@ async function load() {
 }
 const { isOpen } = usePanel(PANEL.MEMORY, { onOpen: load });
 
+function show(key: MemoryKind | 'all') {
+  filter.value = key;
+  editing.value = null;
+}
 function edit(memory: MemoryView) {
   editing.value = memory.id;
   content.value = memory.content;
@@ -48,6 +64,7 @@ async function remove(memory?: MemoryView) {
     await api.del<MemoriesDeletedReply>(memory ? `/api/memories/${encodeURIComponent(memory.id)}` : '/api/memories');
     memories.value = memory ? memories.value.filter((item) => item.id !== memory.id) : [];
     if (!memory || editing.value === memory.id) editing.value = null;
+    if (!memories.value.length) filter.value = 'all';
   } catch (err) { error.value = `Couldn't delete memories: ${err.message}`; }
   finally { busy.value = false; }
 }
@@ -57,33 +74,75 @@ async function remove(memory?: MemoryView) {
   <section :id="PANEL.MEMORY" class="set-panel" :class="{ open: isOpen }" aria-label="Memory">
     <div class="panel-head"><h2>Memory</h2></div>
     <div class="settings-content">
-      <section class="set-group">
-        <header><h3>Your memories</h3><p>Review what the assistant remembers about you. Profile memories are included in every recall.</p></header>
-        <div v-if="memories.length" class="page-toolbar"><button type="button" :disabled="busy" @click="remove()">Delete all memories</button></div>
-        <p v-if="error" role="alert">{{ error }}</p>
-        <p v-if="loading" role="status">Loading memoriesâ€¦</p>
-        <p v-else-if="!memories.length && !error">No memories yet.</p>
-        <div v-for="memory in memories" :key="memory.id" class="memory-entry">
-          <template v-if="editing === memory.id">
-            <div class="set-grid">
-              <div class="span-2"><label :for="`memory-content-${memory.id}`">Memory</label><textarea :id="`memory-content-${memory.id}`" v-model="content" rows="3" :disabled="busy" /></div>
-              <div><label :for="`memory-kind-${memory.id}`">Kind</label><select :id="`memory-kind-${memory.id}`" v-model="kind" :disabled="busy"><option value="profile">Profile</option><option value="episodic">Episodic</option></select></div>
-            </div>
-            <div class="memory-actions"><button type="button" :disabled="busy" @click="editing = null">Cancel</button><button type="button" :disabled="busy" @click="save(memory)">Save memory</button></div>
-          </template>
-          <template v-else>
-            <p class="memory-content">{{ memory.content }}</p>
-            <small>{{ memory.kind === 'profile' ? 'Profile' : 'Episodic' }}<template v-if="memory.projectName"> · {{ memory.projectName }}</template></small>
-            <div class="memory-actions"><button type="button" :disabled="busy" @click="edit(memory)">Edit</button><button type="button" :disabled="busy" @click="remove(memory)">Delete</button></div>
-          </template>
+      <div v-if="memories.length" class="page-toolbar memory-toolbar">
+        <div class="adm-filters" role="group" aria-label="Show">
+          <button v-for="item in filters" :key="item.key" type="button" class="adm-filter" :class="{ active: filter === item.key }" :aria-pressed="filter === item.key" @click="show(item.key)">
+            <span>{{ item.label }}</span><span class="adm-count">{{ item.n }}</span>
+          </button>
         </div>
+      </div>
+      <section class="set-group">
+        <header><h3>Your memories</h3><p>What the assistant remembers about you. Profile memories are included in every recall.</p></header>
+        <p v-if="error" class="long-err" role="alert">{{ error }}</p>
+        <p v-if="loading && !memories.length" class="empty" role="status">Loading memories…</p>
+        <p v-else-if="!memories.length && !error" class="empty">No memories yet.</p>
+        <p v-else-if="memories.length && !shown.length" class="empty">No {{ filter }} memories.</p>
+        <!-- Keyed by the filter: a new filter swaps the list at once; only a deleted entry fades out. -->
+        <TransitionGroup :key="filter" tag="ul" name="memory" class="memory-list">
+          <li v-for="memory in shown" :key="memory.id" class="memory-entry" :class="{ editing: editing === memory.id }">
+            <form v-if="editing === memory.id" class="memory-form" @submit.prevent="save(memory)" @keydown.esc.stop.prevent="editing = null">
+              <textarea v-model="content" rows="3" aria-label="Memory text" :disabled="busy" />
+              <div class="memory-form-foot">
+                <select v-model="kind" aria-label="Kind" :disabled="busy"><option value="profile">Profile</option><option value="episodic">Episodic</option></select>
+                <button type="button" :disabled="busy" @click="editing = null">Cancel</button>
+                <button type="submit" class="primary" :disabled="busy">Save memory</button>
+              </div>
+            </form>
+            <template v-else>
+              <div class="memory-text">
+                <p>{{ memory.content }}</p>
+                <small>
+                  <span class="chip" :class="{ 'chip-default': memory.kind === 'profile' }">{{ KIND_LABEL[memory.kind] }}</span>
+                  <span v-if="memory.projectName">{{ memory.projectName }}</span>
+                  <span>{{ day(memory.updatedAt) }}</span>
+                </small>
+              </div>
+              <div class="memory-actions">
+                <button type="button" class="icon-btn" aria-label="Edit memory" title="Edit" :disabled="busy" @click="edit(memory)"><Icon name="edit" /></button>
+                <button type="button" class="icon-btn memory-delete" aria-label="Delete memory" title="Delete" :disabled="busy" @click="remove(memory)"><Icon name="trash" /></button>
+              </div>
+            </template>
+          </li>
+        </TransitionGroup>
       </section>
+      <div v-if="memories.length" class="set-foot"><button type="button" class="danger" :disabled="busy" @click="remove()">Delete all memories</button></div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.memory-entry { padding: 1rem 0; border-top: 1px solid var(--line); }
-.memory-content { white-space: pre-wrap; overflow-wrap: anywhere; }
-.memory-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.memory-toolbar { width: min(46rem, 100%); margin: .75rem 0 0; }
+.memory-list { list-style: none; margin: 0 -.5rem; padding: 0; animation: memory-in .18s ease-out; }
+.memory-entry {
+  display: flex; align-items: flex-start; gap: .75rem; padding: .625rem .5rem;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); transition: background-color .15s ease;
+}
+.memory-entry:first-child { border-top: 0; }
+.memory-entry:hover:not(.editing) { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.memory-text { flex: 1; min-width: 0; }
+.memory-text p { margin: 0; font-size: var(--fs-small); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-text small { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .625rem; margin-top: .375rem; }
+.memory-actions { display: flex; flex: none; gap: .125rem; }
+.memory-delete:hover { color: var(--err); }
+.memory-form { flex: 1; min-width: 0; animation: memory-in .18s ease-out; }
+.memory-form textarea { width: 100%; field-sizing: content; min-height: 5rem; max-height: 40vh; font-size: var(--fs-small); line-height: 1.5; }
+.memory-form-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }
+.memory-form-foot select { width: auto; margin-right: auto; }
+.memory-leave-active { transition: opacity .18s ease; }
+.memory-leave-to { opacity: 0; }
+@keyframes memory-in { from { opacity: 0; transform: translateY(-.25rem); } }
+@media (prefers-reduced-motion: reduce) {
+  .memory-entry, .memory-leave-active { transition: none; }
+  .memory-list, .memory-form { animation: none; }
+}
 </style>

@@ -82,7 +82,7 @@ export class Store {
    * SCHEMA_VERSION instead of upgrading it on open; a brand-new file is
    * always created at the current version.
    */
-  constructor(path: string, { migrate = true } = {}) {
+  constructor(path: string, { migrate = true, profileMemoryLimit }: { migrate?: boolean; profileMemoryLimit?: () => number } = {}) {
     if (path !== ':memory:') {
       mkdirSync(dirname(path), { recursive: true });
       ownerOnly(path);
@@ -112,7 +112,7 @@ export class Store {
     this.search = new SearchStore(db);
     this.users = new UserStore(db);
     this.themes = new ThemeStore(db);
-    this.memories = new MemoryStore(db);
+    this.memories = new MemoryStore(db, profileMemoryLimit);
     this.files = new FileStore(db, (id, userId) => this.projects.get(id, userId) !== null, this.embeddings, this.documents, this.messages);
     this.projects = new ProjectStore(db, { chats: this.chats, files: this.files, memories: this.memories });
   }

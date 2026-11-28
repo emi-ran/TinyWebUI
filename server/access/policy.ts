@@ -93,7 +93,7 @@ export const FILE_ONLY = new Set([
  * sees (the default theme): in a multi-user deployment only an admin may send
  * these, whatever features a role has.
  */
-export const SECRET_PATCH_KEYS = new Set(['liveBaseUrl', 'liveApiKey', 'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb', 'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey', 'baseUrl', 'apiKey', 'imageBaseUrl', 'imageApiKey', 'transcriptionBaseUrl', 'transcriptionApiKey', 'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled', 'models', 'connectors', 'theme']);
+export const SECRET_PATCH_KEYS = new Set(['liveBaseUrl', 'liveApiKey', 'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb', 'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey', 'baseUrl', 'apiKey', 'imageBaseUrl', 'imageApiKey', 'transcriptionBaseUrl', 'transcriptionApiKey', 'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled', 'profileMemoryLimit', 'models', 'connectors', 'theme']);
 
 // Never logged, never fingerprinted as values, never sent to a browser.
 export const SECRET_KEYS = new Set(['liveApiKey', 'r2AccessKeyId', 'r2SecretAccessKey', 'documentModelApiKey', 'apiKey', 'imageApiKey', 'transcriptionApiKey', 'embeddingApiKey', 'authPassword', 'sessionSecret', 'googleClientSecret']);

@@ -13,10 +13,9 @@ const PROJECTED = `SELECT m.id, m.content, m.kind, m.created_at, m.updated_at,
 const projected = (row: ProjectedRow): MemoryWithProject => ({ ...view(row), projectId: row.projectId, projectName: row.projectName });
 const view = (row: Row): Memory => ({ id: row.id, content: row.content, kind: row.kind, createdAt: row.created_at, updatedAt: row.updated_at });
 // Serialized profile array in UTF-16 code units, including JSON punctuation.
-// The default 8000-character tool budget leaves roughly half for episodes.
-export const PROFILE_BUDGET = 4000;
+export const PROFILE_BUDGET = 16000;
 export class ProfileBudgetError extends Error {
-  constructor() { super(`Profile memory limit (${PROFILE_BUDGET} serialized characters) exceeded; shorten or remove profile memories first.`); }
+  constructor(limit: number) { super(`Profile memory limit (${limit} serialized characters) exceeded; shorten or remove profile memories first.`); }
 }
 const profileSize = (memories: Memory[]) => JSON.stringify(memories.filter((m) => m.kind === 'profile')).length;
 // The unauthenticated installation owns only unowned memories, never every account's memories.
@@ -28,7 +27,8 @@ function similar(a: string, b: string): boolean {
 
 export class MemoryStore {
   db: DatabaseSync;
-  constructor(db: DatabaseSync) { this.db = db; }
+  profileLimit: () => number;
+  constructor(db: DatabaseSync, profileLimit: () => number = () => PROFILE_BUDGET) { this.db = db; this.profileLimit = profileLimit; }
   claimUnowned(userId: string): void {
     this.db.prepare('UPDATE memories SET user_id = ? WHERE user_id IS NULL').run(userId);
     this.db.prepare('UPDATE memory_imports SET user_id = ? WHERE user_id IS NULL').run(userId);
@@ -69,7 +69,8 @@ export class MemoryStore {
   private checkProfileBudget(before: Memory[], after: Memory[]): void {
     const previous = profileSize(before), next = profileSize(after);
     // Existing installations may already be over quota; permit changes that reduce it.
-    if (next > PROFILE_BUDGET && next > previous) throw new ProfileBudgetError();
+    const limit = this.profileLimit();
+    if (next > limit && next > previous) throw new ProfileBudgetError(limit);
   }
   save(content: string, kind: MemoryKind, userId: Scope, metadata?: { id?: string; createdAt?: number; updatedAt?: number; projectId?: string | null }): { memory: Memory; duplicate: boolean } {
     const memories = this.visible(userId, metadata?.projectId ?? null);

@@ -15,6 +15,7 @@ import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
 import Modal from '../../ui/Modal.vue';
 import Switch from '../../ui/Switch.vue';
+import { sizeText } from '../../core/size.ts';
 import type { FullBackupInfo, FullRestoreQueued, FullRestoreStatus, ImportReply } from '../../../../shared/api.ts';
 
 
@@ -26,8 +27,7 @@ const restoreInput = ref<HTMLInputElement>(), restoreBusy = ref(false), restoreE
 const confirmRestore = ref(false), pending = ref<FullRestoreStatus['pending']>(null);
 const passwordValid = computed(() => fullPassword.value.length >= 8 && fullPassword.value.length <= 1024 && fullPassword.value === fullRepeat.value);
 const includeFiles = ref(true), fullInfo = ref<FullBackupInfo | null>(null);
-const GIB = 1024 * 1024 * 1024, MIB = 1024 * 1024;
-const sizeText = (n: number) => n < 1024 ? `${n} B` : n < MIB ? `${(n / 1024).toFixed(1)} KB` : n < GIB ? `${(n / MIB).toFixed(1)} MB` : `${(n / GIB).toFixed(1)} GB`;
+const GIB = 1024 * 1024 * 1024;
 const backupBytes = computed(() => fullInfo.value ? fullInfo.value.otherBytes + (includeFiles.value ? fullInfo.value.fileBytes : 0) : null);
 const fileNote = computed(() => fullInfo.value ? `${plural(fullInfo.value.fileCount, 'file')} · ${sizeText(fullInfo.value.fileBytes)}` : '—');
 const sizeWarning = computed(() => {

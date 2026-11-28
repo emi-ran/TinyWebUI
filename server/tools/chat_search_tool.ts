@@ -62,7 +62,8 @@ function clip(text: unknown, max: number) {
 export async function callSearchChats(args: ToolArgs, { store, retrieval, chatId, timeZone, budget = 8000, includeLibrary = true }:
   Pick<ToolContext, 'store' | 'chatId'> & { retrieval: Retrieval; timeZone?: string; budget?: number; includeLibrary?: boolean }): Promise<string> {
   const query = String(args?.query || '').trim();
-  const after = args.after, before = args.before;
+  // Many models fill an optional field they are not using with '' or null.
+  const after = args.after || undefined, before = args.before || undefined;
   if ((after !== undefined && !validDay(after)) || (before !== undefined && !validDay(before))) return 'Error: dates must be valid YYYY-MM-DD values.';
   if (after && before && after > before) return 'Error: after must not be later than before.';
   if (!query && !after && !before) return 'Error: query or a date is required.';

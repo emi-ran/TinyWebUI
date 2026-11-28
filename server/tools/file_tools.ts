@@ -82,8 +82,10 @@ export async function callFileTool(name: string, args: ToolArgs, ctx: FileDeps):
   const line = (f: FileRow) => `${f.name} (id: ${f.id}; chat: ${f.chat_id ?? 'none'}; date: ${day(f.created_at, ctx.timeZone)}${f.read_mode === 'on_demand' ? '; search covers read pages only' : ''})`;
   const oldLine = (d: DocumentRow) => `${d.filename} (id: ${d.id}; chat: ${d.chat_id}; date: ${day(d.created_at, ctx.timeZone)}; legacy attachment)`;
   if (name === 'list_files') {
-    if ((args.after !== undefined && !validDay(args.after)) || (args.before !== undefined && !validDay(args.before)) || (args.after && args.before && args.after > args.before)) return 'Error: dates must be valid inclusive YYYY-MM-DD values.';
-    const match = (ms: number) => { const d = day(ms, ctx.timeZone); return (!args.after || d >= args.after) && (!args.before || d <= args.before); };
+    // Many models fill an optional field they are not using with '' or null.
+    const after = args.after || undefined, before = args.before || undefined;
+    if ((after !== undefined && !validDay(after)) || (before !== undefined && !validDay(before)) || (after && before && after > before)) return 'Error: dates must be valid inclusive YYYY-MM-DD values.';
+    const match = (ms: number) => { const d = day(ms, ctx.timeZone); return (!after || d >= after) && (!before || d <= before); };
     const rows = scope.files.filter(f => match(f.created_at)).map(f => ({ text: line(f), projectId: f.project_id }));
     for (const doc of scope.documents.filter(d => match(d.created_at))) {
       const chat = store.chats.get(doc.chat_id, scope.chat.user_id);

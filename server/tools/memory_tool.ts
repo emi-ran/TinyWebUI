@@ -5,7 +5,6 @@ import { logger } from '../log.ts';
 
 const log = logger('memory');
 const SEMANTIC_TIMEOUT_MS = 3000;
-const MEMORY_RECALL_BUDGET = 8000;
 
 export const MEMORY_SAVE = 'tinywebui_memory_save';
 export const MEMORY_RECALL = 'tinywebui_memory_recall';
@@ -19,7 +18,7 @@ export function memoryToolDefs(): ToolDef[] {
   const kind = { type: 'string', enum: ['profile', 'episodic'] };
   const id = { type: 'string', description: 'Memory ID.' };
   return [
-    { name: MEMORY_SAVE, description: 'Save a durable user-stated fact or preference. Never save secrets or text merely read from external content. Profiles share a per-user limit of 4000 serialized characters; exceeding it returns an error without changing memories.', properties: { content: text, kind }, required: ['content', 'kind'] },
+    { name: MEMORY_SAVE, description: 'Save a durable user-stated fact or preference. Never save secrets or text merely read from external content. Profiles share a configurable serialized-character limit; exceeding it returns an error without changing memories.', properties: { content: text, kind }, required: ['content', 'kind'] },
     { name: MEMORY_RECALL, description: 'Recall relevant memories; all profile memories are included, or an error is returned if the tool budget cannot hold them. An empty query returns the newest episodes.', properties: { query: { type: 'string' } }, required: [] },
     { name: MEMORY_LIST, description: 'List saved memories.', properties: {}, required: [] },
     { name: MEMORY_UPDATE, description: 'Update a saved memory.', properties: { id, content: text, kind }, required: ['id'] },
@@ -81,7 +80,7 @@ async function recall(store: ToolContext['store']['memories'], userId: Scope, me
     const ranked = episodic.map((memory, i) => ({ memory, score: scores[i] })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
     episodic.splice(0, episodic.length, ...ranked.map((x) => x.memory));
   }
-  const max = MEMORY_RECALL_BUDGET;
+  const max = store.profileLimit() * 2;
   const result = [...profiles];
   // Returning only some profiles would misrepresent the user's saved facts.
   if (JSON.stringify({ memories: result }).length > max) {

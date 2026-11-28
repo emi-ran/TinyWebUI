@@ -452,6 +452,7 @@ export function configSchema() {
       'x-change': FILE_ONLY.has(k) ? 'file-only' : WRITABLE.has(k) ? 'editable (UI writes it back here)' : 'file-only'
     };
   }
+  properties.profileMemoryLimit = { type: 'integer', minimum: 1000, maximum: 100000, default: 16000, 'x-change': 'editable (UI writes it back here)' };
   properties.authMode = { enum: ['local', 'multiuser', 'trusted-header'], 'x-change': 'file-only' };
   properties.toolApproval = { enum: TOOL_APPROVALS, 'x-change': 'editable (UI writes it back here)' };
   properties.imageSize = { enum: IMAGE_SIZES, 'x-change': 'editable (UI writes it back here)' };
