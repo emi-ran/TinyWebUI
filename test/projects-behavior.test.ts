@@ -79,6 +79,7 @@ test('date range uses the turn time zone and lists attached document ids', async
     assert.match(await callSearchChats({ query: 'needle', after: '2026-03-02', before: '2026-03-02' }, ctx), /boundary/);
     assert.doesNotMatch(await callSearchChats({ after: '2026-03-01', before: '2026-03-01' }, ctx), /boundary/);
     assert.match(await callSearchChats({ after: '2026-02-30' }, ctx), /Error/);
+    assert.match(await callSearchChats({ query: 'needle', after: '', before: null }, ctx), /boundary/);
   } finally { store.close(); }
 });
 

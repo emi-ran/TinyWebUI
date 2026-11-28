@@ -178,6 +178,7 @@ export interface ConfigReply {
   embeddingSearch?: boolean;
   embeddingMemory?: boolean;
   memoryEnabled?: boolean;
+  profileMemoryLimit?: number;
   /** Admin-only explanation when retrieval has fallen back to keyword search. */
   retrievalStatus?: string | null;
   imageSize?: string;

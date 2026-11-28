@@ -35,6 +35,7 @@ test('file tools apply project and user visibility to lists, search and every id
     const outside = ctx(shared.id, 'alice'), privateCtx = ctx(inside.id, 'alice'), bob = ctx(other.id, 'bob');
     const list = await callFileTool('list_files', {}, outside);
     assert.match(list, /shared.txt/); assert.doesNotMatch(list, /private.txt|other.txt|old.txt/);
+    assert.equal(await callFileTool('list_files', { after: '', before: null }, outside), list);
     const search = await callFileTool('search_files', { query: 'needle' }, privateCtx);
     assert.match(search, /private content/); assert.match(search, /legacy content/); assert.doesNotMatch(search, /shared content|other content/);
     for (const name of ['file_outline', 'read_file_pages', 'view_file_page', 'summarize_file_section']) {

@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Store, ALL_USERS } from '../server/store/index.ts';
 import { callMemory, MEMORY_RECALL, MEMORY_SAVE, MEMORY_UPDATE } from '../server/tools/memory_tool.ts';
-import { PROFILE_BUDGET, ProfileBudgetError } from '../server/store/memory.ts';
+import { ProfileBudgetError } from '../server/store/memory.ts';
 import { buildBackup, importBackup, BackupError } from '../server/transfer/backup.ts';
+import { DEFAULTS, configProblems } from '../server/config/config.ts';
+
+const PROFILE_BUDGET = 4000;
 
 function fixture() {
-  const store = new Store(':memory:');
+  const store = new Store(':memory:', { profileMemoryLimit: () => PROFILE_BUDGET });
   store.users.ensureOwner('alice'); store.users.ensureOwner('bob');
   return store;
 }
@@ -161,4 +164,22 @@ test('backup restores similar but distinct memories without losing either', () =
     assert.equal(store.memories.list('bob').length, 2);
     assert.equal(store.memories.get(original.id, 'alice').content, 'Likes tea');
   } finally { store.close(); }
+});
+
+test('profile limit changes take effect on save and recall', async () => {
+  let limit = 1000;
+  const store = new Store(':memory:', { profileMemoryLimit: () => limit });
+  try {
+    store.memories.save('a'.repeat(800), 'profile', null);
+    assert.throws(() => store.memories.save('b'.repeat(800), 'profile', null), ProfileBudgetError);
+    limit = 3000;
+    store.memories.save('b'.repeat(800), 'profile', null);
+    assert.equal(JSON.parse(await callMemory(MEMORY_RECALL, {}, { store, userId: null, budget: 1 })).memories.length, 2);
+  } finally { store.close(); }
+});
+
+test('profile limit config validates its range and integer values', () => {
+  assert.equal(DEFAULTS.profileMemoryLimit, 16000);
+  for (const value of [1000, 16000, 100000]) assert.deepEqual(configProblems({ profileMemoryLimit: value }), []);
+  for (const value of [999, 100001, 1000.5, '16000']) assert.ok(configProblems({ profileMemoryLimit: value }).some((p) => p.includes('profileMemoryLimit')));
 });

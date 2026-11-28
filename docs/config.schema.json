@@ -146,6 +146,13 @@
       "type": "boolean",
       "x-change": "editable (UI writes it back here)"
     },
+    "profileMemoryLimit": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 100000,
+      "default": 16000,
+      "x-change": "editable (UI writes it back here)"
+    },
     "imageSize": {
       "enum": [
         "auto",

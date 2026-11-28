@@ -3,12 +3,14 @@
 
    A night sky seen from orbit: a dark limb along the bottom edge, three tilted
    orbits to the upper right with a satellite on each, a shooting star now and
-   then, and a starfield that twinkles, glints and parallaxes with the pointer.
+   then, and a starfield that drifts, twinkles, glints and parallaxes with the
+   pointer.
 
    The foreground is the Peyk craft itself, the app's logo come alive: a coral
-   centre, an open ring, and a moon riding the gap in it. It flies between the
-   places the app is in (above the composer, the margin beside the transcript,
-   the window edge) and it keeps away from the cursor.
+   centre, an open ring, and a moon riding the gap in it. It hovers above the
+   composer on a fresh chat and in the margin beside a transcript, and now and
+   then flies one slow loop. It does not react to messages: motion beside the
+   text pulls the eye off it.
 
    Everything it needs from the app arrives through ctx: mode, anchors, words,
    pointer. Nothing here queries the page or writes to its DOM.
@@ -22,8 +24,6 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
 const MAX_STARS = 280;
-const MAX_RINGS = 12;
-const MAX_SPARKS = 90;
 const MAX_WORD_GLINTS = 2;
 const MAX_CONSTELLATION = 12;
 const MAX_SPECKS = 60;
@@ -34,9 +34,13 @@ const DEPTH_RADIUS = [[0.6, 1.0], [0.9, 1.45], [1.2, 2.0]];
 const DEPTH_ALPHA = [[0.35, 0.55], [0.5, 0.75], [0.7, 0.95]];
 const CRAFT_R = 22;                                 // ring radius at full size, px
 const CRAFT_GAP = 0.75;                             // half-width of the ring gap, rad
-const SPRING_K = 30;                                // craft pull toward its target
-const SPRING_D = 9.3;                               // craft damping
-const MAX_SPEED = 1200;                             // px/s
+const SPRING_K = 2.2;                               // craft pull toward its resting place
+const SPRING_D = 3;                                 // damping: it settles without bouncing
+const LOOP_SECONDS = 8;                             // how long one occasional loop takes
+const LOOP_EVERY = [35, 70];                        // seconds between loops
+const STAR_DRIFT = [2, 4, 7];                       // px/s, far to near
+const STAR_BLEED = 30;                              // how far past the edges stars wrap
+const SPECK_DRIFT = 0.004;                          // share of the band per second
 
 /* ----------------------------------------------------------- helpers ---- */
 
@@ -130,10 +134,12 @@ function seedOrbits(ctx, small) {
   const cy = ctx.h * 0.3;
   return [0, 1, 2].map((i) => {
     const rx = base * (0.28 + i * 0.16);
+    const lean = -0.55 + i * 0.5 + rand(-0.08, 0.08);
     return {
       cx, cy, rx,
       ry: rx * rand(0.28, 0.4),
-      tilt: -0.55 + i * 0.5 + rand(-0.08, 0.08),
+      lean,
+      tilt: lean,
       a: rand(0.1, 0.2),
       speed: rand(0.05, 0.09) * (Math.random() < 0.5 ? -1 : 1),
       ph: rand(0, TAU),
@@ -147,18 +153,6 @@ function orbitPoint(o, th) {
   const c = Math.cos(o.tilt);
   const s = Math.sin(o.tilt);
   return { x: o.cx + x * c - y * s, y: o.cy + x * s + y * c };
-}
-
-/* A point at distance s along the rectangle's perimeter, clockwise from its
-   top-left corner. */
-function perimeter(s, x0, y0, L, H) {
-  if (s < L) return { x: x0 + s, y: y0 };
-  s -= L;
-  if (s < H) return { x: x0 + L, y: y0 + s };
-  s -= H;
-  if (s < L) return { x: x0 + L - s, y: y0 + H };
-  s -= L;
-  return { x: x0, y: y0 + H - s };
 }
 
 function strokeArc(c, x, y, r, lw, alpha) {
@@ -189,35 +183,20 @@ export function mount() {
   let craftScale = 1;
   let meteor = null;
   let meteorIn = rand(3, 8);
-  let rings = [];
-  let sparks = [];
   let glints = [];
-  let doneFx = false;
-  let wired = false;
+  let glintIn = 4;
 
   const par = { x: 0, y: 0 };
   const craft = {
     init: false,
     x: 0, y: 0, vx: 0, vy: 0,   // spring state
-    ox: 0, oy: 0,               // pointer drift, decays back
     fx: 0, fy: 0,               // where it is drawn
     speed: 0,
     trail: [],                  // recent drawn positions, oldest first
     moonA: 0.6,
-    ringT: 0.5,
-    trailT: 0,
-    glintT: 1.5,
+    loop: -1,                   // progress through a loop, or -1 between loops
+    loopIn: rand(...LOOP_EVERY),
   };
-
-  function addRing(x, y, r1, life, a, col) {
-    if (rings.length >= MAX_RINGS) return;
-    rings.push({ x, y, r0: 4, r1, life, a, col, age: 0 });
-  }
-
-  function addSpark(x, y, vx, vy, life, size, col) {
-    if (sparks.length >= MAX_SPARKS) return;
-    sparks.push({ x, y, vx, vy, life, size, col, age: 0 });
-  }
 
   function spawnMeteor(ctx) {
     const ang = Math.PI * 0.2 + rand(-0.15, 0.15);
@@ -254,13 +233,6 @@ export function mount() {
        rebuilt for the current palette; the starfield is kept unless its count
        has to change, so a resize does not reshuffle the sky. */
     setup(ctx) {
-      if (!wired) {
-        wired = true;
-        ctx.on('mode', (c) => { doneFx = c.mode === 'done'; });
-        ctx.on('pointerdown', (c, p) => {
-          if (!c.reduced) addRing(p.x, p.y, 26, 0.9, 0.6, 'coral');
-        });
-      }
       const small = ctx.w < 720;
       sprites = buildSprites(ctx.pal);
       const n = Math.min(MAX_STARS, Math.round((ctx.w * ctx.h) / 6500 * (small ? 0.55 : 1)));
@@ -299,8 +271,6 @@ export function mount() {
     if (ctx.reduced) {
       meteor = null;
       flare = null;
-      rings = [];
-      sparks = [];
       glints = [];
       return;
     }
@@ -325,19 +295,6 @@ export function mount() {
       if (meteor.age >= meteor.life) meteor = null;
     }
 
-    for (const r of rings) r.age += dt;
-    rings = rings.filter((r) => r.age < r.life);
-
-    const drag = Math.exp(-dt * 2.5);
-    for (const s of sparks) {
-      s.age += dt;
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.vx *= drag;
-      s.vy *= drag;
-    }
-    sparks = sparks.filter((s) => s.age < s.life);
-
     // A word glint rides its word; it goes when the word does.
     for (const g of glints) {
       g.age += dt;
@@ -346,175 +303,106 @@ export function mount() {
     glints = glints.filter((g) => g.r && g.age < g.life);
   }
 
-  /* Where the craft wants to be, by mode. The spring does the moving. */
-  function craftTarget(ctx) {
+  /* Now and then, once a reply is on the page, a word on it catches the light. */
+  function stepWordGlints(ctx, dt) {
+    if (ctx.mode !== 'idle' && ctx.mode !== 'done') return;
+    glintIn -= dt;
+    if (glintIn > 0) return;
+    glintIn = rand(6, 12);
+    if (glints.length >= MAX_WORD_GLINTS) return;
+    const ws = ctx.words(40);
+    if (!ws.length) return;
+    const wd = pick(ws);
+    const r = wd.rect();
+    if (r) glints.push({ w: wd, r, age: 0, life: 1.4, col: pick(['star', 'ice', 'coral']) });
+  }
+
+  /* Where the craft rests. Only a fresh chat differs: sending and answering
+     never move it. */
+  function craftHome(ctx) {
     const W = ctx.w;
     const H = ctx.h;
     const k = craftScale;
-    const m = ctx.mode;
-
-    if (m === 'busy') {
-      const inset = 34;
-      const L = W - inset * 2;
-      const Hh = H - inset * 2;
-      const P = 2 * (L + Hh);
-      const s = ((ctx.t * 0.035) % 1) * P;      // about a 28 s lap
-      return perimeter(s, inset, inset, L, Hh);
-    }
-
     const cr = ctx.anchor('composer');
 
-    if (m === 'empty') {
+    if (ctx.mode === 'empty') {
       if (!cr) return { x: W * 0.8, y: H - 120 };
-      const a = ctx.t * 0.5;
-      return {
-        x: cr.left + cr.width * 0.86 + Math.cos(a) * 16 * k,
-        y: cr.top - 44 + Math.sin(a) * 10 * k,
-      };
+      return { x: cr.left + cr.width * 0.86, y: cr.top - 44 };
     }
 
-    if (m === 'done') {
-      if (!cr) return { x: W * 0.5, y: H - 120 };
-      return { x: cr.left + cr.width * 0.5, y: cr.top - 30 };
-    }
-
-    // idle: park in the margin beside the transcript, or top right if none.
-    const bob = Math.sin(ctx.t * 0.9) * 3;
+    // In the margin beside the transcript, at a fixed height.
     const tr = ctx.anchor('transcript');
-    if (tr) {
-      const room = W - tr.right;
-      if (room > 40) return { x: tr.right + room / 2, y: Math.max(44, tr.top + 40) + bob };
-    }
+    if (tr && W - tr.right > 60) return { x: tr.right + (W - tr.right) / 2, y: 96 };
     // No margin (a phone): just above the composer's right end, clear of the
     // question bubbles that sit against the top right.
-    if (cr) return { x: cr.right - 26 * k, y: cr.top - 26 * k + bob };
-    return { x: W - 26 * k - 4, y: 34 + bob };
+    if (cr) return { x: cr.right - 26 * k, y: cr.top - 26 * k };
+    return { x: W - 26 * k - 4, y: 34 };
+  }
+
+  /* A slow hover, and every so often one gentle loop that starts and ends at
+     rest. */
+  function craftDrift(ctx, dt) {
+    const c = craft;
+    const k = craftScale;
+    if (ctx.reduced) return { x: 0, y: 0 };
+    let x = Math.cos(ctx.t * 0.3) * 5 * k;
+    let y = Math.sin(ctx.t * 0.45) * 5 * k;
+
+    if (c.loop < 0) {
+      // A loop waits for a turn to finish.
+      if (ctx.mode !== 'busy') c.loopIn -= dt;
+      if (c.loopIn <= 0) c.loop = 0;
+    } else {
+      c.loop += dt / LOOP_SECONDS;
+      if (c.loop >= 1) {
+        c.loop = -1;
+        c.loopIn = rand(...LOOP_EVERY);
+      } else {
+        const a = TAU * c.loop * c.loop * (3 - 2 * c.loop);
+        x -= Math.sin(a) * 34 * k;
+        y -= (1 - Math.cos(a)) * 22 * k;
+      }
+    }
+    return { x, y };
   }
 
   function stepCraft(ctx, dt) {
     const c = craft;
     const W = ctx.w;
     const H = ctx.h;
-    const target = craftTarget(ctx);
+    const home = craftHome(ctx);
 
     if (ctx.reduced || !c.init) {
       c.init = true;
-      c.x = target.x;
-      c.y = target.y;
+      c.x = home.x;
+      c.y = home.y;
       c.vx = 0;
       c.vy = 0;
-      c.ox = 0;
-      c.oy = 0;
       c.trail.length = 0;
     } else {
-      c.vx += ((target.x - c.x) * SPRING_K - c.vx * SPRING_D) * dt;
-      c.vy += ((target.y - c.y) * SPRING_K - c.vy * SPRING_D) * dt;
-      const sp = Math.hypot(c.vx, c.vy);
-      if (sp > MAX_SPEED) {
-        c.vx *= MAX_SPEED / sp;
-        c.vy *= MAX_SPEED / sp;
-      }
+      c.vx += ((home.x - c.x) * SPRING_K - c.vx * SPRING_D) * dt;
+      c.vy += ((home.y - c.y) * SPRING_K - c.vy * SPRING_D) * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
-
-      // Shy of the cursor: a gentle push away inside 90px, decaying back.
-      const p = ctx.pointer;
-      if (p.inside) {
-        const ex = c.x + c.ox - p.x;
-        const ey = c.y + c.oy - p.y;
-        const d = Math.hypot(ex, ey);
-        if (d < 90 && d > 0.001) {
-          const f = ((90 - d) / 90) * 240 * dt;
-          c.ox += (ex / d) * f;
-          c.oy += (ey / d) * f;
-          const m = Math.hypot(c.ox, c.oy);
-          if (m > 60) {
-            c.ox *= 60 / m;
-            c.oy *= 60 / m;
-          }
-        }
-      }
-      const dec = Math.exp(-dt * 3.5);
-      c.ox *= dec;
-      c.oy *= dec;
     }
 
+    const drift = craftDrift(ctx, dt);
     const margin = 26 * craftScale;
-    c.fx = clamp(c.x + c.ox, margin, W - margin);
-    c.fy = clamp(c.y + c.oy, margin, H - margin);
-    c.speed = Math.hypot(c.vx, c.vy);
-    c.moonA += dt * (ctx.reduced ? 0 : ctx.mode === 'busy' ? 2.6 : 1.6);
+    const fx = clamp(c.x + drift.x, margin, W - margin);
+    const fy = clamp(c.y + drift.y, margin, H - margin);
+    c.speed = dt > 0 && !ctx.reduced ? Math.hypot(fx - c.fx, fy - c.fy) / dt : 0;
+    c.fx = fx;
+    c.fy = fy;
+    c.moonA += dt * (ctx.reduced ? 0 : 0.7);
 
     if (ctx.reduced) {
       c.trail.length = 0;
     } else {
       c.trail.push({ x: c.fx, y: c.fy });
       if (c.trail.length > MAX_TRAIL) c.trail.shift();
-      signals(ctx, dt);
+      stepWordGlints(ctx, dt);
     }
   }
-
-  /* Rings, sparkle trails, the done burst and the word glints. */
-  function signals(ctx, dt) {
-    const c = craft;
-    const k = craftScale;
-    const m = ctx.mode;
-    const x = c.fx;
-    const y = c.fy;
-
-    // A fast craft leaves a small sparkle trail behind it.
-    if (c.speed > 200) {
-      c.trailT -= dt;
-      if (c.trailT <= 0) {
-        c.trailT = 0.035;
-        addSpark(x, y, rand(-8, 8), rand(-8, 8), rand(0.45, 0.7), rand(4, 6), 'ice');
-      }
-    }
-
-    if (m === 'empty') {
-      c.ringT -= dt;
-      if (c.ringT <= 0) {
-        c.ringT = 4;
-        addRing(x, y, 60 * k, 1.6, 0.6, 'ice');
-      }
-    } else if (m === 'busy') {
-      c.ringT -= dt;
-      if (c.ringT <= 0) {
-        c.ringT = 0.9;
-        addRing(x, y, 70 * k, 1.2, 0.6, 'brand');
-      }
-    } else {
-      c.ringT = 0.6;
-    }
-
-    if (m === 'done' && doneFx && ctx.modeAge > 0.9) {
-      doneFx = false;
-      for (let i = 0; i < 36; i++) {
-        const a = (i / 36) * TAU + rand(-0.1, 0.1);
-        const sp = rand(60, 200);
-        addSpark(x, y, Math.cos(a) * sp, Math.sin(a) * sp, rand(0.9, 1.5), rand(8, 16), pick(['star', 'ice', 'coral']));
-      }
-      addRing(x, y, 120 * k, 1.8, 0.7, 'coral');
-    }
-
-    if (m === 'idle' || m === 'done') {
-      c.glintT -= dt;
-      if (c.glintT <= 0) {
-        c.glintT = rand(2, 4);
-        if (glints.length < MAX_WORD_GLINTS) {
-          const ws = ctx.words(40);
-          if (ws.length) {
-            const wd = pick(ws);
-            const r = wd.rect();
-            if (r) glints.push({ w: wd, r, age: 0, life: 1.1, col: pick(['star', 'ice', 'coral']) });
-          }
-        }
-      }
-    } else {
-      c.glintT = 1.5;
-    }
-  }
-
   /* ========================================================= painting ==== */
 
   function paintBackdrop(ctx) {
@@ -523,12 +411,16 @@ export function mount() {
     const { w: W, h: H, t, pal, pointer } = ctx;
     ctx.clear('bg');
 
-    // Stars, with the ones near the cursor brightened and remembered for the
-    // constellation lines.
+    // Stars drift slowly on their own, the near ones fastest, and wrap round
+    // out of sight. The ones near the cursor are brightened and remembered for
+    // the constellation lines.
     const near = [];
+    const clock = ctx.reduced ? 0 : t;
+    const span = W + STAR_BLEED * 2;
     for (const s of stars) {
       const d = DEPTH_PARALLAX[s.depth];
-      const x = s.nx * W + par.x * d;
+      const drifted = (s.nx * span - clock * STAR_DRIFT[s.depth]) % span;
+      const x = (drifted < 0 ? drifted + span : drifted) - STAR_BLEED + par.x * d;
       const y = s.ny * H + par.y * d;
       let a = s.base * (0.6 + 0.4 * Math.sin(t * s.sp + s.ph));
       if (pointer.inside) {
@@ -571,9 +463,12 @@ export function mount() {
     // A faint diagonal band of tiny twinkling specks. Kept dim on purpose.
     bx.fillStyle = pal.ice;
     for (const s of specks) {
-      const x = s.u * W + s.off * W * 0.03;
-      const y = (0.9 - 0.7 * s.u) * H + s.off * H * 0.07;
-      bx.globalAlpha = s.a * (0.5 + 0.5 * Math.sin(t * s.sp + s.ph));
+      const u = (s.u + clock * SPECK_DRIFT) % 1;
+      const x = u * W + s.off * W * 0.03;
+      const y = (0.9 - 0.7 * u) * H + s.off * H * 0.07;
+      // Faded at both ends of the band, so the wrap is never seen.
+      const ends = Math.min(1, u * 12, (1 - u) * 12);
+      bx.globalAlpha = s.a * ends * (0.5 + 0.5 * Math.sin(t * s.sp + s.ph));
       bx.beginPath();
       bx.arc(x, y, s.r, 0, TAU);
       bx.fill();
@@ -615,6 +510,8 @@ export function mount() {
     // Orbits, each with a satellite and a fading trail. The far half is dimmer.
     bx.strokeStyle = pal.star;
     for (const o of orbits) {
+      // Each orbit rocks very slowly about its own tilt.
+      o.tilt = o.lean + Math.sin(clock * 0.07 + o.ph) * 0.09;
       bx.lineWidth = 1;
       bx.globalAlpha = o.a;
       bx.beginPath();
@@ -681,22 +578,6 @@ export function mount() {
     const pal = ctx.pal;
     ctx.clear('fg');
 
-    for (const r of rings) {
-      const q = r.age / r.life;
-      const e = 1 - (1 - q) * (1 - q);
-      fg.globalAlpha = r.a * (1 - q);
-      fg.strokeStyle = pal[r.col];
-      fg.lineWidth = 2;
-      fg.beginPath();
-      fg.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * e, 0, TAU);
-      fg.stroke();
-    }
-
-    for (const s of sparks) {
-      const q = s.age / s.life;
-      drawGlint(fg, sprites[s.col].glint, s.x, s.y, s.size * (1 - 0.5 * q), (1 - q) * 0.9);
-    }
-
     // A word glint: small, and gone within a second.
     for (const g of glints) {
       const r = g.r;
@@ -719,12 +600,12 @@ export function mount() {
 
     // Comet trail: tapered, oldest segments faintest.
     const tr = c.trail;
-    if (tr.length > 1 && c.speed > 25) {
+    if (tr.length > 1 && c.speed > 12) {
       fg.strokeStyle = pal.coral;
       fg.lineCap = 'round';
       for (let i = 1; i < tr.length; i++) {
         const f = i / tr.length;
-        fg.globalAlpha = f * 0.55;
+        fg.globalAlpha = f * 0.3 * Math.min(1, (c.speed - 12) / 40);
         fg.lineWidth = (0.6 + 2.4 * f) * k;
         fg.beginPath();
         fg.moveTo(tr[i - 1].x, tr[i - 1].y);
@@ -734,7 +615,7 @@ export function mount() {
     }
 
     // Soft pre-rendered coral halo behind the whole craft.
-    fg.globalAlpha = 0.5;
+    fg.globalAlpha = 0.35;
     fg.drawImage(sprites.coral.halo, x - 45 * k, y - 45 * k, 90 * k, 90 * k);
 
     fg.globalAlpha = 0.9;

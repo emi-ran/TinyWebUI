@@ -11,6 +11,7 @@ import { digest } from './compact.ts';
 import { EVENT } from '../../shared/events.ts';
 import { declinedResult } from '../../shared/declined.ts';
 import { FILE_READ_BUDGET } from '../tools/file_tools.ts';
+import { MEMORY_RECALL, MEMORY_LIST } from '../tools/memory_tool.ts';
 
 /** What a tool hook is handed (see the lifecycle hooks in harness/agent.js). */
 export interface CallContext { name: string; args: ToolArgs; call: ToolCall; round: number; signal?: AbortSignal }
@@ -254,7 +255,7 @@ export function toolExecutor({ cfg, chatId, userId = null, store, hub, emit, una
       // conversation pays for one cold request, not two.
       const inlineCap = cfg.maxInlineChars || 0;
       const turnCap = cfg.maxTurnChars || 0;
-      const overTurn = turnCap > 0 && text.length > turnCap;
+      const overTurn = name !== MEMORY_RECALL && name !== MEMORY_LIST && turnCap > 0 && text.length > turnCap;
       if (overTurn || (inlineCap > 0 && text.length > inlineCap)) {
         msg.stub_text = digest({ id: artifactId, tool_name: name, content: text }) + (overTurn ? footer : '');
       }

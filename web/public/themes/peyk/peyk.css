@@ -147,11 +147,10 @@
   background: color-mix(in srgb, var(--peyk-ice) 45%, transparent);
 }
 
-/* The active chat: a coral-tinted pill. */
+/* The active chat: coral-tinted, with the list's own corners. */
 :root[data-theme="peyk"] .chat-item.active {
   background: color-mix(in srgb, var(--accent) 16%, var(--panel));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
-  border-radius: var(--r-pill);
 }
 
 /* ------------------------------------------------------------ controls */
@@ -192,21 +191,28 @@
   }
 }
 
-/* Keyboard focus is always visible, except in the composer field (its box shows it). */
-:root[data-theme="peyk"] :focus-visible {
+/* Keyboard focus is always visible. Text fields are left to the app's own
+   focus style: an outline here would draw a second box inside fields that sit
+   in a box of their own (search, composer). */
+:root[data-theme="peyk"] :focus-visible:not(input, textarea, select) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-:root[data-theme="peyk"] input:focus,
-:root[data-theme="peyk"] textarea:focus,
-:root[data-theme="peyk"] select:focus {
-  border-color: var(--focus);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent);
 }
 :root[data-theme="peyk"] .composer-input:focus,
 :root[data-theme="peyk"] .composer-input:focus-visible {
   border-color: transparent;
   box-shadow: none;
+}
+
+/* Search: the row is the field, so only the row shows focus. */
+:root[data-theme="peyk"] .search-row.nav-item:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--focus) 45%, transparent);
+}
+@media (forced-colors: active) {
+  :root[data-theme="peyk"] .search-row.nav-item:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* Subtle hover and focus transitions on what you can press or pick. */

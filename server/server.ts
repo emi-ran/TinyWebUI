@@ -202,7 +202,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     throw new Error("authMode 'local' is limited to loopback; use multiuser or a trusted-header gateway for network access");
   }
 
-  const store = new Store(source.dbPath(initial), { migrate: initial.autoMigrate !== false });
+  const store = new Store(source.dbPath(initial), { migrate: initial.autoMigrate !== false, profileMemoryLimit: () => app.cfg.profileMemoryLimit });
   // Runs live in this process, so nothing from before it can still be waiting.
   store.chats.expireQuestions();
   if (store.migratedFrom !== null && store.migratedFrom < SCHEMA_VERSION) {
