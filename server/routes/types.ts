@@ -17,6 +17,7 @@ import type { ToolDef } from '../harness/types.ts';
 import type { ConfigReply, ToolsReply } from '../../shared/api.ts';
 import type { Library } from '../files/library.ts';
 import type { FileProcessing } from '../files/processing.ts';
+import type { LiveCalls } from '../live.ts';
 
 export interface RouteContext<A extends Auth = Auth> {
   req: IncomingMessage;
@@ -56,6 +57,7 @@ export type ToolsView = ToolsReply;
  * change at runtime, so they are read through accessors.
  */
 export interface RouteDeps {
+  liveCalls: LiveCalls;
   store: Store;
   library: Library;
   fileProcessing: FileProcessing;

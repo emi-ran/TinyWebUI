@@ -160,6 +160,12 @@ export interface ConfigReply {
   transcriptionBaseUrl?: string;
   hasTranscriptionApiKey?: boolean;
   transcriptionKeyHint?: string | null;
+  liveModel?: string;
+  liveVoice?: string;
+  liveInstructions?: string;
+  liveBaseUrl?: string;
+  hasLiveApiKey?: boolean;
+  liveKeyHint?: string | null;
   r2Endpoint?: string; r2Bucket?: string; r2ThresholdMb?: number; storageQuotaMb?: number;
   fileMaxMb?: number; pdfMaxPages?: number; pdfAutoReadPages?: number; keepOriginalImages?: boolean;
   documentModel?: string; documentModelBaseUrl?: string; hasDocumentModelApiKey?: boolean; documentModelKeyHint?: string | null;

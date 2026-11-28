@@ -59,7 +59,8 @@ web/             the page: Vue 3 + TS, built by Vite (vite.config.ts) into dist/
                  chat behaviour, people & roles); lazy.ts: every page behind the chat
                  is its own chunk, fetched on first open or once the browser is idle,
                  and mounted only once opened (the panels store's `seen`)
-  src/core/      api.ts (every JSON call), sse.ts (stream frames), md.ts (the only HTML
+  src/core/      api.ts (every JSON call), sse.ts (stream frames), live_messages.ts (live voice
+                 data-channel message helpers), md.ts (the only HTML
                  from outside text), study.ts, pdf_processing.ts, image_processing.ts, id.ts
   src/model/     turn_model.ts: the transcript as data, a pure reducer over stream events
                  (history replays through it too); no Vue, no DOM
@@ -67,6 +68,7 @@ web/             the page: Vue 3 + TS, built by Vite (vite.config.ts) into dist/
                  its run, queue, held input), attachments, panels (PANEL), ui, theme, admin,
                  viewer (the file open in the in-app viewer), file_processing (resumable PDF jobs)
   src/chat/      ChatView.vue (the chat screen), Markdown.vue (also used by panels), StudyBlock.vue, and
+                 live/ (LiveVisual, the live voice animation),
                  sidebar/ (chat list with forks under their originals, folders and their
                  instructions (FolderDialog), account menu),
                  transcript/ (turns, activity, approvals, questions, outline, HistoryDialog: what an

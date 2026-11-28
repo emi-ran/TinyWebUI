@@ -9,6 +9,7 @@ export const FEATURE = Object.freeze({
   ATTACHMENTS: 'attachments',
   IMAGES: 'images',
   TRANSCRIPTION: 'transcription',
+  LIVE_VOICE: 'live-voice',
   SEARCH: 'search',
   FOLDERS: 'folders',
   AUTOMATIONS: 'automations',

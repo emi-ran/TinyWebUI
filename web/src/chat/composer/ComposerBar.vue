@@ -20,7 +20,7 @@ import LibraryDialog from './LibraryDialog.vue';
 import CameraDialog from './CameraDialog.vue';
 import { levelName } from './levels.ts';
 
-const props = withDefaults(defineProps<{ lane?: Lane, centred?: boolean }>(), { lane: 'compose', centred: false });
+const props = withDefaults(defineProps<{ lane?: Lane, centred?: boolean, live?: boolean }>(), { lane: 'compose', centred: false, live: false });
 const session = useSession();
 const config = useConfig();
 const chat = useChat();
@@ -115,13 +115,13 @@ defineExpose({ stageAll, onPaste });
   <input ref="imageInput" type="file" multiple hidden accept="image/*" @change="onPicked">
   <input ref="cameraInput" type="file" hidden accept="image/*" capture="environment" @change="onPicked">
   <div class="composer-bar">
-    <button v-if="showAttach" :id="main ? 'attach' : undefined" ref="attachBtn" type="button" class="icon-btn composer-attach" title="Attach files and tools"
+    <button v-if="showAttach && !live" :id="main ? 'attach' : undefined" ref="attachBtn" type="button" class="icon-btn composer-attach" title="Attach files and tools"
             aria-label="Attach files and tools" aria-haspopup="menu" :aria-expanded="menu === 'tools'" @click="toggleMenu('tools')">
       <Icon name="plus" />
     </button>
     <span class="grow" />
     <!-- The chip still says which model answers when it cannot switch; it just stops being a menu. -->
-    <button :id="main ? 'modelBtn' : undefined" ref="modelBtn" type="button" class="model-chip composer-model" :class="{ static: !picker }" :disabled="!picker"
+    <button v-if="!live" :id="main ? 'modelBtn' : undefined" ref="modelBtn" type="button" class="model-chip composer-model" :class="{ static: !picker }" :disabled="!picker"
             aria-haspopup="menu" :aria-expanded="menu === 'model'" title="Switch model" @click="toggleMenu('model')">
       <span :id="main ? 'status' : undefined" class="composer-status" :role="main ? 'status' : undefined" :aria-live="main ? 'polite' : undefined">{{ config.status }}</span>
       <span v-if="thinkTag" class="think-tag" :class="{ off: thinkTag === 'off' }" :title="`Thinking: ${levelName(thinkTag)}`">

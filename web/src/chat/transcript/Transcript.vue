@@ -5,11 +5,14 @@ import { useStickToBottom } from './stick_to_bottom.ts';
 import UserMessage from './UserMessage.vue';
 import AutomationRun from './AutomationRun.vue';
 import AssistantTurn from './AssistantTurn.vue';
+import Markdown from '../Markdown.vue';
 import HistoryDialog from './HistoryDialog.vue';
 import { questionSeqs } from '../../model/turn_model.ts';
 import Icon from '../../ui/Icon.vue';
+import { useLive } from '../../stores/live.ts';
 
 const chat = useChat();
+const live = useLive();
 const log = ref<HTMLElement>();
 const wrap = ref<HTMLElement>();
 const { pinned, pin } = useStickToBottom(log, wrap);
@@ -18,7 +21,9 @@ const seqs = computed(() => questionSeqs(chat.model));
 
 // A chat switch always lands on the newest message, whatever the chat before
 // it was scrolled to; so does sending, which is a clear "show me the reply".
-watch(() => chat.model, () => nextTick(pin));
+// A call re-reads the chat after every sentence, which must not move a reader who scrolled up.
+watch(() => chat.model, () => { if (!live.active) nextTick(pin); });
+watch(() => live.lines.length, (n, before) => { if (n > before && live.lines.at(-1)?.role === 'user') pin(); });
 watch(() => chat.model.items.length, (n, before) => {
   const last = chat.model.items[n - 1];
   if (n > before && last?.kind === 'user') pin();
@@ -38,10 +43,14 @@ defineExpose({ log });
           <AssistantTurn v-else-if="item.kind === 'turn'" :turn="item" :question-seq="seqs.get(item.id) ?? null" />
           <div v-else class="err">{{ item.text }}</div>
         </template>
+        <div v-for="line in live.lines" :key="`live-${line.id}`" class="live-line" :class="line.role === 'user' ? 'msg user' : 'turn'">
+          <div v-if="line.role === 'user'" class="body">{{ line.text.trim() }}</div>
+          <div v-else class="msg assistant answer" :class="{ streaming: !line.done }"><Markdown :text="line.text" :streaming="!line.done" /></div>
+        </div>
       </div>
     </div>
     <Transition name="fade">
-      <button v-if="!pinned && !chat.empty" type="button" class="jump-latest" @click="pin">
+      <button v-if="!pinned && !live.blank" type="button" class="jump-latest" @click="pin">
         <Icon name="arrowDown" size="1rem" /><span>{{ chat.busy ? 'Jump to latest' : 'Back to bottom' }}</span>
       </button>
     </Transition>

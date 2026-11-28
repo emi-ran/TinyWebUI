@@ -40,6 +40,8 @@ import { automationRoutes } from './routes/automations.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { imageRoutes } from './routes/images.ts';
 import { transcriptionRoutes } from './routes/transcription.ts';
+import { liveRoutes } from './routes/live.ts';
+import { createLiveCalls, type LiveCalls } from './live.ts';
 import { chatRoutes } from './routes/chats.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { integrationsRoutes } from './routes/integrations.ts';
@@ -61,6 +63,7 @@ const log = logger('server');
 
 /** What every part of the server shares; see `app` in start(). */
 export interface App {
+  liveCalls: LiveCalls;
   version: string;
   source: ConfigSource;
   restoreValidation: { options: ConfigOptions; host: string };
@@ -115,6 +118,7 @@ function routeTable(app: App): Route[] {
   // uses; config and hub change at runtime, so they are read through
   // accessors rather than captured.
   const deps: RouteDeps = {
+    liveCalls: app.liveCalls,
     store: app.store, library: app.library, fileProcessing: app.fileProcessing, runs: app.runs, scheduler: app.scheduler, retrieval: app.retrieval,
     source: app.source, restoreValidation: app.restoreValidation, version: app.version,
     config: () => app.cfg, hub: () => app.hub,
@@ -126,7 +130,7 @@ function routeTable(app: App): Route[] {
   };
   return [
     ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...fileRoutes(deps), ...filePageRoutes(deps), ...libraryRoutes(deps),
-    ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
+    ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...liveRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
     ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps)
   ];
 }
@@ -136,7 +140,7 @@ export const API_ROUTES = routeTable({} as App).map((r) => [r.method, r.path, r.
 
 // Fields a non-admin never sees: credentials, and where the deployment's
 // trust boundary sits.
-const ADMIN_ONLY_FIELDS = /^(r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
+const ADMIN_ONLY_FIELDS = /^(liveBaseUrl|liveApiKey|liveKeyHint|hasLiveApiKey|r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
 
 const LOOPBACK_BINDS = ['127.0.0.1', '::1', 'localhost'];
 
@@ -382,6 +386,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     }
   } satisfies Partial<App> as App;
   app.runs = createRuns(app);
+  app.liveCalls = createLiveCalls();
   app.scheduler = createScheduler(app);
   const { retrieval, runs, scheduler } = app;
   let backfillTimer: NodeJS.Timeout | undefined;
@@ -651,6 +656,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     const closed = new Promise((resolve) => server.close(resolve));
     server.closeIdleConnections();
     scheduler.stop();
+    await app.liveCalls.close();
     await app.fileProcessing.close();
     clearInterval(fileSweepTimer);
     clearTimeout(reloadTimer);

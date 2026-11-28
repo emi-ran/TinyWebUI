@@ -64,6 +64,17 @@ const { isOpen } = usePanel(PANEL.MODEL_DEFAULTS, {
         </div>
       </section>
       <section class="set-group">
+        <header><h3>Live voice</h3><p>Talk with a compatible voice model in the current chat.</p></header>
+        <div class="set-grid">
+          <div><label for="liveModel">Live voice model</label><input id="liveModel" v-model="draft.form.liveModel" :disabled="locked('liveModel')" placeholder="Off"><small>Blank disables live voice.</small></div>
+          <div><label for="liveVoice">Voice</label><input id="liveVoice" v-model="draft.form.liveVoice" :disabled="locked('liveVoice')"><small>Lowercase provider voice name, for example cove.</small></div>
+          <div class="span-2"><label for="liveInstructions">Voice instructions</label><textarea id="liveInstructions" v-model="draft.form.liveInstructions" :disabled="locked('liveInstructions')" maxlength="16000" rows="3" /><small>Optional instructions for the voice model.</small></div>
+          <div v-if="store.admin"><label for="liveBaseUrl">Live voice endpoint</label><input id="liveBaseUrl" v-model="draft.form.liveBaseUrl" :disabled="locked('liveBaseUrl')" placeholder="Default model connection"><small>Blank uses the default model connection.</small></div>
+          <div v-if="store.admin"><label for="liveApiKey">Live voice API key</label><input id="liveApiKey" v-model="draft.form.liveApiKey" type="password" autocomplete="new-password" :disabled="locked('liveApiKey') || draft.form.clearLiveApiKey === 'true'" :placeholder="store.cfg?.hasLiveApiKey ? 'Set; blank keeps it' : 'Optional'"><small>Write-only. The default key is reused only on the same origin.</small></div>
+          <div v-if="store.admin && store.cfg?.hasLiveApiKey"><label for="clearLiveApiKey">Remove live voice API key</label><input id="clearLiveApiKey" v-model="draft.form.clearLiveApiKey" type="checkbox" true-value="true" false-value="false" :disabled="locked('liveApiKey')"><small>Remove the saved key when changes are saved.</small></div>
+        </div>
+      </section>
+      <section class="set-group">
         <header><h3>Caching</h3><p>Keeps the repeated start of a chat cheap to resend.</p></header>
         <div class="set-grid">
           <div v-if="store.admin"><label for="cache">Prompt caching</label>

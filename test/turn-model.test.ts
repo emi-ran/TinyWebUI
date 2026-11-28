@@ -284,3 +284,16 @@ test('a live view takes the stored seqs afterwards, unless it disagrees on how m
   assert.equal(adoptSeqs(m, [0, 3]), true);
   assert.deepEqual([...questionSeqs(m).values()], [0, 0, 3, 3]);
 });
+
+test('voice answers with no question between them replay as separate paragraphs', () => {
+  const voice = { type: 'voice' };
+  const m = replayed([
+    { role: 'user', content: 'Hello', seq: 0 },
+    { role: 'assistant', content: 'Hi there.', seq: 1, origin: voice },
+    { role: 'assistant', content: 'How can I help?', seq: 2, origin: voice },
+    { role: 'user', content: 'Later', seq: 3 },
+    { role: 'assistant', content: 'Sure.', seq: 4, origin: voice }
+  ]);
+  const answers = m.items.flatMap((item) => (item.kind === 'turn' ? [item.answer] : []));
+  assert.deepEqual(answers, ['Hi there.\n\nHow can I help?', 'Sure.']);
+});

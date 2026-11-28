@@ -66,6 +66,7 @@ const ICONS: Record<string, Glyph> = {
 
   // Composer
   send: { line: [p('M12 19.5v-14'), p('m6 11 6-6 6 6')] },
+  waveform: { line: [p('M3.5 10v4M7.5 7v10M12 4v16M16.5 7v10M20.5 10v4')] },
   mic: { solid: [rect(8, 2.5, 8, 13, 4)], line: [p('M5 11.5a7 7 0 0 0 14 0M12 18.5v3M9 21.5h6')] },
   stop: { solid: [rect(6.5, 6.5, 11, 11, 3)] },
   plus: { line: [p('M12 4.5v15M4.5 12h15')] },

@@ -72,7 +72,7 @@ export interface PolicyConfig { authMode: string; access?: AccessConfig }
 
 // Tier 3's out-of-the-box split: users work, admins run the place.
 const DEFAULT_ROLES: Record<string, RoleSpec> = {
-  user: { features: [FEATURE.CHAT, FEATURE.ATTACHMENTS, FEATURE.IMAGES, FEATURE.TRANSCRIPTION, FEATURE.SEARCH, FEATURE.FOLDERS, FEATURE.AUTOMATIONS, FEATURE.MEMORY, FEATURE.STATISTICS, FEATURE.MODEL_PICKER, FEATURE.INTEGRATIONS], models: '*' },
+  user: { features: [FEATURE.CHAT, FEATURE.ATTACHMENTS, FEATURE.IMAGES, FEATURE.TRANSCRIPTION, FEATURE.LIVE_VOICE, FEATURE.SEARCH, FEATURE.FOLDERS, FEATURE.AUTOMATIONS, FEATURE.MEMORY, FEATURE.STATISTICS, FEATURE.MODEL_PICKER, FEATURE.INTEGRATIONS], models: '*' },
   admin: { features: '*', models: '*' }
 };
 
@@ -93,10 +93,10 @@ export const FILE_ONLY = new Set([
  * sees (the default theme): in a multi-user deployment only an admin may send
  * these, whatever features a role has.
  */
-export const SECRET_PATCH_KEYS = new Set(['r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb', 'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey', 'baseUrl', 'apiKey', 'imageBaseUrl', 'imageApiKey', 'transcriptionBaseUrl', 'transcriptionApiKey', 'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled', 'models', 'connectors', 'theme']);
+export const SECRET_PATCH_KEYS = new Set(['liveBaseUrl', 'liveApiKey', 'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb', 'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey', 'baseUrl', 'apiKey', 'imageBaseUrl', 'imageApiKey', 'transcriptionBaseUrl', 'transcriptionApiKey', 'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled', 'models', 'connectors', 'theme']);
 
 // Never logged, never fingerprinted as values, never sent to a browser.
-export const SECRET_KEYS = new Set(['r2AccessKeyId', 'r2SecretAccessKey', 'documentModelApiKey', 'apiKey', 'imageApiKey', 'transcriptionApiKey', 'embeddingApiKey', 'authPassword', 'sessionSecret', 'googleClientSecret']);
+export const SECRET_KEYS = new Set(['liveApiKey', 'r2AccessKeyId', 'r2SecretAccessKey', 'documentModelApiKey', 'apiKey', 'imageApiKey', 'transcriptionApiKey', 'embeddingApiKey', 'authPassword', 'sessionSecret', 'googleClientSecret']);
 
 /**
  * Merges the file's and the code's `access` blocks. Code wins per field;

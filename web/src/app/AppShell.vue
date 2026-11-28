@@ -18,10 +18,12 @@ import ChatView from '../chat/ChatView.vue';
 import SettingsDialog from './SettingsDialog.vue';
 import { FileViewer, LAZY, warmUp } from './lazy.ts';
 import { useViewer } from '../stores/viewer.ts';
+import { useLive } from '../stores/live.ts';
 
 const session = useSession();
 const config = useConfig();
 const chat = useChat();
+const live = useLive();
 const panels = usePanels();
 const ui = useUi();
 const viewer = useViewer();
@@ -49,6 +51,7 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => {
   ui.init();
   chat.init();
+  live.init();
   chat.start();
   useChats().load();
   // The theme the server says, over the one App painted from last visit.
@@ -70,7 +73,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
   <div id="shell" :class="{ 'side-collapsed': ui.collapsed && !ui.narrow }">
     <div id="side-backdrop" :class="{ open: ui.narrow && ui.drawerOpen }" @click="ui.closeDrawer()" />
     <Sidebar />
-    <main :class="{ 'empty-chat': chat.empty }" :inert="ui.narrow && ui.drawerOpen">
+    <main :class="{ 'empty-chat': live.blank }" :inert="ui.narrow && ui.drawerOpen">
       <!-- The way back to the sidebar, and so out of every panel: on a phone it
            opens the drawer; on a desktop it shows only while the sidebar is
            collapsed, since the open sidebar carries its own toggle. -->
