@@ -6,6 +6,7 @@
  */
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import type { Citation } from '../../../shared/citation.ts';
 
 /**
  * An image by its URL (a data: URL or /api/images/...); a stored document by
@@ -21,19 +22,32 @@ export type ViewItem =
 export const useViewer = defineStore('viewer', () => {
   const items = ref<ViewItem[]>([]);
   const index = ref(0);
+  const docked = ref(false);
+  const page = ref(0);
+  let returnFocus: HTMLElement | null = null;
   const current = computed<ViewItem | null>(() => items.value[index.value] ?? null);
 
   /** Opens `list` at `at`; the arrows step through the rest of it. */
   function show(list: ViewItem[], at = 0) {
+    docked.value = false; page.value = 0;
     items.value = list;
     index.value = Math.min(Math.max(at, 0), Math.max(list.length - 1, 0));
   }
-  const close = () => { items.value = []; index.value = 0; };
+  function showCitation(cite: Citation, dock: boolean, source: HTMLElement) {
+    returnFocus = source;
+    page.value = cite.page;
+    docked.value = dock;
+    const kind = cite.kind === 'file' ? 'pdf' : 'document';
+    const old = current.value;
+    if (!old || old.kind !== kind || old.id !== cite.id) items.value = [{ kind, id: cite.id, name: 'Source.pdf' }];
+    index.value = 0;
+  }
+  const close = () => { items.value = []; index.value = 0; page.value = 0; returnFocus?.focus(); returnFocus = null; };
   /** One step back or forward, wrapping at the ends. */
   function step(by: number) {
     const n = items.value.length;
     if (n > 1) index.value = (index.value + by + n) % n;
   }
 
-  return { items, index, current, show, close, step };
+  return { items, index, current, docked, page, show, showCitation, close, step };
 });

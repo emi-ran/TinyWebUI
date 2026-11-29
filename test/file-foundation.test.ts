@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SCHEMA } from '../server/store/schema.ts';
-import { Store } from '../server/store/index.ts';
+import { Store, SCHEMA_VERSION } from '../server/store/index.ts';
 import { DEFAULTS, publicConfig, redactSecrets } from '../server/config/config.ts';
 import { extractSecrets } from '../server/config/secrets.ts';
 import { documentConnection } from '../server/files/library.ts';
@@ -28,7 +28,7 @@ test('schema 20 folder rows and old documents migrate without losing data', () =
   const store = new Store(path);
   try {
     assert.equal(store.migratedFrom,20);
-    assert.equal(store.schemaVersion(),22);
+    assert.equal(store.schemaVersion(),SCHEMA_VERSION);
     const folders=store.db.prepare('SELECT name,id,prompt,memory_mode FROM folders ORDER BY name').all();
     assert.equal(folders.length,2);
     assert.equal(folders[1].prompt,'keep');
@@ -42,7 +42,7 @@ test('schema 20 folder rows and old documents migrate without losing data', () =
   }
 });
 
-test('schema 21 migrates to 22 with data intact and the next open is a no-op', () => {
+test('schema 21 migrates to the current one with data intact and the next open is a no-op', () => {
   const dir = mkdtempSync(join(tmpdir(), 'tinywebui-schema21-')), path = join(dir, 'old.db');
   try {
     const seed = new Store(path);
@@ -54,14 +54,14 @@ test('schema 21 migrates to 22 with data intact and the next open is a no-op', (
     const old = new DatabaseSync(path);
     old.exec('DROP TABLE document_summaries; DROP TABLE pending_chat_documents; PRAGMA user_version=21'); old.close();
     const migrated = new Store(path);
-    assert.equal(migrated.migratedFrom, 21); assert.equal(migrated.schemaVersion(), 22);
+    assert.equal(migrated.migratedFrom, 21); assert.equal(migrated.schemaVersion(), SCHEMA_VERSION);
     assert.equal(migrated.documents.get(doc.id, null)?.content, 'legacy text');
     assert.equal(migrated.files.getPage(file.id, 1, null)?.text, 'kept page');
     assert.equal(migrated.documents.setSummary(doc.id, 's', 'summary', 'model', null), true);
     migrated.close();
     const again = new Store(path);
     try {
-      assert.equal(again.migratedFrom, 22); assert.equal(again.schemaVersion(), 22);
+      assert.equal(again.migratedFrom, SCHEMA_VERSION); assert.equal(again.schemaVersion(), SCHEMA_VERSION);
       assert.equal(again.documents.getSummary(doc.id, 's', null)?.text, 'summary');
     } finally { again.close(); }
   } finally { rmSync(dir, { recursive: true, force: true }); }

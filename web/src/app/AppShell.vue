@@ -3,7 +3,7 @@
  * The signed-in app: the sidebar, the chat, the Files and MCP pages over it, the
  * settings dialog, and the file viewer over everything. The only wiring: stores do nothing until this starts them.
  */
-import { nextTick, onBeforeUnmount, onMounted, watchEffect } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
 import { FEATURE } from '../../../shared/features.ts';
 import { useSession } from '../stores/session.ts';
 import { useConfig } from '../stores/config.ts';
@@ -27,6 +27,8 @@ const live = useLive();
 const panels = usePanels();
 const ui = useUi();
 const viewer = useViewer();
+watch(() => chat.chatId, () => { if (viewer.docked) viewer.close(); });
+let roomObserver: ResizeObserver | undefined;
 
 // What themes may read (web/public/themes/README.md): the app's state as
 // attributes on <html>, never its internals.
@@ -44,6 +46,8 @@ function onMenu() {
 
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
+  // A dialog over the page takes Escape for itself; the source pane stays.
+  if (viewer.docked && !document.querySelector('dialog[open]')) { viewer.close(); return; }
   if (ui.narrow && ui.drawerOpen) { ui.closeDrawer(); return; }
   panels.escape();
 }
@@ -63,14 +67,22 @@ onMounted(() => {
   });
   if (session.can(FEATURE.MCP)) config.loadMcp();
   document.addEventListener('keydown', onKey);
+  const main = document.querySelector('main');
+  if (main) {
+    roomObserver = new ResizeObserver(() => {
+      const pane = document.querySelector('.source-pane');
+      if (viewer.docked && pane && main.getBoundingClientRect().width + pane.getBoundingClientRect().width < 864) viewer.docked = false;
+    });
+    roomObserver.observe(main);
+  }
   // The pages behind the chat are fetched once the browser is idle, so their first open is instant.
   warmUp([...panels.sections.map((s) => s.panel), PANEL.FILES, PANEL.MCP]);
 });
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
+onBeforeUnmount(() => { document.removeEventListener('keydown', onKey); roomObserver?.disconnect(); });
 </script>
 
 <template>
-  <div id="shell" :class="{ 'side-collapsed': ui.collapsed && !ui.narrow }">
+  <div id="shell" :class="{ 'side-collapsed': ui.collapsed && !ui.narrow, 'has-source': viewer.docked && viewer.current }">
     <div id="side-backdrop" :class="{ open: ui.narrow && ui.drawerOpen }" @click="ui.closeDrawer()" />
     <Sidebar />
     <main :class="{ 'empty-chat': live.blank }" :inert="ui.narrow && ui.drawerOpen">
@@ -86,7 +98,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
       <component :is="LAZY[PANEL.MCP]" v-if="panels.seen.has(PANEL.MCP)" />
       <ChatView />
     </main>
+    <Transition name="source-pane"><FileViewer v-if="viewer.current" /></Transition>
     <SettingsDialog />
-    <FileViewer v-if="viewer.current" />
   </div>
 </template>

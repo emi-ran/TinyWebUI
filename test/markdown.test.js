@@ -3,11 +3,27 @@
 // these are injection tests first and rendering tests second.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderMarkdown, renderBlocks, markSnippet, loadMath, renderInlineMath } from '../web/src/core/md.ts';
+import { renderMarkdown, renderBlocks, markSnippet, loadMath, renderInlineMath, hideIncompleteCitation } from '../web/src/core/md.ts';
+import { citationLabels } from '../shared/citation.ts';
+
+test('citations validate their destination and stay inert', () => {
+  const html = renderMarkdown('[s. 11](cite:file/abc-123#page=11)');
+  assert.match(html, /<button[^>]*data-cite-id="abc-123"[^>]*data-cite-page="11"/);
+  for (const href of ['cite:file/x#page=0', 'cite:file/x#page=1000000', 'cite:file/x%22#page=2', 'cite:document/../x#page=2', 'cite:file/x#page=2&x=1']) {
+    assert.doesNotMatch(renderMarkdown(`[label](${href})`), /<button/);
+  }
+  // The chip's one icon is the renderer's own fixed markup; anything else must still be inert.
+  const icon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>';
+  const hostile = renderMarkdown('[<img onerror=x><svg onload=x>](cite:file/x#page=2)');
+  assert.ok(hostile.includes(icon));
+  assertInert(hostile.replace(icon, ''), 'hostile label');
+  assert.equal(citationLabels('A [s. 11](cite:file/x#page=11).'), 'A s. 11.');
+  for (const suffix of ['c', 'ci', 'cit', 'cite', 'cite:', 'cite:file/x#page=1']) assert.equal(hideIncompleteCitation(`A [s. 1](${suffix}`), 'A s. 1');
+});
 
 // No tag the renderer does not make itself, and no attribute outside a quoted value.
 const OWN_TAGS = new Set(['p', 'br', 'strong', 'em', 'del', 'code', 'pre', 'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
-  'ul', 'ol', 'li', 'blockquote', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'mark']);
+  'ul', 'ol', 'li', 'blockquote', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'mark', 'button', 'span']);
 function assertInert(html, input) {
   for (const [, tag] of html.matchAll(/<\/?([a-zA-Z0-9]+)/g)) {
     assert.ok(OWN_TAGS.has(tag.toLowerCase()), `<${tag}> leaked from ${JSON.stringify(input)}: ${html}`);

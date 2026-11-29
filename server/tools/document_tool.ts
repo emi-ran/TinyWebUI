@@ -57,7 +57,7 @@ export function documentToolDef(): ToolDef {
 }
 
 function header(doc: DocumentRow, note: string) {
-  return `[document ${doc.id} · ${doc.filename} · ${doc.char_len.toLocaleString('en-US')} chars · ${note}]`;
+  return `[document ${doc.id} · ${doc.filename} · ${doc.char_len.toLocaleString('en-US')} chars · ${note}; page numbers are available only where explicitly marked in the text]`;
 }
 
 async function queryView(store: Store, retrieval: Retrieval | null, doc: DocumentRow, query: string, budget: number) {

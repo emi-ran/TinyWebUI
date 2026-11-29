@@ -220,6 +220,8 @@ export async function runChat({
         ? `When the person mentions something that may have come up in an earlier conversation (a project, person, plan, preference or decision you lack the context for), look it up with ${SEARCH_CHATS} before answering, even if they do not ask you to. Do not search for self-contained questions.` : ''
     ].filter(Boolean).join('\n\n') },
     { category: 'harness', text: projectFilePrompt },
+    { category: 'harness', text: tools.some(t => FILE_TOOL_NAMES.some(name => name === t.function?.name)) || rows.some(r => r.role === 'user' && /---\s*page\s+\d+\s*---/i.test(r.content || ''))
+      ? 'When a source gives both its id and a physical page number, cite it next to the supported claim as [page 11](cite:file/ID#page=11) for a library file or [page 11](cite:document/ID#page=11) for an attachment. Translate the label into the answer language. Use only ids and physical page numbers actually present in tool results or attachment text; never invent either. Text without page markers cannot be page-cited.' : '' },
     { category: 'checkpoint', text: cp ? checkpointSection(cp.summary) : '' }
   ];
   cfg = { ...cfg, systemPrompt: systemParts.map((p) => p.text).filter(Boolean).join('\n\n') };
