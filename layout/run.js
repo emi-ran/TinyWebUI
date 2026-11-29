@@ -664,14 +664,16 @@ async function main() {
             await check(state.name);
           } catch (err) {
             failures.push(`${where} · ${state.name}: could not open (${String(err.message).split('\n')[0]})`);
-          } finally { await page.unroute(/\/api\/files(?:[/?]|$)/); await page.unroute('**/api/storage/usage'); await page.unroute('**/api/projects'); await page.unroute(/\/api\/projects(?:[/?]|$)/); }
+          } finally { await page.unroute(/\/api\/files(?:[/?]|$)/); await page.unroute(/\/api\/(documents|images)$/); await page.unroute('**/api/storage/usage'); await page.unroute('**/api/projects'); await page.unroute(/\/api\/projects(?:[/?]|$)/); }
         }
         await ctx.close();
       }
     }
   } finally {
     await browser.close();
-    await new Promise((resolve) => app.srv.close(resolve));
+    // shutdown(), not close(): it also lets go of the database lock, and
+    // Windows cannot remove a folder with an open file in it.
+    await app.srv.shutdown();
     app.model.closeAllConnections();
     await new Promise(resolve => app.model.close(resolve));
     rmSync(app.dir, { recursive: true, force: true });
