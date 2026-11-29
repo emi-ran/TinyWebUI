@@ -320,7 +320,8 @@ export function mount() {
   /* Where the craft rests. Only a fresh chat differs: sending and answering
      never move it. */
   function craftHome(ctx) {
-    const W = ctx.w;
+    // The chat's own right edge: a source pane may stand beside it.
+    const W = document.querySelector('main')?.getBoundingClientRect().right ?? ctx.w;
     const H = ctx.h;
     const k = craftScale;
     const cr = ctx.anchor('composer');

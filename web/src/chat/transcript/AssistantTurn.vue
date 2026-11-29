@@ -19,6 +19,7 @@ import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import type { Img } from '../../model/turn_model.ts';
 import { useSession } from '../../stores/session.ts';
 import { FEATURE } from '../../../../shared/features.ts';
+import { citationLabels } from '../../../../shared/citation.ts';
 
 const props = defineProps<{ turn: Turn, questionSeq: number | null }>();
 const chat = useChat();
@@ -47,7 +48,7 @@ const rounds = computed(() => props.turn.usage.length);
 const copied = ref(false);
 async function copy() {
   try {
-    await navigator.clipboard.writeText(props.turn.answer);
+    await navigator.clipboard.writeText(citationLabels(props.turn.answer));
     copied.value = true;
     setTimeout(() => { copied.value = false; }, 1500);
   } catch { /* clipboard blocked: nothing to say */ }

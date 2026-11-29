@@ -41,6 +41,7 @@ Connect MCP servers explicitly to add tools; none is bundled, and web search nee
 - **Steer a turn while it runs.** Press Enter to reach the model at the next safe point, or Alt+Enter to hold a follow-up.
 - **MCP over stdio, Streamable HTTP or SSE.** Calls that can change something wait for your approval.
 - **Attachments and files.** Text and source files, PDFs, DOCX and images, in Space or a project library. Study packs can show figures, math, cards and interactive quizzes.
+- **Page citations.** When a source has page numbers, answers can link to the cited page in a side pane or the full viewer on a narrow screen.
 - **Search and memory.** Keyword search over documents and past chats, with optional remote embeddings for hybrid search; native, per-user memory can be enabled separately.
 - **Long chats that stay affordable.** Cache-friendly prefixes, one-time compaction of large tool results, and per-round token statistics.
 - **Automations.** Cron-scheduled prompts that run in a chat of your choice.

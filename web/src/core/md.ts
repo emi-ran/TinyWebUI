@@ -11,6 +11,7 @@
 // renderers below. test/markdown.test.js is the injection suite that keeps it so.
 import { Marked, type Token, type Tokens, type TokensList } from 'marked';
 import type { KatexOptions } from 'katex';
+import { parseCitation } from '../../../shared/citation.ts';
 
 let katexRender: ((text: string, options: KatexOptions) => string) | undefined;
 let mathLoading: Promise<void> | undefined;
@@ -54,6 +55,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => (
 
 const SAFE_HREF = /^(https?:|mailto:|#|\/(?!\/))/i;
 const anchor = (href: string, inner: string) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+export function hideIncompleteCitation(text: string): string {
+  return text.replace(/\[([^\]\n]*)\]\((?:c|ci|cit|cite|cite:[^\s)]*)$/i, '$1');
+}
 
 const marked = new Marked({
   gfm: true,
@@ -64,6 +68,8 @@ const marked = new Marked({
     html({ text }: Tokens.HTML | Tokens.Tag) { return esc(text); },
     link({ href, tokens }: Tokens.Link) {
       const inner = this.parser.parseInline(tokens);
+      const cite = parseCitation(href);
+      if (cite) return `<button type="button" class="citation" data-cite-kind="${cite.kind}" data-cite-id="${cite.id}" data-cite-page="${cite.page}" title="Open source, page ${cite.page}" aria-label="Open source, page ${cite.page}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>${inner}</button>`;
       return SAFE_HREF.test(href) ? anchor(href, inner) : inner;
     },
     image({ href, text }: Tokens.Image) {

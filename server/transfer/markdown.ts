@@ -11,6 +11,7 @@ import { ORIGIN } from '../../shared/origins.ts';
 import type { ChatRow } from '../store/chats.ts';
 import { parseColumn } from '../store/wire.ts';
 import type { MessageRow } from '../store/messages.ts';
+import { citationLabels } from '../../shared/citation.ts';
 
 const when = (ms: number | null) => (ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '');
 
@@ -38,7 +39,7 @@ export function chatMarkdown(chat: ChatRow, rows: MessageRow[]): string {
       out.push('', `## Assistant${answer.model ? ` (${answer.model})` : ''}`, '');
       if (tools.length) out.push(`*Used ${tools.map((t) => `\`${t}\``).join(', ')}*`, '');
       if (answer.images) out.push(`*Generated: ${answer.images} image${answer.images === 1 ? '' : 's'} (not included in export)*`, '');
-      out.push(answer.texts.join('\n\n') || '*(no text)*');
+      out.push(citationLabels(answer.texts.join('\n\n')) || '*(no text)*');
     }
     answer = null;
   };

@@ -9,13 +9,34 @@
  * Vue leaves the DOM of the finished ones alone. The wrappers take no box of
  * their own (display: contents), so the blocks lay out as one flow.
  */
-import { computed, ref, watch } from 'vue';
-import { hasCachedMath, hasMath, loadMath } from '../core/md.ts';
+import { computed, ref, watch, watchEffect } from 'vue';
+import { hasCachedMath, hasMath, hideIncompleteCitation, loadMath } from '../core/md.ts';
+import { parseCitation } from '../../../shared/citation.ts';
+import { useViewer } from '../stores/viewer.ts';
 import { parseStudyBlocks, type StudyBlock as StudyPart } from '../core/study.ts';
 import StudyBlock from './StudyBlock.vue';
 
 const props = defineProps<{ text: string, streaming?: boolean, identity?: string, sentResults?: string[], queuedResults?: string[], interactive?: boolean, sendResult?: (text: string) => Promise<boolean> }>();
 const cache = new Map<string, string>();
+const viewer = useViewer();
+const root = ref<HTMLElement>();
+function openCitation(event: MouseEvent) {
+  const button = (event.target as Element).closest<HTMLButtonElement>('button.citation');
+  if (!button || !root.value?.contains(button)) return;
+  const cite = parseCitation(`cite:${button.dataset.citeKind}/${button.dataset.citeId}#page=${button.dataset.citePage}`);
+  if (!cite) return;
+  const main = button.closest('main');
+  const room = (main?.getBoundingClientRect().width ?? 0) + (viewer.docked ? document.querySelector('.source-pane')?.getBoundingClientRect().width ?? 0 : 0);
+  viewer.showCitation(cite, room >= 864, button);
+}
+watchEffect(() => {
+  const current = viewer.current, page = viewer.page;
+  void props.text;
+  queueMicrotask(() => root.value?.querySelectorAll<HTMLButtonElement>('button.citation').forEach(button => {
+    const kind = current?.kind === 'pdf' ? 'file' : current?.kind;
+    button.classList.toggle('is-open', !!current && 'id' in current && button.dataset.citeKind === kind && button.dataset.citeId === current.id && Number(button.dataset.citePage) === page);
+  }));
+});
 const mathVersion = ref(0);
 let mathRequested = false;
 function studyHasMath(parts: StudyPart[]): boolean {
@@ -34,12 +55,13 @@ watch(() => props.text, (text) => {
 }, { immediate: true });
 const parts = computed(() => {
   void mathVersion.value;
-  return parseStudyBlocks(props.text, cache, props.streaming).map((part) => ({ part, html: part.type === 'markdown' ? part.html : '' }));
+  const text = props.streaming ? hideIncompleteCitation(props.text) : props.text;
+  return parseStudyBlocks(text, cache, props.streaming).map((part) => ({ part, html: part.type === 'markdown' ? part.html : '' }));
 });
 </script>
 
 <template>
-  <div class="md">
+  <div ref="root" class="md" @click="openCitation">
     <template v-for="({ part, html }, i) in parts" :key="i">
       <div v-if="part.type === 'markdown'" class="md-part" v-html="html" />
       <StudyBlock v-else :block="part" :identity="identity ? `${identity}:${i}` : undefined" :sent-results="sentResults" :queued-results="queuedResults" :interactive="interactive" :send-result="sendResult">

@@ -6,17 +6,19 @@
  * extracted from it (what the model reads), with the original a Download away.
  * Arrow keys step through the other files it was opened with.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { FilePagesReply, FilePageTextReply } from '../../../../shared/api.ts';
 import { api } from '../../core/api.ts';
 import { downloadBytes } from '../../core/file_processing_logic.ts';
-import { useViewer } from '../../stores/viewer.ts';
+import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import Icon from '../../ui/Icon.vue';
 import Modal from '../../ui/Modal.vue';
 import Markdown from '../Markdown.vue';
 
 const viewer = useViewer();
-const item = computed(() => viewer.current!);
+let lastItem: ViewItem = { kind: 'text', name: '', text: '' };
+const item = computed(() => { if (viewer.current) lastItem = viewer.current; return lastItem; });
+const displayName = ref('');
 const ext = computed(() => /\.[^.]+$/.exec(item.value.name.toLowerCase())?.[0] ?? '');
 
 // A file named .pdf that has no PDF behind it (only its text was kept) is shown as that text.
@@ -68,9 +70,17 @@ const textView = ref(false);
 const batch = ref(0);
 const visiblePages = computed(() => pages.value.slice(batch.value * 25, (batch.value + 1) * 25));
 const hasText = computed(() => pages.value.some(p => p.text.trim()) || !!text.value.trim());
+watch([error, hasText], ([problem, available]) => { if (problem && available) textView.value = true; });
 /** Whether the text read from a PDF is on screen instead of the PDF. */
-const showText = computed(() => mode.value === 'pdf' && textView.value);
+const showText = computed(() => (mode.value === 'pdf' && textView.value) || (notPdf.value && item.value.kind === 'pdf'));
 const textBody = ref<HTMLElement>();
+async function goToPage() {
+  if (!viewer.page) return;
+  batch.value = Math.floor((viewer.page - 1) / 25);
+  await nextTick();
+  textBody.value?.querySelector<HTMLElement>(`[data-page="${viewer.page}"]`)?.scrollIntoView({ block: 'start' });
+}
+watch([() => viewer.page, pages, textView], () => { void goToPage(); }, { flush: 'post' });
 // A new set of pages starts at its top, not where the last one was left.
 watch(batch, () => { if (textBody.value) textBody.value.scrollTop = 0; });
 const unread = (page: Page) => (page.status === 'failed' ? 'Could not be read' : 'Not read yet');
@@ -92,7 +102,7 @@ async function copyText() {
 watch(item, async (it) => {
   const mine = ++request;
   releasePdf();
-  notPdf.value = false; textView.value = false; batch.value = 0;
+  notPdf.value = false; textView.value = navigator.pdfViewerEnabled === false; batch.value = 0; displayName.value = it.name;
   error.value = ''; textError.value = ''; resetCopy();
   loading.value = false; textLoading.value = false; pages.value = [];
   text.value = it.kind === 'text' ? it.text : '';
@@ -114,8 +124,7 @@ watch(item, async (it) => {
       const pdf = await loadPdf(url, signal);
       if (mine !== request) return;
       if (pdf) pdfUrl.value = URL.createObjectURL(pdf);
-      else if (it.kind === 'document') notPdf.value = true;
-      else error.value = `Couldn't open ${it.name} as a PDF.`;
+      else notPdf.value = true;
     } catch (err) { if (mine === request) error.value = `Couldn't open ${it.name}: ${(err as Error).message}`; }
     finally { if (mine === request) loading.value = false; }
   })();
@@ -124,12 +133,14 @@ watch(item, async (it) => {
     if (it.kind === 'document') {
       const doc = await api.get(`/api/documents/${encodeURIComponent(it.id)}`);
       if (mine !== request) return;
+      displayName.value = String(doc.filename ?? it.name);
       fileId = doc.fileId; text.value = String(doc.content ?? '');
     }
     if (fileId) {
       const base = `/api/files/${encodeURIComponent(fileId)}/pages`;
       const info = await api.get<FilePagesReply>(base);
       if (mine !== request) return;
+      if (it.kind === 'pdf') displayName.value = info.file.name;
       if (info.pages.some(p => p.hasText)) {
         const count = Math.max(info.file.pageCount ?? 0, ...info.pages.map(p => p.page));
         const all: Page[] = [];
@@ -147,6 +158,7 @@ watch(item, async (it) => {
 }, { immediate: true });
 
 function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && viewer.docked) { e.preventDefault(); e.stopPropagation(); viewer.close(); return; }
   if (e.key === 'ArrowLeft') { e.preventDefault(); viewer.step(-1); }
   if (e.key === 'ArrowRight') { e.preventDefault(); viewer.step(1); }
 }
@@ -166,15 +178,17 @@ function onClick(e: MouseEvent) {
 </script>
 
 <template>
-  <Modal labelledby="viewerTitle" class="viewer" @close="viewer.close()" @pointerdown="onPress" @click="onClick">
+  <component :is="viewer.docked ? 'aside' : Modal" labelledby="viewerTitle" :aria-labelledby="viewer.docked ? 'viewerTitle' : undefined" :class="viewer.docked ? 'source-pane' : 'viewer'" @close="viewer.close()" @pointerdown="onPress" @click="onClick" @keydown.esc.stop="viewer.close()">
     <div class="viewer-frame" tabindex="-1" @keydown="onKey">
       <header class="viewer-head">
         <Icon :name="item.kind === 'image' ? 'image' : 'doc'" />
-        <h2 id="viewerTitle" :title="item.name">{{ item.name }}</h2>
+        <h2 id="viewerTitle" :title="displayName">{{ displayName }}</h2>
+        <span v-if="viewer.page" class="viewer-count">Page {{ viewer.page }}</span>
+        <button v-if="viewer.docked" type="button" class="icon-btn" title="Open full viewer" aria-label="Open full viewer" @click="viewer.docked = false"><Icon name="arrowRight" /></button>
         <div v-if="mode === 'pdf' && !textLoading && (hasText || textError)" class="viewer-switch" role="group" aria-label="Show as"><button type="button" :aria-pressed="!textView" @click="textView = false">PDF</button><button type="button" :aria-pressed="textView" @click="textView = true">Text</button></div>
         <span v-if="viewer.items.length > 1" class="viewer-count">{{ viewer.index + 1 }} of {{ viewer.items.length }}</span>
         <button v-if="showText && hasText" type="button" class="viewer-copy" :title="copied ? 'Copied' : 'Copy all the text'" @click="copyText"><Icon :name="copied ? 'check' : 'copy'" /><span aria-live="polite">{{ copied ? 'Copied' : 'Copy' }}</span></button>
-        <a v-if="download" class="btn viewer-download" :href="download" :download="item.name">Download</a>
+        <a v-if="download" class="btn viewer-download" :href="download" :download="displayName">Download</a>
         <button type="button" class="icon-btn" aria-label="Close" title="Close (Esc)" @click="viewer.close()"><Icon name="x" /></button>
       </header>
       <div v-if="showText" ref="textBody" class="viewer-body">
@@ -182,7 +196,7 @@ function onClick(e: MouseEvent) {
         <div v-else class="pdf-text-column">
           <p v-if="copyError" class="pdf-copy-error" role="alert">{{ copyError }}</p>
           <template v-if="pages.length">
-            <section v-for="page in visiblePages" :key="page.page" class="pdf-page" :class="{ unread: !page.text }">
+            <section v-for="page in visiblePages" :key="page.page" class="pdf-page" :data-page="page.page" :class="{ unread: !page.text, 'source-page': page.page === viewer.page }">
               <h3>Page {{ page.page }}</h3>
               <p>{{ page.text || unread(page) }}</p>
             </section>
@@ -201,7 +215,7 @@ function onClick(e: MouseEvent) {
         <img v-if="mode === 'image' && item.kind === 'image'" :class="{ 'is-figure': item.src.startsWith('data:image/svg+xml') }" :src="item.src" :alt="item.name">
         <p v-else-if="error || (notPdf && textError)" class="viewer-msg" role="alert">{{ error || textError }}</p>
         <p v-else-if="loading || (notPdf && textLoading)" class="viewer-msg">Loading…</p>
-        <iframe v-else-if="mode === 'pdf'" :src="pdfUrl" :title="item.name" />
+        <iframe v-else-if="mode === 'pdf'" :key="viewer.page" :src="viewer.page ? `${pdfUrl}#page=${viewer.page}&navpanes=0&view=FitH` : pdfUrl" :title="displayName" />
         <template v-else>
           <p v-if="extracted" class="viewer-note">The text taken from this file, as the model reads it. Download it to see it as it was.</p>
           <div v-if="mode === 'markdown'" class="viewer-doc"><Markdown :text="text" /></div>
@@ -213,7 +227,7 @@ function onClick(e: MouseEvent) {
         <button type="button" class="viewer-nav next" aria-label="Next file" title="Next (→)" @click="viewer.step(1)"><Icon name="chevronRight" /></button>
       </template>
     </div>
-  </Modal>
+  </component>
 </template>
 
 <style scoped>
