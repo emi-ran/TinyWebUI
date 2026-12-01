@@ -52,13 +52,18 @@ export function destroyUserSessions(store: Store, userId: string): void {
   store.users.deleteUserSessions(userId);
 }
 
-/** Builds the Set-Cookie header value for a freshly created session token. */
-export function sessionCookie(token: string, secret: string, { secure = false } = {}): string {
+/**
+ * Builds the Set-Cookie header value for a freshly created session token.
+ * With `persistFor` (seconds) the cookie outlives the browser; without it it
+ * is a browser-session cookie. The server's own expiry (the sessions row) applies either way.
+ */
+export function sessionCookie(token: string, secret: string, { secure = false, persistFor = 0 } = {}): string {
   const signature = sign(token, secret);
   const parts = [
     `${COOKIE_NAME}=${token}.${signature}`,
     'Path=/', 'HttpOnly', 'SameSite=Lax',
   ];
+  if (persistFor > 0) parts.push(`Max-Age=${Math.floor(persistFor)}`);
   if (secure) parts.push('Secure');
   return parts.join('; ');
 }

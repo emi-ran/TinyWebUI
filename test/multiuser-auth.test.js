@@ -120,6 +120,24 @@ test('local users sign in by normalized email and can log out', async () => {
   assert.equal((await call('/api/chats', { cookie: login.cookie })).status, 401);
 });
 
+test('remember me makes the session cookie persistent for the server-side lifetime; otherwise it ends with the browser', async () => {
+  const cookieOf = async (remember) => {
+    const res = await fetch(`${base}/api/auth/login`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'friend@example.com', password: 'friend password', ...(remember === undefined ? {} : { remember }) })
+    });
+    assert.equal(res.status, 200);
+    return res.headers.get('set-cookie');
+  };
+  const kept = await cookieOf(true);
+  assert.match(kept, /Max-Age=2592000(;|$)/);
+  assert.match(kept, /HttpOnly/);
+  assert.match(kept, /SameSite=Lax/);
+  assert.doesNotMatch(await cookieOf(false), /Max-Age/);
+  assert.doesNotMatch(await cookieOf('yes'), /Max-Age/);
+  assert.doesNotMatch(await cookieOf(), /Max-Age/);
+});
+
 const login = async (email, password) => call('/api/auth/login', { method: 'POST', body: { email, password } });
 
 test('a person changes their own password: current one first, same rule, other sessions end', async () => {

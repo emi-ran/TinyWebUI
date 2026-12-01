@@ -30,6 +30,11 @@ function localAccount(body: Record<string, any>): { error: string } | { error?: 
   return { email, password };
 }
 
+/** "Remember me" keeps the cookie for as long as the server keeps the session (sessionTtlDays); the server's expiry is what counts. */
+function persistFor(cfg: { sessionTtlDays: number }, body: Record<string, unknown>): number {
+  return body.remember === true ? cfg.sessionTtlDays * 86400 : 0;
+}
+
 export function authRoutes({ config, modelFor, multiUser, source, store, version }: Pick<RouteDeps, 'config' | 'modelFor' | 'multiUser' | 'source' | 'store' | 'version'>): Route[] {
   const loginFailures = new Map();
   const requestCounts = new Map<string, { first: number; count: number }>();
@@ -99,7 +104,7 @@ export function authRoutes({ config, modelFor, multiUser, source, store, version
       store.users.sync(user.id, { last_login_at: now });
       const token = createSession(store, user.id, cfg.sessionTtlDays);
       audit('auth.login', { userId: user.id });
-      res.setHeader('set-cookie', sessionCookie(token, cfg.sessionSecret, { secure: isSecureRequest(req, cfg.trustedProxyCidrs) }));
+      res.setHeader('set-cookie', sessionCookie(token, cfg.sessionSecret, { secure: isSecureRequest(req, cfg.trustedProxyCidrs), persistFor: persistFor(cfg, body) }));
       return json(res, 200, { ok: true });
     } },
 
@@ -107,7 +112,8 @@ export function authRoutes({ config, modelFor, multiUser, source, store, version
       const cfg = config();
       if (cfg.authMode !== 'multiuser') return json(res, 404, { error: 'not found' });
       if (store.users.localCount() !== 0) return json(res, 409, { error: 'this installation already has an administrator' });
-      const account = localAccount(await readJson(req));
+      const body = await readJson(req);
+      const account = localAccount(body);
       if (account.error !== undefined) return json(res, 400, { error: account.error });
       let user;
       try {
@@ -120,7 +126,7 @@ export function authRoutes({ config, modelFor, multiUser, source, store, version
       const token = createSession(store, user.id, cfg.sessionTtlDays);
       audit('user.provisioned', { userId: user.id, role: 'admin', status: 'approved', source: 'first-account' });
       audit('auth.login', { userId: user.id });
-      res.setHeader('set-cookie', sessionCookie(token, cfg.sessionSecret, { secure: isSecureRequest(req, cfg.trustedProxyCidrs) }));
+      res.setHeader('set-cookie', sessionCookie(token, cfg.sessionSecret, { secure: isSecureRequest(req, cfg.trustedProxyCidrs), persistFor: persistFor(cfg, body) }));
       return json(res, 201, { ok: true });
     } },
 
@@ -174,7 +180,7 @@ export function authRoutes({ config, modelFor, multiUser, source, store, version
       const token = createSession(store, result.user.id, cfg.sessionTtlDays);
       audit('user.provisioned', { userId: result.user.id, role: 'user', status: 'approved', source: 'invitation' });
       audit('auth.login', { userId: result.user.id });
-      res.setHeader('set-cookie', sessionCookie(token, cfg.sessionSecret, { secure: isSecureRequest(req, cfg.trustedProxyCidrs) }));
+      res.setHeader('set-cookie', sessionCookie(token, cfg.sessionSecret, { secure: isSecureRequest(req, cfg.trustedProxyCidrs), persistFor: persistFor(cfg, body) }));
       return json(res, 201, { ok: true });
     } },
 

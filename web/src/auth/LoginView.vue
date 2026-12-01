@@ -26,6 +26,7 @@ const email = ref('');
 const password = ref('');
 const confirm = ref('');
 const note = ref('');
+const remember = ref(false);
 const msg = ref('');
 const busy = ref(false);
 const failed = ref(false);
@@ -51,7 +52,7 @@ function switchMode() {
   password.value = confirm.value = '';
 }
 
-const signIn = () => api.post('/api/auth/login', { email: email.value, password: password.value });
+const signIn = (keep = false) => api.post('/api/auth/login', { email: email.value, password: password.value, remember: keep });
 
 async function submit() {
   msg.value = '';
@@ -62,12 +63,12 @@ async function submit() {
     confirmEl.value?.select();
     return;
   }
-  const account = { email: email.value, password: password.value };
+  const account = { email: email.value, password: password.value, remember: remember.value };
   busy.value = true;
   try {
     if (mode.value === 'setup') await api.post('/api/auth/setup', account);
     else if (mode.value === 'join') await api.post('/api/auth/accept-invite', { ...account, token: invite });
-    else if (mode.value === 'signin') await signIn();
+    else if (mode.value === 'signin') await signIn(remember.value);
     else {
       await api.post('/api/auth/request-access', { ...account, note: note.value.trim() || null });
       // Straight into the waiting room. The server says "sent" even for an
@@ -113,6 +114,7 @@ onMounted(() => emailEl.value?.focus());
         <label for="loginNote">Note to the administrator <span class="login-optional">(optional)</span></label>
         <span class="login-field"><textarea id="loginNote" v-model="note" rows="3" maxlength="500" placeholder="Who you are, or why you need access" /></span>
       </template>
+      <label v-if="mode !== 'request'" class="login-remember"><input v-model="remember" type="checkbox"> Remember me</label>
       <button class="primary" type="submit" :disabled="busy">{{ TEXT[mode].submit }}</button>
       <div v-if="msg" class="usage login-msg" role="alert">{{ msg }}</div>
       <p v-if="other" class="login-switch">
