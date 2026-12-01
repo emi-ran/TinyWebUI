@@ -399,8 +399,15 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
 .gate-who:empty { display:none; }
 .gate-actions { display:flex; gap:.5rem; justify-content:center; margin-top:.75rem; }
 .login-rule { margin-top:-.35rem; color:var(--muted); font-size:var(--fs-meta); }
-.login-card label.login-remember { display:flex; align-items:center; gap:.5rem; margin-top:.6rem; color:var(--muted); font-size:var(--fs-meta); cursor:pointer; }
-.login-card .login-remember input { width:auto; margin:0; accent-color:var(--brand); }
+/* Matches the page's quiet fields: a hairline box that fills with the brand colour, the tick drawn in CSS (no image, so the CSP is untouched). */
+.login-card label.login-remember { display:flex; align-items:center; gap:.6rem; margin-top:.7rem; color:var(--muted); font-size:var(--fs-meta); cursor:pointer; user-select:none; transition:color .2s var(--ease); }
+.login-card label.login-remember:hover { color:var(--fg); }
+.login-card .login-remember input { appearance:none; flex:none; position:relative; width:1.05rem; height:1.05rem; margin:0; padding:0; border:1px solid var(--line); border-radius:var(--r-xs); background:transparent; cursor:pointer; transition:background-color .2s var(--ease), border-color .2s var(--ease); }
+.login-card .login-remember input::after { content:""; position:absolute; left:.3rem; top:.08rem; width:.28rem; height:.58rem; border:solid white; border-width:0 2px 2px 0; transform:rotate(45deg) scale(0); transition:transform .18s var(--ease); }
+.login-card .login-remember input:checked { background:var(--brand-strong); border-color:var(--brand-strong); }
+.login-card .login-remember input:checked::after { transform:rotate(45deg) scale(1); }
+.login-card .login-remember input:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .login-card .login-remember input, .login-card .login-remember input::after, .login-card label.login-remember { transition:none; } }
 .login-optional { color:var(--muted); font-weight:400; }
 #loginNote { resize:vertical; min-height:4.5rem; }
 .login-switch { margin:.25rem 0 0; text-align:center; color:var(--muted); font-size:var(--fs-meta); }
