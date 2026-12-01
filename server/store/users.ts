@@ -227,6 +227,8 @@ export class UserStore {
   }
 
   addSession(tokenHash: string, userId: string, expiresAt: number): void {
+    // Expired rows are dead weight (getSession ignores them), so each new sign-in sweeps them.
+    this.db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
     this.db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
       .run(tokenHash, userId, Date.now(), expiresAt);
   }
