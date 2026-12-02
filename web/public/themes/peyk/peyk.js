@@ -7,16 +7,29 @@
    pointer.
 
    The foreground is the Peyk craft itself, the app's logo come alive: a coral
-   centre, an open ring, and a moon riding the gap in it. It hovers above the
-   composer on a fresh chat and in the margin beside a transcript, and now and
-   then flies one slow loop. It does not react to messages: motion beside the
-   text pulls the eye off it.
+   centre, an open ring, and a moon riding the gap in it. On a fresh chat it IS
+   the logo over the greeting (the static one is hidden while the scene runs):
+   full size, in the logo's own coral, floating in place. The first message
+   launches it: it hops off, thins into the white-ringed craft on the way, and
+   glides to the margin beside the transcript, where it hovers and now and then
+   flies one slow loop. A new chat brings it home to the greeting again. A voice
+   call draws it into the call's picture: it grows as it flies there and hands
+   over to the picture as it lands, and comes back out of it when the call ends.
+   It does not react to messages: motion beside the text pulls the eye off it.
 
    Everything it needs from the app arrives through ctx: mode, anchors, words,
    pointer. Nothing here queries the page or writes to its DOM.
    ========================================================================== */
 
 import { createScene } from '../drivers/scene-kit.js';
+
+// The call's picture stays hidden until the craft has arrived (peyk.css reads
+// this), so the two are never on screen apart.
+function setLanded(on) {
+  const root = document.documentElement.dataset;
+  if (on) root.peykLanded = 'true';
+  else delete root.peykLanded;
+}
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -38,11 +51,40 @@ const SPRING_K = 2.2;                               // craft pull toward its res
 const SPRING_D = 3;                                 // damping: it settles without bouncing
 const LOOP_SECONDS = 8;                             // how long one occasional loop takes
 const LOOP_EVERY = [35, 70];                        // seconds between loops
+const DOCK_SPRING = [4, 4];                         // K, D flying home to the greeting
+const LIVE_SPRING = [18, 8.5];                      // K, D flying into a call's picture
+const LOGO_GAP = 0.66;                              // the logo's own ring gap, rad
+const FLOAT_SECONDS = 11;                           // one rise and fall while it sits as the logo
 const STAR_DRIFT = [2, 4, 7];                       // px/s, far to near
 const STAR_BLEED = 30;                              // how far past the edges stars wrap
 const SPECK_DRIFT = 0.004;                          // share of the band per second
 
 /* ----------------------------------------------------------- helpers ---- */
+
+const lerp = (a, b, t) => a + (b - a) * t;
+/** Exponential approach: the share of the way to cover this frame at `rate` per second. */
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+function parseHex(s) {
+  const text = String(s).trim();
+  // A computed colour, or a mix already made here: rgb(r, g, b) or color(srgb r g b).
+  const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/.exec(text);
+  if (rgb) return [rgb[1], rgb[2], rgb[3]].map(Number);
+  const srgb = /^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(text);
+  if (srgb) return [srgb[1], srgb[2], srgb[3]].map((v) => Math.round(Number(v) * 255));
+  const h = text.replace(/^#/, '');
+  const full = h.length === 3 ? h.replace(/./g, (c) => c + c) : h;
+  if (!/^[0-9a-f]{6}$/i.test(full)) return null;
+  const n = parseInt(full, 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
+}
+/** Two palette colours mixed; a value that is not plain hex just switches halfway. */
+function mixColor(a, b, t) {
+  const pa = parseHex(a), pb = parseHex(b);
+  if (!pa || !pb) return t < 0.5 ? a : b;
+  const c = pa.map((v, i) => Math.round(lerp(v, pb[i], t)));
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
 
 function makeCanvas(size) {
   const c = document.createElement('canvas');
@@ -189,6 +231,8 @@ export function mount() {
   const par = { x: 0, y: 0 };
   const craft = {
     init: false,
+    q: 0,                       // how far it has taken on the call picture's drawing
+    ink: null,                  // that picture's colour
     x: 0, y: 0, vx: 0, vy: 0,   // spring state
     fx: 0, fy: 0,               // where it is drawn
     speed: 0,
@@ -196,6 +240,12 @@ export function mount() {
     moonA: 0.6,
     loop: -1,                   // progress through a loop, or -1 between loops
     loopIn: rand(...LOOP_EVERY),
+    k: 1,                       // drawn size, as a share of CRAFT_R
+    m: 0,                       // 0 the white-ringed craft, 1 the coral logo
+    a: 1,                       // opacity: 0 once handed over to a call's picture
+    docked: false,              // sitting as the logo over the greeting
+    inCall: false,              // flying to, or inside, a call's picture
+    spark: 0,                   // the logo's occasional glint, 0..1
   };
 
   function spawnMeteor(ctx) {
@@ -212,7 +262,7 @@ export function mount() {
     meteorIn = rand(6, 14);
   }
 
-  return createScene({
+  const unmount = createScene({
     layers: [{ name: 'bg', z: -1 }, { name: 'fg', z: 5 }],
     vars: {
       star: '--peyk-star',
@@ -264,6 +314,10 @@ export function mount() {
       paintForeground(ctx);
     },
   });
+  return () => {
+    unmount();
+    setLanded(false);
+  };
 
   /* ============================================================ state ==== */
 
@@ -350,8 +404,8 @@ export function mount() {
     let y = Math.sin(ctx.t * 0.45) * 5 * k;
 
     if (c.loop < 0) {
-      // A loop waits for a turn to finish.
-      if (ctx.mode !== 'busy') c.loopIn -= dt;
+      // A loop waits for a turn to finish, and never starts from the logo's place or a call.
+      if (ctx.mode !== 'busy' && !c.docked && !c.inCall) c.loopIn -= dt;
       if (c.loopIn <= 0) c.loop = 0;
     } else {
       c.loop += dt / LOOP_SECONDS;
@@ -367,13 +421,48 @@ export function mount() {
     return { x, y };
   }
 
+  /* The logo over a fresh chat's greeting: its centre, and the size that makes
+     the craft's ring the logo's ring (22 of the mark's 64 units). */
+  function dockSpot(ctx) {
+    const r = ctx.anchor('mascot');
+    if (!r) return null;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, k: (r.width * 22 / 64) / CRAFT_R };
+  }
+
+  /* A voice call's picture, sized to its ring (LiveVisual draws it at 0.34 of its width). */
+  function callSpot(ctx) {
+    if (!ctx.live) return null;
+    const r = ctx.anchor('live');
+    if (!r) return null;
+    const el = document.querySelector('.live-visual');
+    return {
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+      k: (r.width * 0.34) / CRAFT_R,
+      // Its ink changes with the call's state, so it is read each frame.
+      color: el ? getComputedStyle(el).color : null,
+      angle: el && el.dataset.angle !== undefined ? Number(el.dataset.angle) : null,
+    };
+  }
+
   function stepCraft(ctx, dt) {
     const c = craft;
     const W = ctx.w;
     const H = ctx.h;
-    const home = craftHome(ctx);
+    const call = callSpot(ctx);
+    const dock = call ? null : dockSpot(ctx);
+    const home = call || dock || craftHome(ctx);
+    const snap = ctx.reduced || !c.init;
 
-    if (ctx.reduced || !c.init) {
+    // Lifting off the greeting: a small hop up and back, so it leaves rather than slides.
+    if (!snap && c.docked && !dock && !call) {
+      c.vx -= 60 * c.k;
+      c.vy -= 220 * c.k;
+    }
+    c.docked = !!dock;
+    c.inCall = !!call;
+
+    if (snap) {
       c.init = true;
       c.x = home.x;
       c.y = home.y;
@@ -381,20 +470,90 @@ export function mount() {
       c.vy = 0;
       c.trail.length = 0;
     } else {
-      c.vx += ((home.x - c.x) * SPRING_K - c.vx * SPRING_D) * dt;
-      c.vy += ((home.y - c.y) * SPRING_K - c.vy * SPRING_D) * dt;
+      const [K, D] = call ? LIVE_SPRING : dock ? DOCK_SPRING : [SPRING_K, SPRING_D];
+      c.vx += ((home.x - c.x) * K - c.vx * D) * dt;
+      c.vy += ((home.y - c.y) * K - c.vy * D) * dt;
       c.x += c.vx * dt;
       c.y += c.vy * dt;
     }
 
+    // Once on the picture it rides it wherever the layout carries it (the first
+    // line of the call moves the picture far at once), never left behind.
+    if (call && c.arrived) {
+      c.x = home.x;
+      c.y = home.y;
+      c.vx = 0;
+      c.vy = 0;
+      c.k = call.k;
+      c.q = 1;
+    }
+    // How close it is to where it is going, for the changes that land with it.
+    const dist = Math.hypot(home.x - c.x, home.y - c.y);
+    const near = clamp(1 - dist / 140, 0, 1);
+
+    // The logo's look comes on as it nears the greeting, and goes in the first
+    // second after it lifts off.
+    const mTo = dock ? near * near : 0;
+    // Its size grows with that look, or straight away toward a call's picture.
+    const kTo = call ? call.k : dock ? lerp(craftScale, dock.k, mTo) : craftScale;
+    // In a call it hands over to the picture once it is there.
+    const landed = call && (c.arrived || (dist < 12 && c.q > 0.95 && Math.abs(c.k - call.k) < 0.04 * call.k));
+    // Once there it stays handed over until the call ends, so a nudge does not blink the picture.
+    c.arrived = call ? c.arrived || !!landed : false;
+    setLanded(c.arrived);
+    // Nearing the call's picture it takes on the picture's own drawing (same
+    // ring, weight, gap and ink), so the swap to the real one cannot be seen.
+    const qTo = call ? (dist < 12 ? 1 : near * near) : 0;
+    if (call && call.color) c.ink = call.color;
+    if (snap) {
+      c.q = qTo;
+      c.m = mTo;
+      c.k = kTo;
+      c.a = call ? 0 : 1;
+    } else {
+      c.q += (qTo - c.q) * ease(call ? 9 : 4, dt);
+      c.m += (mTo - c.m) * ease(dock ? 5 : 3, dt);
+      c.k += (kTo - c.k) * ease(call ? 6 : 3.5, dt);
+      c.a += ((landed ? 0 : 1) - c.a) * ease(landed ? 7 : 9, dt);
+    }
+
     const drift = craftDrift(ctx, dt);
+    const free = (1 - c.m) * (1 - c.q);
+    let fx = c.x + drift.x * free;
+    let fy = c.y + drift.y * free;
+    // Over a call's picture it is pinned to it, so it follows the picture as the
+    // slot opens under it and lands exactly, with no spring lag or drift.
+    if (call) {
+      fx = lerp(fx, call.x, c.q);
+      fy = lerp(fy, call.y, c.q);
+      c.k = lerp(c.k, call.k, c.q);
+    }
+    // Sitting as the logo, it is pinned to the greeting and floats there.
+    if (dock) {
+      fx = lerp(fx, dock.x, c.m);
+      fy = lerp(fy, dock.y, c.m);
+    }
+    const phase = (ctx.t / FLOAT_SECONDS) % 1;
+    if (!ctx.reduced) fy += (Math.cos(phase * TAU) - 1) * 3.5 * c.m;
+    c.spark = ctx.reduced ? 0 : Math.max(0, 1 - Math.abs(phase - 0.74) / 0.05) * c.m;
+
     const margin = 26 * craftScale;
-    const fx = clamp(c.x + drift.x, margin, W - margin);
-    const fy = clamp(c.y + drift.y, margin, H - margin);
+    if (!dock && !call) {
+      fx = clamp(fx, margin, W - margin);
+      fy = clamp(fy, margin, H - margin);
+    }
     c.speed = dt > 0 && !ctx.reduced ? Math.hypot(fx - c.fx, fy - c.fy) / dt : 0;
     c.fx = fx;
     c.fy = fy;
-    c.moonA += dt * (ctx.reduced ? 0 : 0.7);
+    // As the logo, the moon turns slower; under reduced motion it rests where the mark has it.
+    if (ctx.reduced) { if (dock) c.moonA = -Math.PI / 4; }
+    else c.moonA += dt * (call ? 1.4 : lerp(0.7, 0.35, c.m));
+    // Over a call's picture the moon turns to where the picture's own is, and
+    // stays with it, so the swap keeps its heading.
+    if (call && call.angle !== null && Number.isFinite(call.angle)) {
+      const d = Math.atan2(Math.sin(call.angle - c.moonA), Math.cos(call.angle - c.moonA));
+      c.moonA += d * (ctx.reduced ? 1 : ease(2 + 40 * c.q * c.q, dt));
+    }
 
     if (ctx.reduced) {
       c.trail.length = 0;
@@ -590,11 +749,15 @@ export function mount() {
     fg.globalAlpha = 1;
   }
 
-  /* The Peyk craft: a coral centre, an open ring, and a moon riding the gap. */
+  /* The Peyk craft: a coral centre, an open ring, and a moon riding the gap.
+     `m` morphs it into the logo itself: the mark's proportions (a 7-unit ring,
+     8.5-unit core and 7.5-unit moon on a 22-unit radius) in its brand coral. */
   function paintCraft(fg, pal) {
     const c = craft;
-    if (!c.init) return;
-    const k = craftScale;
+    if (!c.init || c.a < 0.01) return;
+    const k = c.k;
+    const m = c.m;
+    const A = c.a;
     const R = CRAFT_R * k;
     const x = c.fx;
     const y = c.fy;
@@ -606,8 +769,8 @@ export function mount() {
       fg.lineCap = 'round';
       for (let i = 1; i < tr.length; i++) {
         const f = i / tr.length;
-        fg.globalAlpha = f * 0.3 * Math.min(1, (c.speed - 12) / 40);
-        fg.lineWidth = (0.6 + 2.4 * f) * k;
+        fg.globalAlpha = f * 0.3 * Math.min(1, (c.speed - 12) / 40) * A;
+        fg.lineWidth = (0.6 + 2.4 * f) * Math.min(k, 1.4);
         fg.beginPath();
         fg.moveTo(tr[i - 1].x, tr[i - 1].y);
         fg.lineTo(tr[i].x, tr[i].y);
@@ -615,26 +778,34 @@ export function mount() {
       }
     }
 
-    // Soft pre-rendered coral halo behind the whole craft.
-    fg.globalAlpha = 0.35;
-    fg.drawImage(sprites.coral.halo, x - 45 * k, y - 45 * k, 90 * k, 90 * k);
+    // Soft pre-rendered coral halo behind the whole craft; as the logo it
+    // breathes up once a float, the glint the static mark used to have.
+    const halo = R * (90 / CRAFT_R);
+    const q = c.q;
+    const ink = c.ink || pal.star;
+    fg.globalAlpha = (0.35 - 0.12 * m + 0.4 * c.spark) * A * (1 - q);
+    fg.drawImage(sprites.coral.halo, x - halo / 2, y - halo / 2, halo, halo);
 
-    fg.globalAlpha = 0.9;
-    fg.strokeStyle = pal.star;
-    fg.lineWidth = 2.2 * k;
+    // The call picture's drawing (LiveVisual.vue): ring 0.34 of its width, 0.05
+    // thick, 1.3 rad gap, core 0.095 and moon 0.055 of the width, all one ink.
+    const gap = lerp(lerp(CRAFT_GAP, LOGO_GAP, m), 1.3, q);
+    fg.globalAlpha = lerp(0.9, 1, Math.max(m, q)) * A;
+    fg.strokeStyle = mixColor(mixColor(pal.star, pal.brand, m), ink, q);
+    fg.lineWidth = lerp(lerp(2.2 * k, R * 7 / 22, m), R * 0.05 / 0.34, q);
+    fg.lineCap = 'round';
     fg.beginPath();
-    fg.arc(x, y, R, c.moonA + CRAFT_GAP, c.moonA + TAU - CRAFT_GAP);
+    fg.arc(x, y, R, c.moonA + gap, c.moonA + TAU - gap);
     fg.stroke();
 
-    fg.globalAlpha = 1;
-    fg.fillStyle = pal.coral;
+    fg.globalAlpha = A;
+    fg.fillStyle = mixColor(mixColor(pal.coral, pal.brand, m), ink, q);
     fg.beginPath();
-    fg.arc(x, y, 4.5 * k, 0, TAU);
+    fg.arc(x, y, lerp(lerp(4.5 * k, R * 8.5 / 22, m), R * 0.095 / 0.34, q), 0, TAU);
     fg.fill();
 
-    fg.fillStyle = pal.star;
+    fg.fillStyle = mixColor(mixColor(pal.star, pal.brand, m), ink, q);
     fg.beginPath();
-    fg.arc(x + Math.cos(c.moonA) * R, y + Math.sin(c.moonA) * R, 3 * k, 0, TAU);
+    fg.arc(x + Math.cos(c.moonA) * R, y + Math.sin(c.moonA) * R, lerp(lerp(3 * k, R * 7.5 / 22, m), R * 0.055 / 0.34, q), 0, TAU);
     fg.fill();
   }
 }

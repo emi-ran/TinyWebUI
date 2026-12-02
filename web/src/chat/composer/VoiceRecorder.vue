@@ -148,6 +148,7 @@ defineExpose({ active, state, submit });
 </script>
 
 <template>
+  <Transition name="voice-row">
   <div v-if="active || error" class="voice-status" role="status" aria-live="polite">
     <span v-if="active" class="voice-dot" aria-hidden="true" />
     <span v-if="state === 'starting'">Opening microphone…</span>
@@ -158,5 +159,6 @@ defineExpose({ active, state, submit });
     <span v-if="error" class="voice-error">{{ error }}</span>
     <button v-if="active" type="button" class="icon-btn voice-cancel" aria-label="Discard recording" title="Discard recording" @click="cancel"><Icon name="x" /></button>
   </div>
+  </Transition>
   <button v-if="offered" type="button" class="icon-btn voice-mic" aria-label="Record voice message" title="Record voice message" @click="start"><Icon name="mic" /></button>
 </template>

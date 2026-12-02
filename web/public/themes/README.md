@@ -131,7 +131,8 @@ the whole of `mount()`.
 | `ctx.mode` | `empty` · `idle` · `busy` · `done` |
 | `ctx.modeAge` | seconds in the current mode |
 | `ctx.pointer` | `{ x, y, inside, vx, vy, speed, downFor }` |
-| `ctx.anchor(what)` | `transcript` · `scroller` · `composer` · `viewport` → DOMRect\|null |
+| `ctx.live` | true while a voice call is open (`<html data-live="true">`) |
+| `ctx.anchor(what)` | `transcript` · `scroller` · `composer` · `mascot` (the logo over a fresh chat's greeting) · `live` (a call's picture) · `viewport` → DOMRect\|null |
 | `ctx.words(n)` | up to n perchable word handles in the transcript |
 | `ctx.reduced` | true when the viewer asked for less motion |
 | `ctx.on(evt, fn)` | `mode` · `pointerdown` · `resize` |
@@ -216,7 +217,11 @@ for themes:
   drawn for white. The app flips it when the system is dark; a theme that is
   dark either way sets `invert(.9) hue-rotate(180deg)`, one that is light either
   way sets `none`
-- `<html data-theme>`, `data-busy` and `data-empty`
+- `<html data-theme>`, `data-busy`, `data-empty` and `data-live`; the kit
+  adds `data-scene` while a scene runs, so a theme's CSS can hand an element
+  over to it (Peyk hides `.hello-mascot`, which its craft is drawn in place of)
+- `.hello-mascot` (the logo over a fresh chat's greeting) and `.live-visual`
+  (a voice call's picture)
 - the ids `#side`, `#log`, `#wrap`, `#input`, `#send`, `#status`
 - in the transcript: `.msg.user .body` (a question), `.turn` (an answer turn),
   `.answer` / `.answer.final`, `.md` (rendered markdown; each top-level block

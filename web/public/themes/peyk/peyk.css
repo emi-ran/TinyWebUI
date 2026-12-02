@@ -248,6 +248,32 @@
 :root[data-theme="peyk"] .hello-mascot {
   margin-bottom: 1.25rem;
 }
+/* While the scenery runs, the craft is drawn in the logo's place and is the
+   logo; this one only keeps its room in the layout. */
+:root[data-theme="peyk"][data-scene] .hello-mascot {
+  visibility: hidden;
+  animation: none;
+}
+
+/* A voice call: the craft flies into the call's picture and becomes it, so the
+   picture waits for it and fades in where it lands instead of growing out of
+   nothing. */
+:root[data-theme="peyk"][data-scene] .live-visual-enter-from,
+:root[data-theme="peyk"][data-scene] .live-visual-leave-to {
+  transform: none;
+}
+:root[data-theme="peyk"][data-scene][data-live="true"] .live-visual {
+  opacity: 0;
+}
+/* peyk.js sets data-peyk-landed once the craft is on the picture's spot; the
+   craft fades out as the picture fades in, in the same place and size. */
+:root[data-theme="peyk"][data-scene][data-peyk-landed] .live-visual {
+  opacity: 1;
+  transition: opacity .3s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="peyk"][data-scene] .live-visual { transition: none; }
+}
 
 /* A turn still working: the status dot is a slow signal, pulsing outward. */
 :root[data-theme="peyk"] .status-dot {

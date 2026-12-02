@@ -29,7 +29,7 @@ const title = computed(() => chat.model.chat.title || 'New chat');
         <LiveVisual :state="live.state" :levels="live.levels" />
         <div class="live-status" aria-live="polite">
           <span>{{ live.status }}</span>
-          <template v-if="!live.error && live.remaining <= 30"><span>{{ Math.floor(live.remaining / 60) }}:{{ String(live.remaining % 60).padStart(2, '0') }} left</span><button type="button" class="link" @click="live.renew()">Continue</button></template>
+          <template v-if="!live.error && live.remaining <= 60"><span class="live-ending">Call ends in {{ Math.floor(live.remaining / 60) }}:{{ String(live.remaining % 60).padStart(2, '0') }}</span><button type="button" class="link live-continue" @click="live.renew()">Keep talking</button></template>
           <template v-if="live.error"><button type="button" class="link" @click="live.start()">Retry</button><button type="button" class="link" @click="live.end()">Close</button></template>
         </div>
       </div>
