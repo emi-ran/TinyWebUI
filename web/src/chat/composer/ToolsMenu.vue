@@ -16,7 +16,8 @@ import Icon from '../../ui/Icon.vue';
 import Switch from '../../ui/Switch.vue';
 import type { ToolsReply } from '../../../../shared/api.ts';
 
-const emit = defineEmits<{ close: [], pickDocs: [], pickImages: [], takePhoto: [], library: [], manage: [] }>();
+const emit = defineEmits<{ close: [], pickDocs: [], pickImages: [], takePhoto: [], pasteImage: [], library: [], manage: [] }>();
+const canReadClipboard = typeof navigator.clipboard?.read === 'function' && matchMedia('(pointer: coarse)').matches;
 const session = useSession();
 const config = useConfig();
 const chat = useChat();
@@ -59,6 +60,10 @@ onMounted(async () => {
       </button>
       <button id="takePhoto" type="button" class="pop-item" role="menuitem" :disabled="!session.modelAcceptsImages" @click="emit('takePhoto')">
         <Icon name="camera" /><span>Take photo</span>
+      </button>
+      <!-- Android keyboards cannot paste an image into a textarea, but the Clipboard API can read it. -->
+      <button v-if="canReadClipboard" id="pasteImage" type="button" class="pop-item" role="menuitem" :disabled="!session.modelAcceptsImages" @click="emit('pasteImage')">
+        <Icon name="image" /><span>Paste image from clipboard</span>
       </button>
       <div v-if="!session.modelAcceptsImages" class="pop-note">The current model does not take images.</div>
     </template>

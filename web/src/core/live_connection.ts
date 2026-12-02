@@ -7,6 +7,20 @@ export type LiveEvent = { type?: string; turn?: { role?: string; transcript?: st
 // Longer than a provider takes to hang up, or to give up on it.
 const LINGER_MS = 12_000;
 
+/** Two soft rising notes, so a connected call can be told without looking at the screen. */
+function chime(context: AudioContext) {
+  const start = context.currentTime + 0.02;
+  [[659.25, 0], [987.77, 0.12]].forEach(([freq, offset]) => {
+    const osc = context.createOscillator(), gain = context.createGain();
+    osc.type = 'sine'; osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, start + offset);
+    gain.gain.exponentialRampToValueAtTime(0.18, start + offset + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 0.28);
+    osc.connect(gain).connect(context.destination);
+    osc.start(start + offset); osc.stop(start + offset + 0.3);
+  });
+}
+
 export function createLiveConnection(onEvent: (event: LiveEvent) => void, onFailure: () => void) {
   let pc: RTCPeerConnection | null = null, stream: MediaStream | null = null, audio: HTMLAudioElement | null = null;
   let context: AudioContext | null = null, input: AnalyserNode | null = null, output: AnalyserNode | null = null;
@@ -57,6 +71,7 @@ export function createLiveConnection(onEvent: (event: LiveEvent) => void, onFail
         };
         pc.onconnectionstatechange = () => { if (!stopped && pc?.connectionState === 'failed') onFailure(); };
         channel = pc.createDataChannel('oai-events');
+        channel.onopen = () => { if (!stopped && context) chime(context); };
         channel.onmessage = (event) => {
           try {
             const message = JSON.parse(String(event.data)) as LiveEvent;
