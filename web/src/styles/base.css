@@ -53,6 +53,10 @@
   }
 }
 * { box-sizing: border-box; }
+/* The root paints the canvas that shows where the page is not (an Android
+   keyboard opening, overscroll); without it that strip is the browser's white. */
+html { background: var(--bg); color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
 body {
   margin: 0; background: var(--bg); color: var(--fg);
   font: var(--fs-body)/1.6 var(--sans);

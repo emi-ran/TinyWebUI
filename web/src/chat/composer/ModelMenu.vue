@@ -70,15 +70,15 @@ const whoSets = computed(() => (session.personal ? 'set by your administrator' :
 
 onMounted(async () => {
   if (lockedOut.value) return;
-  nextTick(() => searchEl.value?.focus());
   try {
     const out = await api.get('/api/models');
     models.value = out.models || [];
     supported.value = out.supported;
     closed.value = Boolean(out.catalog);
   } catch { models.value = []; supported.value = false; }
-  // Without the search box, keyboard focus starts on the model in use.
-  if (!searchable.value) nextTick(() => (listEl.value?.querySelector<HTMLElement>('[aria-checked="true"]') || listEl.value?.querySelector<HTMLElement>('.pop-model'))?.focus());
+  // With the search box, focus starts there; without it, on the model in use.
+  if (searchable.value) nextTick(() => searchEl.value?.focus());
+  else nextTick(() => (listEl.value?.querySelector<HTMLElement>('[aria-checked="true"]') || listEl.value?.querySelector<HTMLElement>('.pop-model'))?.focus());
 });
 </script>
 
@@ -99,7 +99,8 @@ onMounted(async () => {
     {{ config.readOnly ? 'The model is managed by your administrator.' : 'The model is set in code and cannot be switched here.' }}
   </div>
   <template v-else>
-    <input v-if="searchable" ref="searchEl" v-model="query" class="pop-search" type="search" aria-label="Search models"
+    <!-- Not before the catalog is known: whether there is a search box depends on it, and showing it first made it vanish again. -->
+    <input v-if="models !== null && searchable" ref="searchEl" v-model="query" class="pop-search" type="search" aria-label="Search models"
            :placeholder="closed ? 'Search models' : 'Search models or type an id'" @keydown.enter.prevent="onEnter">
     <div v-else class="pop-label">{{ models?.length === 1 ? 'Model' : 'Models' }}</div>
     <div ref="listEl" class="pop-scroll">

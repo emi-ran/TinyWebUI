@@ -69,6 +69,17 @@ function onPaste(e: ClipboardEvent) {
   e.preventDefault();
   stageAll([attachments.pastedFile(text, props.lane)]);
 }
+async function pasteImage() {
+  try {
+    const files: File[] = [];
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find((t) => t.startsWith('image/'));
+      if (type) files.push(new File([await item.getType(type)], `pasted-${Date.now()}.${type.slice(6).replace('jpeg', 'jpg')}`, { type }));
+    }
+    if (files.length) stageAll(files);
+    else chat.addError('There is no image on the clipboard.');
+  } catch { chat.addError('The clipboard could not be read. Allow paste for this site and try again.'); }
+}
 function onPicked(e: Event) {
   const el = e.target as HTMLInputElement;
   stageAll(el.files);
@@ -133,7 +144,7 @@ defineExpose({ stageAll, onPaste });
   </div>
   <Popover v-if="menu" ref="popover" :side="menu === 'tools' ? 'left' : 'right'" :centred="centred">
     <ToolsMenu v-if="menu === 'tools'" @pick-docs="closeMenu(); docInput?.click()" @pick-images="closeMenu(); imageInput?.click()"
-               @take-photo="closeMenu(); takePhoto()" @library="closeMenu(); library = true"
+               @take-photo="closeMenu(); takePhoto()" @paste-image="closeMenu(); pasteImage()" @library="closeMenu(); library = true"
                @manage="closeMenu(); panels.openPanel(PANEL.MCP)" @close="closeMenu()" />
     <ModelMenu v-else @close="closeMenu()" />
   </Popover>
