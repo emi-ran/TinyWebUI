@@ -1260,6 +1260,8 @@ button { transition: background var(--t-fast), border-color var(--t-fast), color
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--faint) 45%, var(--bg)) transparent; }
 ::-webkit-scrollbar { width: .5rem; height: .5rem; }
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--faint) 45%, var(--bg)); border-radius: var(--r-pill); }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--faint) 70%, var(--bg)); }
+::-webkit-scrollbar-thumb:active { background: var(--faint); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* The answer area fades out under the composer instead of being cut off. */
@@ -1399,12 +1401,9 @@ button.nav-item:active:not(:disabled) { transform: none; }
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   margin: 0 -.5rem; padding: 0 .125rem 0 .5rem; scrollbar-gutter: stable;
 }
-/* Drawn by the page (the ::-webkit-scrollbar rules), not by Windows Chrome's own
-   scrollbar, which changes look when the pointer enters the list and again over the
-   thumb, and flashed green doing it. `auto` hands the styling to those rules; the
-   id outranks a theme's own scrollbar-color. One look, one hover on the thumb. */
-#side .side-scroll { scrollbar-width: auto; scrollbar-color: auto; }
-.side-scroll::-webkit-scrollbar { width: .5rem; }
+/* The scrollbar is the browser's own thin one, with its arrows and its hover and
+   press states; its colour is never switched on hover or focus (that flashed it
+   green on Windows Chrome). The global thin scrollbar rules give it its colours. */
 .side-scroll #chats { flex: none; overflow: visible; }
 .chat-item { padding-left: .5rem; }
 .chat-item.active { background: var(--accent-soft); box-shadow: none; }

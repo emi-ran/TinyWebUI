@@ -282,6 +282,8 @@ async function saveRename() {
 .library-table td { overflow-wrap: anywhere; vertical-align: middle; }
 /* The global data table sets the first cell's left padding to 0; the hover background would then run into the icon. */
 .library-table th:first-child, .library-table td:first-child { padding-left: .375rem; }
+/* A gap before the next column, so a name that fills its cell does not touch the chat title. */
+.library-table th:first-child, .library-table td:first-child { padding-right: 1rem; }
 .library-table tbody tr:not(.library-has-extra, .library-extra):hover td { background: var(--accent-soft); }
 .library-has-extra td { border-bottom: 0; }
 .library-extra td { padding-top: 0; }
@@ -303,7 +305,8 @@ button.files-main:active:not(:disabled) { transform: none; }
 .files-icon[data-kind="fileSheet"] { color: var(--chart-3); }
 .files-icon[data-kind="fileCode"] { color: var(--chart-7); }
 .files-icon[data-kind="image"] { color: var(--chart-1); }
-.library-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+/* Block, not the span's inline: an inline box ignores overflow, so a long name ran into the Chat column instead of ending in an ellipsis. */
+.library-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .library-mobile-meta { display: none; }
 .library-state { display: flex; flex-wrap: wrap; align-items: center; column-gap: .75rem; font-size: var(--fs-meta); }
 .library-status { color: var(--muted); }
