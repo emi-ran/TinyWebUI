@@ -1466,9 +1466,28 @@ footer { padding: .25rem 1rem 1rem; }
 .composer .composer-bar > .voice-mic { width: 2.75rem; height: 2.75rem; flex: none; }
 .voice-status { display: flex; align-items: center; min-width: 0; gap: .4rem; color: var(--muted); font-size: var(--fs-meta); }
 .voice-status > span { min-width: 0; overflow-wrap: anywhere; }
+/* The recording row grows open from nothing instead of popping in and pushing
+   the composer; the dot breathes while it records. */
+.voice-row-enter-active { transition: max-height 280ms cubic-bezier(.22,1,.36,1), opacity 220ms ease-out; }
+.voice-row-leave-active { transition: max-height 200ms ease-in, opacity 150ms ease-in; }
+.voice-row-enter-from, .voice-row-leave-to { max-height: 0; opacity: 0; overflow: hidden; }
+.voice-row-enter-to, .voice-row-leave-from { max-height: 3rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .voice-dot { animation: voice-breathe 1.6s ease-in-out infinite; }
+}
+@keyframes voice-breathe { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .voice-row-enter-active, .voice-row-leave-active { transition: none; }
+}
 .voice-dot { width: .5rem; height: .5rem; flex: none; border-radius: 50%; background: var(--err); }
 .voice-error { color: var(--err); }
-.voice-cancel { width: 2.75rem; height: 2.75rem; flex: none; }
+/* The install offer: one slim row above the account button. */
+.install-offer { display: flex; align-items: center; flex: none; gap: .25rem; }
+.install-offer .install-go { flex: 1; min-width: 0; }
+.install-no { width: 2rem; height: 2rem; flex: none; color: var(--faint); }
+/* A mouse needs less room than a finger: the row stays slim on a desktop. */
+.voice-cancel { width: 2rem; height: 2rem; flex: none; margin-left: auto; }
+@media (pointer: coarse) { .voice-cancel { width: 2.75rem; height: 2.75rem; } }
 .composer .composer-bar:has(.voice-status) { flex-wrap: wrap; }
 .composer .composer-bar:has(.voice-status) .voice-status { order: -1; flex-basis: 100%; }
 footer::before { display: none; }

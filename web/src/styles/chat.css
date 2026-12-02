@@ -194,6 +194,30 @@ main.empty-chat .log-area { display: none; }
 .live-slot.open { grid-template-rows: 1fr; }
 .live-area { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; overflow: hidden; }
 .live-status { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .6rem; color: var(--muted); font-size: var(--fs-meta); min-height: 1.5rem; }
+/* Room under the call's status so it does not sit on the composer, and its
+   actions read as text links, not boxed buttons. */
+.live-area { padding-bottom: 1rem; }
+.live-status button.link {
+  background: none; border: 0; box-shadow: none; padding: .15rem .1rem; min-height: 0;
+  color: var(--fg); font: inherit; text-decoration: underline; text-underline-offset: .2em;
+  text-decoration-color: color-mix(in srgb, var(--fg) 35%, transparent); cursor: pointer;
+}
+.live-status button.link:hover { text-decoration-color: currentColor; }
+/* The last minute: the countdown and the way to extend it must be noticed. */
+.live-ending { color: var(--accent); font-variant-numeric: tabular-nums; }
+.live-status button.live-continue { color: var(--accent); text-decoration-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .live-ending { animation: live-ending-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes live-ending-pulse { 50% { opacity: .55; } }
+/* A fingertip needs more than a line of text. */
+@media (pointer: coarse), (max-width: 640px) {
+  .live-status { gap: .5rem; }
+  .live-status button.link {
+    min-height: 2.75rem; padding: .5rem 1.1rem; text-decoration: none;
+    border-radius: var(--r-pill); background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+}
 .live-visual-enter-active { transition: opacity 420ms cubic-bezier(.22,1,.36,1), transform 420ms cubic-bezier(.22,1,.36,1); }
 .live-visual-leave-active { transition: opacity 240ms ease-in, transform 240ms ease-in; }
 .live-visual-enter-from, .live-visual-leave-to { opacity: 0; transform: scale(.4); }

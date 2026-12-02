@@ -11,6 +11,7 @@ import { FEATURE } from '../../../../shared/features.ts';
 import { APP_NAME } from '../../../../shared/brand.ts';
 import { stripStudySnippet } from '../../../../shared/study_results.ts';
 import { markSnippet } from '../../core/md.ts';
+import { canInstall, dismissInstall, installApp } from '../../core/install.ts';
 import { useSession } from '../../stores/session.ts';
 import { useChats, type ChatRow, type SearchHit } from '../../stores/chats.ts';
 import { useChat } from '../../stores/chat.ts';
@@ -484,6 +485,11 @@ function rowKey(e: KeyboardEvent, go: () => void) {
           </template>
         </template>
       </div>
+    </div>
+    <!-- Quiet on purpose: a row like Space and MCP, not a banner. -->
+    <div v-if="canInstall" class="install-offer">
+      <button type="button" class="nav-item install-go" @click="installApp()"><Icon name="arrowDown" /><span>Install app</span></button>
+      <button type="button" class="icon-btn install-no" aria-label="Hide this" title="Hide this" @click="dismissInstall()"><Icon name="x" /></button>
     </div>
     <div v-if="showAccount" ref="accountEl" class="side-foot">
       <Popover v-if="accountOpen" ref="accountPop" side="left" class="account-menu" aria-label="Account">

@@ -36,6 +36,7 @@ watchEffect(() => {
   const root = document.documentElement.dataset;
   root.busy = chat.busy ? 'true' : 'false';
   root.empty = chat.empty ? 'true' : 'false';
+  root.live = live.active ? 'true' : 'false';
 });
 
 function onMenu() {

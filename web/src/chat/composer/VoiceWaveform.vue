@@ -16,7 +16,7 @@ const props = defineProps<{ stream: MediaStream | null }>();
 const BAR = 3; // css px
 const GAP = 2; // css px
 const MIN_BAR = 3; // silence reads as a dotted line
-const MAX_BAR = 24;
+const MAX_BAR = 18; // inside the 22px strip, so a loud bar is never cut flat
 const STEP_MS = 70; // one bar per step
 const STATIC_MS = 250; // reduced motion: at most four updates a second
 const KEEP = 256; // more history than any width shows
@@ -191,9 +191,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .voice-wave {
-  flex: 1;
+  /* A short strip, not the whole row: a long one is mostly dots. */
+  flex: 0 1 11rem;
   min-width: 0;
-  height: 28px;
+  height: 22px;
   overflow: hidden;
   color: var(--muted);
 }

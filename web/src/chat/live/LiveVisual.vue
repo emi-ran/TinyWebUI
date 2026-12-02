@@ -45,6 +45,9 @@ function draw() {
   ctx.setTransform(pixels / size, 0, 0, pixels / size, 0, 0);
   ctx.clearRect(0, 0, size, size);
 
+  // Published for a theme whose own satellite flies in and lands on this one,
+  // so the moon does not jump when they swap.
+  el.dataset.angle = String(REST + clock * 0.9);
   // Connecting: the ring is still being drawn behind the satellite.
   const drawing = props.state === 'connecting' && !still?.matches;
   drawOrbit(ctx, {

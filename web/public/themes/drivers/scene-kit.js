@@ -37,7 +37,8 @@
      ctx.mode            'empty' | 'idle' | 'busy' | 'done'
      ctx.modeAge         seconds in the current mode
      ctx.pointer         { x, y, inside, vx, vy, speed, downFor }
-     ctx.anchor(what)    'transcript' | 'composer' | 'viewport' -> DOMRect|null
+     ctx.live            true while a voice call is open
+     ctx.anchor(what)    'transcript' | 'composer' | 'mascot' | 'live' | 'viewport' -> DOMRect|null
      ctx.words(n)        up to n perchable word handles in the transcript
      ctx.reduced         true when the viewer asked for less motion
      ctx.on(evt, fn)     'mode' | 'pointerdown' | 'resize'
@@ -96,6 +97,7 @@ export function createScene(spec) {
     pal: {},
     mode: 'idle',
     modeAge: 0,
+    live: false,
     pointer,
     reduced: reducedQ.matches,
     layer: (name) => canvases.get(name)?.ctx,
@@ -171,6 +173,8 @@ export function createScene(spec) {
       what === 'transcript' ? document.getElementById('wrap') :
       what === 'scroller' ? document.getElementById('log') :
       what === 'composer' ? document.getElementById('input') :
+      what === 'mascot' ? document.querySelector('main.empty-chat .hello-mascot') :
+      what === 'live' ? document.querySelector('.live-visual') :
       what === 'viewport' ? document.documentElement : null;
     if (!el) return null;
     const r = el.getBoundingClientRect();
@@ -388,10 +392,15 @@ export function createScene(spec) {
   // Word boxes go stale the instant the transcript changes or scrolls; the
   // handles re-measure themselves, but the harvest has to be thrown away.
   const invalidate = () => { wordCache = []; wordsAt = -1e4; };
-  const mo = new MutationObserver(() => { invalidate(); syncMode(); if (ctx.reduced) renderOnce(); });
+  const readLive = () => document.documentElement.dataset.live === 'true';
+  const mo = new MutationObserver(() => { invalidate(); syncMode(); ctx.live = readLive(); if (ctx.reduced) renderOnce(); });
   const wrapEl = document.getElementById('wrap');
   if (wrapEl) mo.observe(wrapEl, { childList: true, subtree: true, characterData: true });
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-busy', 'data-empty'] });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-busy', 'data-empty', 'data-live'] });
+  ctx.live = readLive();
+  // Lets a theme's CSS hand an element over to its scene (Peyk hides the
+  // static logo its craft is drawn in place of), and only while one runs.
+  document.documentElement.dataset.scene = 'on';
   const scroller = document.getElementById('log');
   if (scroller) scroller.addEventListener('scroll', invalidate, { passive: true });
 
@@ -415,6 +424,7 @@ export function createScene(spec) {
     scroller?.removeEventListener('scroll', invalidate);
     ro.disconnect();
     mo.disconnect();
+    delete document.documentElement.dataset.scene;
     for (const { el } of canvases.values()) el.remove();
     canvases.clear();
   };
