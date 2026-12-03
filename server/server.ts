@@ -40,6 +40,7 @@ import { automationRoutes } from './routes/automations.ts';
 import { documentRoutes } from './routes/documents.ts';
 import { imageRoutes } from './routes/images.ts';
 import { transcriptionRoutes } from './routes/transcription.ts';
+import { ttsRoutes } from './routes/tts.ts';
 import { liveRoutes } from './routes/live.ts';
 import { createLiveCalls, type LiveCalls } from './live.ts';
 import { chatRoutes } from './routes/chats.ts';
@@ -133,7 +134,7 @@ function routeTable(app: App): Route[] {
   };
   return [
     ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...fileRoutes(deps), ...filePageRoutes(deps), ...libraryRoutes(deps),
-    ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...liveRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
+    ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...ttsRoutes(() => app.cfg), ...liveRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
     ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps)
   ];
 }
@@ -143,7 +144,7 @@ export const API_ROUTES = routeTable({} as App).map((r) => [r.method, r.path, r.
 
 // Fields a non-admin never sees: credentials, and where the deployment's
 // trust boundary sits.
-const ADMIN_ONLY_FIELDS = /^(commandTool|commandMemoryMb|liveBaseUrl|liveApiKey|liveKeyHint|hasLiveApiKey|r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
+const ADMIN_ONLY_FIELDS = /^(commandTool|commandMemoryMb|liveBaseUrl|liveApiKey|liveKeyHint|hasLiveApiKey|r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|speechBaseUrl|speechApiKey|hasSpeechApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
 
 const LOOPBACK_BINDS = ['127.0.0.1', '::1', 'localhost'];
 

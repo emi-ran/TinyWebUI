@@ -20,6 +20,7 @@ export interface Secrets {
   apiKey?: string;
   imageApiKey?: string;
   transcriptionApiKey?: string;
+  speechApiKey?: string;
   liveApiKey?: string;
   r2AccessKeyId?: string;
   r2SecretAccessKey?: string;

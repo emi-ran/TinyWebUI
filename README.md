@@ -2,6 +2,10 @@
 
 # TinyWebUI
 
+### Read aloud
+
+Set the read aloud model in Settings → Model defaults (for example `cx/speak`) and grant the `read-aloud` feature to the relevant roles. It uses the default chat connection and key; an optional endpoint and write-only key override them. A different endpoint does not receive the chat connection's key. Answers are sent to the speech provider in chunks; code, citations and URLs are omitted. Answers over 12,000 characters are refused.
+
 <a href="https://tinysuite.dev">
   <img src="assets/tinywebui-full-logo.png" alt="TinyWebUI" width="240" />
 </a>

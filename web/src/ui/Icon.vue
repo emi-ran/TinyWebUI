@@ -30,6 +30,8 @@ const HANDS = p('M12 8.5V12l2.5 1.75');
 const PIN = p('M8.5 3h7a1.25 1.25 0 0 1 1 2l-1.5 2v3.5l3.1 2.6a1.25 1.25 0 0 1-.8 2.2H6.7a1.25 1.25 0 0 1-.8-2.2L9 10.5V7L7.5 5a1.25 1.25 0 0 1 1-2Z');
 
 const ICONS: Record<string, Glyph> = {
+  speaker: { solid: [p('M3 9a2 2 0 0 1 2-2h3l4-3a1 1 0 0 1 1.6.8v14.4a1 1 0 0 1-1.6.8l-4-3H5a2 2 0 0 1-2-2Z')], line: [p('M16.5 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13')] },
+  stopReading: { solid: [rect(5, 5, 14, 14, 3)] },
   // Sidebar and navigation
   new: { solid: [BUBBLE], cut: [p('M12 7.25v6.5M8.75 10.5h6.5')] },
   chat: { solid: [BUBBLE], cut: [hole(circle(8.25, 10.75, 1.4)), hole(circle(12, 10.75, 1.4)), hole(circle(15.75, 10.75, 1.4))] },

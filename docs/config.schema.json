@@ -31,6 +31,18 @@
       "type": "string",
       "x-change": "editable (UI writes it back here)"
     },
+    "speechModel": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "speechBaseUrl": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "speechApiKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
     "transcriptionLanguage": {
       "type": "string",
       "x-change": "editable (UI writes it back here)"
@@ -815,6 +827,7 @@
                           "attachments",
                           "images",
                           "transcription",
+                          "read-aloud",
                           "live-voice",
                           "search",
                           "folders",
@@ -953,6 +966,7 @@
                           "attachments",
                           "images",
                           "transcription",
+                          "read-aloud",
                           "live-voice",
                           "search",
                           "folders",
@@ -1095,6 +1109,7 @@
                         "attachments",
                         "images",
                         "transcription",
+                        "read-aloud",
                         "live-voice",
                         "search",
                         "folders",

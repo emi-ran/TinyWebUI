@@ -33,6 +33,9 @@ test('a chat-only user is refused every other feature', async () => {
     ['POST', '/api/chats/c1/documents', { filename: 'a.txt', mime: 'text/plain', dataBase64: b64 }, 'attachments'],
     ['POST', '/api/images/normalize', {}, 'images'],
     ['POST', '/api/transcribe', {}, 'transcription'],
+    ['GET', '/api/tts/status', undefined, 'read-aloud'],
+    ['POST', '/api/tts/prepare', { text: 'hello' }, 'read-aloud'],
+    ['POST', '/api/tts', { text: 'hello' }, 'read-aloud'],
     ['POST', '/api/live', {}, 'live-voice'],
     ['POST', '/api/chat', { message: 'hi', images: [{ mime: 'image/png', data: b64 }] }, 'images'],
     ['GET', '/api/admin/users', undefined, 'admin'],
@@ -67,7 +70,7 @@ test('every route declares the feature it needs', () => {
   // Dispatch and permission are one table: each entry must state a feature
   // (null meaning any signed-in caller) and only name features that exist.
   const known = new Set([null, 'settings', 'model-picker', 'tools', 'mcp', 'search', 'statistics', 'folders',
-    'automations', 'memory', 'attachments', 'images', 'transcription', 'live-voice', 'chat', 'admin', 'oversight', 'integrations']);
+    'automations', 'memory', 'attachments', 'images', 'transcription', 'read-aloud', 'live-voice', 'chat', 'admin', 'oversight', 'integrations']);
   assert.ok(API_ROUTES.length > 30);
   for (const [method, re, feature] of API_ROUTES) {
     assert.ok(['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(method), `${method} ${re}`);
