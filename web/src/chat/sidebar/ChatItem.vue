@@ -2,21 +2,25 @@
 /**
  * One chat in the sidebar. On hover (or focus, or always on touch) it shows
  * one "…" button, the same as a folder row: its menu pins it above the
- * folders, renames the title in place, or deletes the chat after a second
- * click, since that cannot be undone.
+ * folders, renames the title in place, or opens a deletion confirmation.
  * Moving chats into folders is done from the folder (FolderDialog), not here.
  */
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { FEATURE } from '../../../../shared/features.ts';
 import { api } from '../../core/api.ts';
 import { useChats, type ChatRow } from '../../stores/chats.ts';
 import { useChat } from '../../stores/chat.ts';
+import { useSession } from '../../stores/session.ts';
 import Icon from '../../ui/Icon.vue';
 import Popover from '../../ui/Popover.vue';
+import Modal from '../../ui/Modal.vue';
 
 const props = withDefaults(defineProps<{ chat: ChatRow, active: boolean, depth?: number }>(), { depth: 0 });
 const emit = defineEmits<{ open: [] }>();
 const chats = useChats();
 const current = useChat();
+const session = useSession();
+const canDeleteFiles = computed(() => session.can(FEATURE.ATTACHMENTS));
 
 const wrapEl = ref<HTMLElement>();
 const menuBtn = ref<HTMLButtonElement>();
@@ -25,7 +29,10 @@ const pop = ref<InstanceType<typeof Popover>>();
 const editing = ref(false);
 const draft = ref('');
 const field = ref<HTMLInputElement>();
-const armed = ref(false);
+const deleting = ref(false);
+const deleteFiles = ref(true);
+const deleteBusy = ref(false);
+const deleteError = ref('');
 
 // A div with a click handler is unreachable without a mouse, so the row
 // carries the button contract itself: focusable, named, activated by key.
@@ -37,7 +44,6 @@ function onKey(e: KeyboardEvent) {
 
 function closeMenu(refocus = false) {
   menuOpen.value = false;
-  armed.value = false;
   if (refocus) menuBtn.value?.focus();
 }
 function onDocPointer(e: PointerEvent) {
@@ -87,13 +93,25 @@ async function togglePin() {
   try { await chats.pinChat(props.chat.id, props.chat.pinned_at == null); } catch (err) { current.addError(`Could not pin the chat: ${err.message}`); }
 }
 
-async function remove() {
-  if (!armed.value) { armed.value = true; return; }
+function confirmRemove() {
   closeMenu();
+  deleteFiles.value = true;
+  deleteError.value = '';
+  deleting.value = true;
+}
+async function remove() {
+  if (deleteBusy.value) return;
+  deleteBusy.value = true;
+  deleteError.value = '';
   const id = props.chat.id;
-  try { await api.del(`/api/chats/${id}`); } catch (err) { current.addError(`Could not delete the chat: ${err.message}`); return; }
-  await chats.load();
-  if (current.chatId === id) current.newChat();
+  try {
+    await api.del(`/api/chats/${id}${canDeleteFiles.value && deleteFiles.value ? '?deleteFiles=true' : ''}`);
+    deleting.value = false;
+    await chats.load();
+    if (current.chatId === id) current.newChat();
+  } catch (err) {
+    deleteError.value = `Could not delete the chat: ${(err as Error).message}`;
+  } finally { deleteBusy.value = false; }
 }
 </script>
 
@@ -124,9 +142,20 @@ async function remove() {
       </button>
       <button type="button" class="pop-item" role="menuitem" @click="startEdit"><Icon name="edit" /><span class="pop-name">Rename</span></button>
       <hr class="pop-sep">
-      <button type="button" class="pop-item pop-danger" role="menuitem" @click="remove">
-        <Icon :name="armed ? 'check' : 'trash'" /><span class="pop-name">{{ armed ? 'Click again to delete' : 'Delete' }}</span>
+      <button type="button" class="pop-item pop-danger" role="menuitem" @click="confirmRemove">
+        <Icon name="trash" /><span class="pop-name">Delete</span>
       </button>
     </Popover>
+    <Modal v-if="deleting" labelledby="deleteChatTitle" title="Delete chat" icon="trash" danger @close="!deleteBusy && (deleting = false)">
+      <form class="modal-body" @submit.prevent="remove">
+        <p>Delete “{{ chat.title }}” permanently? This cannot be undone.</p>
+        <label v-if="canDeleteFiles" class="choice"><input v-model="deleteFiles" type="checkbox" :disabled="deleteBusy"><span>Also delete files uploaded or created in this chat</span></label>
+        <div v-if="deleteError" class="organize-error" role="alert">{{ deleteError }}</div>
+        <div class="dialog-actions">
+          <button type="button" :disabled="deleteBusy" @click="deleting = false">Cancel</button>
+          <button type="submit" class="primary danger-solid" :disabled="deleteBusy">{{ deleteBusy ? 'Deleting…' : 'Delete chat' }}</button>
+        </div>
+      </form>
+    </Modal>
   </div>
 </template>

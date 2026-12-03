@@ -242,6 +242,10 @@ main.empty-chat #hello { display: block; }
 
 /* The chat's title bar: the same header as Files and MCP, the title on one line. */
 .chat-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-head-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: text; touch-action: manipulation; }
+.chat-head-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.chat-head-input { max-width: 100%; min-width: 0; width: 24rem; color: inherit; font: inherit; }
+@media (pointer: coarse) { .chat-head-input { font-size: max(16px, var(--fs-ui)); } }
 /* The pinned cards start below it. */
 .right-rail { top: calc(var(--bar) + 1.25rem); }
 

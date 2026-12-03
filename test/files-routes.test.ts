@@ -69,6 +69,29 @@ test('file routes scope uploads and reads, protect raw posts and serve unsafe fo
     const modelTest = await request('root', '/api/files/test-model', { method: 'POST' });
     assert.equal((await modelTest.json() as { ok: boolean }).ok, true);
     assert.equal(modelRequests, 1); assert.equal(modelAuthorization, undefined);
+
+    const uploadToChat = async (chatId: string, name: string) => {
+      const added = await request('a', `/api/chats/${chatId}/documents`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ filename: name, mime: 'text/plain', dataBase64: Buffer.from(name).toString('base64') })
+      });
+      assert.equal(added.status, 200);
+      const saved = await request('a', `/api/files?name=${name}&chatId=${chatId}`, {
+        method: 'POST', headers: { 'content-type': 'text/plain' }, body: name
+      });
+      assert.equal(saved.status, 200);
+      return (await saved.json() as { file: { id: string } }).file.id;
+    };
+    const removedFile = await uploadToChat('delete-files', 'remove.txt');
+    const keptFile = await uploadToChat('keep-files', 'keep.txt');
+    const deleteChatPath = '/api/chats/delete-files?deleteFiles=true';
+    assert.equal((await request('b', deleteChatPath, { method: 'DELETE' })).status, 404);
+    assert.equal((await request('a', `/api/files/${removedFile}/content`)).status, 200);
+    assert.equal((await request('a', deleteChatPath, { method: 'DELETE' })).status, 200);
+    assert.equal((await request('a', '/api/chats/delete-files')).status, 404);
+    assert.equal((await request('a', `/api/files/${removedFile}/content`)).status, 404);
+    assert.equal((await request('a', '/api/chats/keep-files', { method: 'DELETE' })).status, 200);
+    assert.equal((await request('a', `/api/files/${keptFile}/content`)).status, 200);
     assert.equal((await request('a', path, { method: 'DELETE' })).status, 200);
   } finally { await srv.shutdown(); await new Promise<void>(resolve => model.close(() => resolve())); rmSync(dir, { recursive: true, force: true }); }
 });

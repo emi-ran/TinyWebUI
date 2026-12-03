@@ -37,7 +37,7 @@ Connect MCP servers explicitly to add tools; none is bundled, and web search nee
 
 ## Highlights
 
-- **Durable conversations.** Edit, retry, rewind, fork, search past chats by topic or date, and group them into projects with instructions of their own. A running turn belongs to the server, so you can reload and come back to it.
+- **Durable conversations.** Edit, retry, rewind, fork, search past chats by topic or date, and group them into projects with instructions of their own. Double-click or double-tap the active chat title to rename it inline. Deleting a chat from the sidebar opens a confirmation with an option to delete its library files, selected by default. Clear the checkbox to keep the files, or click outside the confirmation to cancel. A running turn belongs to the server, so you can reload and come back to it.
 - **Steer a turn while it runs.** Press Enter to reach the model at the next safe point, or Alt+Enter to hold a follow-up.
 - **MCP over stdio, Streamable HTTP or SSE.** Calls that can change something wait for your approval.
 - **Attachments and files.** Text and source files, PDFs, DOCX and images, in Space or a project library. Study packs can show figures, math, cards and interactive quizzes.
