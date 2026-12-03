@@ -5,7 +5,7 @@ import { FILE_ONLY, mergeAccess, keyClass, validateConfig, type AccessConfig } f
 import { modelProblems, connectorProblems, labelFor, flattenCatalog, nestCatalog, hasEndpoint, defaultModel, REASONING_REPLAY, type Connector, type ModelEntry } from './models.ts';
 import { logger } from '../log.ts';
 import type { CacheMode, ExtraBody, ReasoningReplay, ThinkingLevel, ThinkingSend } from '../harness/types.ts';
-import { CACHE_MODES, CACHE_TTLS, TOOL_APPROVALS, IMAGE_SIZES, IMAGE_QUALITIES, IMAGE_BACKGROUNDS, IMAGE_DETAILS, IMAGE_FORMATS, type CacheTtl, type ToolApproval } from '../../shared/settings.ts';
+import { COMMAND_MEMORY_MAX_MB, CACHE_MODES, CACHE_TTLS, TOOL_APPROVALS, IMAGE_SIZES, IMAGE_QUALITIES, IMAGE_BACKGROUNDS, IMAGE_DETAILS, IMAGE_FORMATS, type CacheTtl, type ToolApproval } from '../../shared/settings.ts';
 import { applySecrets, extractSecrets, mergeSecrets, refProblems, takeSecrets, type Secrets } from './secrets.ts';
 import { serversIdentityProblems, type IdentitySpec } from '../access/mcp_identity.ts';
 import { serveProblems, type ServeSpec } from '../mcp_serve.ts';
@@ -57,6 +57,8 @@ export interface Config {
   r2ThresholdMb: number;
   storageQuotaMb: number;
   fileMaxMb: number;
+  commandTool: boolean;
+  commandMemoryMb: number;
   pdfMaxPages: number;
   pdfAutoReadPages: number;
   keepOriginalImages: boolean;
@@ -217,7 +219,7 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   liveVoice: 'cove',
   liveInstructions: '',
   r2Endpoint: '', r2Bucket: '', r2AccessKeyId: '', r2SecretAccessKey: '',
-  r2ThresholdMb: 10, storageQuotaMb: 0, fileMaxMb: 100, pdfMaxPages: 1000, pdfAutoReadPages: 30,
+  r2ThresholdMb: 10, storageQuotaMb: 0, fileMaxMb: 100, commandTool: false, commandMemoryMb: 512, pdfMaxPages: 1000, pdfAutoReadPages: 30,
   keepOriginalImages: false, documentModel: '', documentModelBaseUrl: '', documentModelApiKey: '',
   embeddingBaseUrl: '',
   embeddingApiKey: '',
@@ -713,6 +715,10 @@ export function configProblems(raw: Record<string, any>): string[] {
       continue;
     }
     if (!(key in DEFAULTS)) continue;
+    if (key === 'commandMemoryMb') {
+      if (!Number.isInteger(value) || value < 64 || value > COMMAND_MEMORY_MAX_MB) problems.push(`commandMemoryMb must be a whole number from 64 to ${COMMAND_MEMORY_MAX_MB}`);
+      continue;
+    }
     if (key === 'profileMemoryLimit') {
       if (!(Number.isInteger(value) && value >= 1000 && value <= 100000)) problems.push('profileMemoryLimit must be a whole number from 1000 to 100000');
       continue;

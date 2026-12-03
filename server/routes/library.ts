@@ -3,13 +3,14 @@ import { FEATURE } from '../../shared/features.ts';
 import type { SearchHitView, UsageReply, ProjectInfo, ProjectsReply, ProjectReply } from '../../shared/api.ts';
 import type { ProjectRow } from '../store/projects.ts';
 import type { Route, RouteDeps } from './types.ts';
+import { deleteWork } from '../tools/command_tool.ts';
 
 function projectView(p: ProjectRow): ProjectInfo {
   return { id: p.id, name: p.name, memoryMode: p.memory_mode, fileAccess: p.file_access, prompt: p.prompt, chatCount: p.chatCount, fileCount: p.fileCount };
 }
 
 /** The sidebar's search, usage statistics, and folders. */
-export function libraryRoutes({ runs, store }: Pick<RouteDeps, 'runs' | 'store'>): Route[] {
+export function libraryRoutes({ runs, store, library }: Pick<RouteDeps, 'runs' | 'store' | 'library'>): Route[] {
   return [
     // Full-text search across every stored message, for the sidebar's search
     // box. GET with a query string, so it is bookmarkable and cacheable like
@@ -115,7 +116,9 @@ export function libraryRoutes({ runs, store }: Pick<RouteDeps, 'runs' | 'store'>
       if (deleteChats !== undefined && typeof deleteChats !== 'boolean') return json(res, 400, { error: 'deleteChats must be true or false' });
       const project = store.projects.getByName(name, auth.userId);
       if (!project) return json(res, 404, { error: 'no such folder' });
+      const deletedIds = deleteChats === true ? store.chats.allFor(auth.userId).filter(chat => chat.folder === name).map(chat => chat.id) : [];
       store.projects.delete(project.id, 'move', auth.userId, { withChats: deleteChats === true });
+      await Promise.allSettled(deletedIds.map(id => deleteWork(library, id)));
       return json(res, 200, { folder: name, chats: project.chatCount, chatsDeleted: deleteChats === true });
     } },
 

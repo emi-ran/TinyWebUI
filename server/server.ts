@@ -56,6 +56,9 @@ import { fileRoutes } from './routes/files.ts';
 import { filePageRoutes } from './routes/file_pages.ts';
 import { createFileProcessing, type FileProcessing } from './files/processing.ts';
 import { callFileTool, fileToolDefs, FILE_TOOL_NAMES } from './tools/file_tools.ts';
+import { callCommand, commandToolDef, cleanStaleWork, RUN_COMMAND } from './tools/command_tool.ts';
+import { sandboxAvailable } from './tools/command_runner.ts';
+import { commandAuthRisk } from './tools/command_access.ts';
 import { EVENT } from '../shared/events.ts';
 import { FEATURE } from '../shared/features.ts';
 
@@ -140,12 +143,13 @@ export const API_ROUTES = routeTable({} as App).map((r) => [r.method, r.path, r.
 
 // Fields a non-admin never sees: credentials, and where the deployment's
 // trust boundary sits.
-const ADMIN_ONLY_FIELDS = /^(liveBaseUrl|liveApiKey|liveKeyHint|hasLiveApiKey|r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
+const ADMIN_ONLY_FIELDS = /^(commandTool|commandMemoryMb|liveBaseUrl|liveApiKey|liveKeyHint|hasLiveApiKey|r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
 
 const LOOPBACK_BINDS = ['127.0.0.1', '::1', 'localhost'];
 
-const toolAvailable = (name: string, cfg: Config, features: Set<string>) =>
-  name !== GENERATE_IMAGE || (!!cfg.imageModel && features.has(FEATURE.IMAGES));
+export const toolAvailable = (name: string, cfg: Config, features: Set<string>) =>
+  (name !== GENERATE_IMAGE || (!!cfg.imageModel && features.has(FEATURE.IMAGES))) &&
+  (name !== RUN_COMMAND || (cfg.commandTool && features.has(FEATURE.ATTACHMENTS) && !commandAuthRisk(cfg)));
 
 /**
  * Starts an instance. Everything but port/host is optional and passed to
@@ -436,6 +440,13 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   };
   const connectHub = async (servers: McpServers) => {
     const hub = await new McpHub(servers, { principal, dataDir: source.dataDir(), secret: source.mcpSecret }).connect();
+    const authRisk = commandAuthRisk(app.cfg);
+    if (authRisk && app.cfg.commandTool) log.warn(`run_command disabled: ${authRisk}`);
+    if (!authRisk && sandboxAvailable([source.dbPath(app.cfg), source.path(), source.secretsPath(), source.mcpPath(), source.dataDir(), app.library.directory()])) hub.registerLocal(commandToolDef(), (args, ctx) => {
+      if (!app.cfg.commandTool || commandAuthRisk(app.cfg) || !app.ownerFeatures(ctx.userId ?? null).has(FEATURE.ATTACHMENTS)) return 'Error: command tool is not available.';
+      return callCommand(args, { ...ctx, library: app.library, fileMaxMb: app.cfg.fileMaxMb, commandMemoryMb: app.cfg.commandMemoryMb,
+        allowed: () => app.cfg.commandTool && !commandAuthRisk(app.cfg) && app.ownerFeatures(ctx.userId ?? null).has(FEATURE.ATTACHMENTS) });
+    }, { idempotent: false });
     for (const def of fileToolDefs()) hub.registerLocal(def, (args, ctx) => {
       if (!app.ownerFeatures(ctx.userId ?? null).has(FEATURE.ATTACHMENTS)) return 'Error: files are not available.';
       return callFileTool(def.function.name, args, { ...ctx, retrieval, processing: app.fileProcessing, library: app.library });
@@ -479,6 +490,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   };
 
   app.fileProcessing = createFileProcessing({ store, library: app.library, config: () => app.cfg });
+  await cleanStaleWork(app.library).catch(err => log.warn(`work cleanup failed: ${String(err)}`));
   app.fileProcessing.resume();
   app.hub = await connectHub(source.loadMcpServers());
   // What mcp.json said when the hub was last (re)built, so a reload can tell

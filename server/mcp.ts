@@ -35,7 +35,7 @@ const retiredMessage = (name: string, spec: McpServerSpec): string | null =>
 
 // Built-in tools registered after connect(). An MCP tool that flattened onto
 // one of these would be shadowed by the local handler without a word.
-const RESERVED = new Set(['expand_context', 'read_document', 'manage_automation', 'ask_user', 'manage_tasks', 'search_chats', 'manage_mcp', 'generate_image', 'list_files', 'search_files', 'file_outline', 'read_file_pages', 'view_file_page', 'summarize_file_section', 'create_text_file', MEMORY_SAVE, MEMORY_RECALL, MEMORY_LIST, MEMORY_UPDATE, MEMORY_DELETE]);
+const RESERVED = new Set(['run_command', 'expand_context', 'read_document', 'manage_automation', 'ask_user', 'manage_tasks', 'search_chats', 'manage_mcp', 'generate_image', 'list_files', 'search_files', 'file_outline', 'read_file_pages', 'view_file_page', 'summarize_file_section', 'create_text_file', MEMORY_SAVE, MEMORY_RECALL, MEMORY_LIST, MEMORY_UPDATE, MEMORY_DELETE]);
 
 const expandAll = (obj: Record<string, string> | undefined, env: NodeJS.ProcessEnv = process.env): Record<string, string> | undefined =>
   obj && Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, expandRefs(v, env)]));

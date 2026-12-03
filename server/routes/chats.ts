@@ -18,6 +18,7 @@ import { fileKind } from '../../shared/files.ts';
 import { createHash } from 'node:crypto';
 import type { ChatImageFileReply } from '../../shared/api.ts';
 import { startSend } from './send.ts';
+import { deleteWork } from '../tools/command_tool.ts';
 
 const MAX_IMAGES = 8;
 const fileLog = logger('files');
@@ -182,6 +183,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       } else {
         store.chats.delete(id, auth.userId);
       }
+      await deleteWork(library, id).catch(() => fileLog.warn('chat workspace cleanup failed'));
       return json(res, 200, { ok: true });
     } },
 
