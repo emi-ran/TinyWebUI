@@ -108,6 +108,19 @@ export async function callReadDocument(args: ToolArgs, { store, retrieval = null
     return `Error: document "${id}" does not belong to this conversation or an accessible project.`;
   }
 
+  // An edited library file supersedes the attachment's historical extraction.
+  if (doc.file_id && store.files.versions(doc.file_id, asking.user_id).length > 1) {
+    const page = store.files.getPage(doc.file_id, 1, asking.user_id);
+    if (!page) return 'Error: current file text is unavailable.';
+    const current = { ...doc, content: page.text, char_len: page.text.length };
+    if (args.query) {
+      const at = page.text.toLowerCase().indexOf(String(args.query).toLowerCase());
+      if (at < 0) return '[No match in the current file.]';
+      return windowView(current, Math.max(0, at - Math.floor(budget / 4)), budget, budget);
+    }
+    return windowView(current, Number(args.offset) || 0, Number(args.limit) || 0, budget);
+  }
+
   if (args.query) {
     const result = await queryView(store, retrieval, doc, String(args.query), budget);
     const current = store.chats.byId(chatId), owner = store.chats.byId(doc.chat_id);

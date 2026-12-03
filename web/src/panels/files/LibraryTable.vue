@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { FileInfo, FileLimitsReply, FileReply, FilesReply, ReadEstimateReply, RenameDocumentReply } from '../../../../shared/api.ts';
-import { fileExtension, fileKind as attachmentKind, type FileKind } from '../../../../shared/files.ts';
+import type { FileInfo, FileLimitsReply, FileReply, FilesReply, FileVersionInfo, FileVersionRestoreReply, FileVersionsReply, ReadEstimateReply, RenameDocumentReply } from '../../../../shared/api.ts';
+import { fileExtension, fileKind as attachmentKind, versionableText, type FileKind } from '../../../../shared/files.ts';
 import { api } from '../../core/api.ts';
 import { fileKind as iconKind } from '../../core/file_kind.ts';
 import { useChat } from '../../stores/chat.ts';
@@ -103,7 +103,7 @@ const rows = computed<Row[] | null>(() => {
     const att = attOf.get(f.id);
     return {
       key: `f:${f.id}`, name: f.name, kind: f.kind, file: f, att, createdAt: f.createdAt,
-      open: att ? att.open : f.kind === 'pdf' ? () => viewer.show([{ kind: 'pdf', name: f.name, id: f.id }]) : f.kind === 'image' ? () => viewer.show([{ kind: 'image', name: f.name, src: `${url(f)}/content` }]) : undefined
+      open: att ? att.open : f.kind === 'pdf' ? () => viewer.show([{ kind: 'pdf', name: f.name, id: f.id }]) : f.kind === 'image' ? () => viewer.show([{ kind: 'image', name: f.name, src: `${url(f)}/content` }]) : f.kind === 'text' ? () => viewer.show([{ kind: 'file', name: f.name, id: f.id }]) : undefined
     };
   });
   for (const a of atts) {
@@ -218,6 +218,46 @@ function useRow(r: Row) { menu.value = null; if (r.att) r.att.use(); else if (r.
 function goChat(r: Row) { menu.value = null; if (r.att) emit('goToChat', r.att.chatId); }
 function downloadRow(r: Row) { if (r.file) void download(r.file); }
 function askDelete(r: Row) { if (!r.file) return; menu.value = null; deleteError.value = ''; deletingAttached.value = !!r.att; deleting.value = r.file; }
+// Previous versions: the model edits text files in place and keeps earlier versions.
+const versionsOf = ref<Row>();
+const versionList = ref<FileVersionInfo[] | null>(null);
+const versionError = ref('');
+const versionBusy = ref(false);
+let versionFocusKey = '';
+let versionRequest = 0;
+const canVersion = (r: Row) => !!r.file && versionableText({ kind: r.file.kind, name: r.file.name });
+const versionTime = (ms: number) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+async function askVersions(r: Row) {
+  if (!r.file) return;
+  menu.value = null; versionFocusKey = r.key; versionsOf.value = r; versionList.value = null; versionError.value = ''; versionBusy.value = false;
+  const request = ++versionRequest;
+  try { const reply = await api.get<FileVersionsReply>(`${url(r.file)}/versions`); if (request === versionRequest) versionList.value = reply.versions; }
+  catch (e) { if (request === versionRequest) { versionError.value = (e as Error).message || 'Could not load versions.'; versionList.value = []; } }
+}
+function closeVersions() { if (versionBusy.value) return; versionRequest++; versionsOf.value = undefined; }
+async function viewVersion(v: FileVersionInfo) {
+  const f = versionsOf.value?.file; if (!f || versionBusy.value) return;
+  versionBusy.value = true; versionError.value = '';
+  try { const text = await (await api.blob(`${url(f)}/versions/${v.version}/content?raw=1`)).text(); viewer.show([{ kind: 'text', name: `${f.name} (version ${v.version})`, text }]); }
+  catch (e) { versionError.value = (e as Error).message || 'Could not load this version.'; }
+  finally { versionBusy.value = false; }
+}
+async function restoreVersion(v: FileVersionInfo) {
+  const f = versionsOf.value?.file; if (!f || versionBusy.value) return;
+  versionBusy.value = true; versionError.value = '';
+  try {
+    const reply = await api.post<FileVersionRestoreReply>(`${url(f)}/versions/${v.version}/restore`);
+    versionList.value = reply.versions; sequence++;
+    const current = files.value?.find(x => x.id === reply.file.id);
+    if (current) Object.assign(current, reply.file);
+    if (props.active) void load();
+  } catch (e) { versionError.value = (e as Error).message || 'Could not restore this version.'; }
+  finally { versionBusy.value = false; }
+}
+function focusVersionRow() {
+  const buttons = results.value?.querySelectorAll<HTMLButtonElement>('[data-row-actions]');
+  (Array.from(buttons ?? []).find(item => item.dataset.rowActions === versionFocusKey) ?? results.value?.parentElement?.querySelector<HTMLInputElement>('input[type="search"]'))?.focus();
+}
 function askRename(r: Row) {
   menu.value = null; renaming.value = r; renameFocusKey = r.key; renameError.value = '';
   renameName.value = r.name.slice(0, r.name.length - fileExtension(r.name).length);
@@ -259,11 +299,12 @@ async function saveRename() {
         <td v-if="showChat" class="library-detail"><button v-if="r.att && r.att.chatTitle" type="button" class="files-chat-link" :title="`Go to ${r.att.chatTitle}`" @click="goChat(r)">{{ r.att.chatTitle }}</button><span v-else class="muted">—</span></td>
         <td class="num library-detail">{{ r.file ? size(r.file.size) + (r.file.storage === 'r2' ? ' · R2' : '') : '—' }}</td>
         <td class="num muted library-detail">{{ when(r.createdAt) }}</td>
-        <td><div class="library-actions"><button type="button" class="icon-btn" :data-row-actions="r.key" :aria-label="`Actions for ${r.name}`" :aria-expanded="menu === r.key" @click="menu = menu === r.key ? null : r.key"><Icon name="more" /></button><Popover v-if="menu === r.key" class="library-menu" side="right" :aria-label="`Actions for ${r.name}`"><button type="button" class="pop-item" :disabled="!!r.att?.useBlocked" :title="r.att?.useBlocked || undefined" @click="useRow(r)">Use in chat</button><button v-if="r.att" type="button" class="pop-item" @click="goChat(r)">Go to chat</button><button v-if="r.file" type="button" class="pop-item" @click="downloadRow(r)">Download</button><button v-if="r.file || r.att?.documentId" type="button" class="pop-item" @click="askRename(r)">Rename</button><button v-if="r.file" type="button" class="pop-item pop-danger" @click="askDelete(r)">Delete</button></Popover></div></td></tr>
+        <td><div class="library-actions"><button type="button" class="icon-btn" :data-row-actions="r.key" :aria-label="`Actions for ${r.name}`" :aria-expanded="menu === r.key" @click="menu = menu === r.key ? null : r.key"><Icon name="more" /></button><Popover v-if="menu === r.key" class="library-menu" side="right" :aria-label="`Actions for ${r.name}`"><button type="button" class="pop-item" :disabled="!!r.att?.useBlocked" :title="r.att?.useBlocked || undefined" @click="useRow(r)">Use in chat</button><button v-if="r.att" type="button" class="pop-item" @click="goChat(r)">Go to chat</button><button v-if="r.file" type="button" class="pop-item" @click="downloadRow(r)">Download</button><button v-if="canVersion(r)" type="button" class="pop-item" @click="askVersions(r)">Previous versions</button><button v-if="r.file || r.att?.documentId" type="button" class="pop-item" @click="askRename(r)">Rename</button><button v-if="r.file" type="button" class="pop-item pop-danger" @click="askDelete(r)">Delete</button></Popover></div></td></tr>
       <tr v-for="f in choiceOf(r)" :key="`x:${r.key}`" class="library-extra"><td :colspan="showChat ? 5 : 4"><div class="library-choice"><p v-if="limits && !limits.canAutoRead">No document model is configured. <button v-if="session.me.isAdmin" type="button" class="link" @click="panels.openPanel(PANEL.DOCUMENTS)">Open document settings</button></p><template v-else-if="limits"><p v-if="estimates[f.id]">Read all: {{ estimates[f.id].pages }} pages, about {{ estimates[f.id].estimatedInputTokens.toLocaleString() }} input and {{ estimates[f.id].estimatedOutputTokens.toLocaleString() }} output tokens.</p><p v-else-if="estimateErrors[f.id]" role="alert">Estimate unavailable: {{ estimateErrors[f.id] }} <button type="button" class="link" @click="estimate(f)">Retry estimate</button></p><p v-else>Loading estimate...</p><button type="button" class="primary" @click="read(f, 'on_demand')">Read as needed</button> <button type="button" :disabled="!estimates[f.id]" @click="read(f, 'all')">Read all</button></template></div></td></tr></template>
     </tbody></table></div></Transition></div>
     <p v-if="limits && !chatOnly" class="muted library-usage">{{ size(limits.usedBytes) }} used<span v-if="limits.quotaBytes"> of {{ size(limits.quotaBytes) }}</span>.</p>
     <Transition name="library-dialog" @after-leave="focusRenameRow"><Modal v-if="renaming" labelledby="renameFileTitle" title="Rename file" @close="!renameBusy && (renaming = undefined)"><form class="modal-body" @submit.prevent="saveRename"><label for="renameFileName">Name</label><div class="rename-field"><input id="renameFileName" ref="renameInput" v-model="renameName" type="text"><span v-if="renameSuffix" class="muted">{{ renameSuffix }}</span></div><p v-if="renameError" role="alert">{{ renameError }}</p><div class="dialog-actions"><button type="button" :disabled="renameBusy" @click="renaming = undefined">Cancel</button><button type="submit" class="primary" :disabled="renameBusy || !renameValid">Save</button></div></form></Modal></Transition>
+    <Transition name="library-dialog" @after-leave="focusVersionRow"><Modal v-if="versionsOf" labelledby="versionsFileTitle" title="Previous versions" :subtitle="versionsOf.name" @close="closeVersions"><div class="modal-body"><p v-if="versionList === null" class="muted" role="status">Loading…</p><template v-else><ul v-if="versionList.length > 1" class="version-list"><li v-for="v in versionList" :key="v.version" class="version-row"><span class="version-info"><span class="version-name">Version {{ v.version }}<span v-if="v.current" class="version-badge">Current</span></span><small class="muted">{{ versionTime(v.createdAt) }} · {{ size(v.size) }}</small></span><span v-if="!v.current" class="version-actions"><button type="button" :disabled="versionBusy" :aria-label="`View version ${v.version}`" @click="viewVersion(v)">View</button><button type="button" :disabled="versionBusy" :aria-label="`Restore version ${v.version}`" @click="restoreVersion(v)">Restore</button></span></li></ul><p v-else-if="!versionError" class="muted">No earlier versions. When the assistant edits this file, the previous version is kept here.</p><p v-if="versionList.length > 1" class="muted version-note">The last 5 earlier versions are kept.</p></template><p v-if="versionError" role="alert">{{ versionError }}</p><div class="dialog-actions"><button type="button" :disabled="versionBusy" @click="closeVersions">Close</button></div></div></Modal></Transition>
     <Transition name="library-dialog"><Modal v-if="deleting" labelledby="deleteFileTitle" title="Delete file?" icon="trash" danger @close="!deletingBusy && (deleting = undefined)"><div class="modal-body"><p>Delete “{{ deleting.name }}”?</p><p v-if="deletingAttached">It stays in the chat it was attached to, so it is still listed here.</p><p v-if="deleteError" role="alert">{{ deleteError }}</p><div class="dialog-actions"><button type="button" :disabled="deletingBusy" @click="deleting = undefined">Cancel</button><button type="button" class="primary danger-solid" :disabled="deletingBusy" @click="remove">Delete file</button></div></div></Modal></Transition>
   </div>
 </template>
@@ -271,6 +312,14 @@ async function saveRename() {
 .library { min-width: 0; }
 .rename-field { display: flex; align-items: center; gap: .3rem; min-width: 0; }
 .rename-field input { flex: 1; min-width: 0; }
+.version-list { list-style: none; margin: 0; padding: 0; max-height: min(24rem, 60dvh); overflow-y: auto; }
+.version-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.version-row:last-child { border-bottom: 0; }
+.version-info { display: flex; flex-direction: column; min-width: 0; }
+.version-name { font-weight: 500; }
+.version-badge { margin-left: .5rem; padding: .05rem .4rem; border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-meta); font-weight: 400; }
+.version-actions { display: flex; flex: none; gap: .4rem; }
+.version-note { font-size: var(--fs-meta); margin: .5rem 0 0; }
 .library-filters { display: flex; flex-wrap: wrap; gap: .4rem; }
 .library-filters [aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 .library-toolbar { flex-wrap: nowrap; } .library-toolbar > input[type="search"] { flex: 1 1 8rem; min-width: 0; } .library-toolbar > .primary { flex: none; }

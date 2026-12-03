@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { mkdir, readdir, lstat, rm, utimes } from 'node:fs/promises';
+import { mkdir, readdir, lstat, rm, utimes, readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createWriteStream } from 'node:fs';
-import { fileKind, validFileName } from '../../shared/files.ts';
+import { fileKind, validFileName, versionableText } from '../../shared/files.ts';
 import { visibleFiles } from './file_tools.ts';
 import { COMMAND_LIMITS, FairCommandQueue, runSandbox } from './command_runner.ts';
 import type { Library } from '../files/library.ts';
 import type { ToolArgs, ToolContext, ToolDef } from './types.ts';
 
 export const RUN_COMMAND = 'run_command';
-export const commandToolDef = (): ToolDef => ({ type: 'function', function: { name: RUN_COMMAND, description: 'Run a command in the isolated chat workspace. Read in/ and write deliverables into out/. For Chromium use the peyk_browser Python helper.', parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } } });
+export const commandToolDef = (): ToolDef => ({ type: 'function', function: { name: RUN_COMMAND, description: 'Run a command in the isolated chat workspace. Read in/ and write deliverables into out/. To edit an existing project text file (html, md, code), write the full new version into out/ under the same name: the file is updated in place, its link stays and the previous version is kept (restore_file_version undoes it); a different name creates a new file. For Chromium use the peyk_browser Python helper.', parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } } });
 const gate = new FairCommandQueue(COMMAND_LIMITS.concurrency);
 const chats = new Map<string, Promise<void>>();
 const link = (name: string, id: string) => `${name} (id ${id}; link: [${name.replace(/[\[\]]/g, '')}](/api/files/${id}/content?raw=1))`;
@@ -99,15 +99,25 @@ export async function callCommand(args: ToolArgs, ctx: ToolContext & { library: 
       const projectId = scope.project?.id ?? null;
       for (const file of after) {
         const hash = await digestFile(file.path); if (before.get(file.path) === hash) continue;
-        if (!visibleFiles(ctx.store, ctx.chatId, ctx.userId)) return 'Error: chat is no longer accessible.';
+        const visible = visibleFiles(ctx.store, ctx.chatId, ctx.userId); if (!visible) return 'Error: chat is no longer accessible.';
         const existing = ctx.store.files.list(scope.chat.user_id, projectId);
+        const target = existing.find(f => f.name.toLowerCase() === file.name.toLowerCase() && visible.files.some(v => v.id === f.id));
+        if (target && versionableText(target)) {
+          if (target.hash === hash) { saved.push(`unchanged ${link(target.name, target.id)}`); continue; }
+          const duplicate = existing.find(f => f.id !== target.id && f.hash === hash);
+          if (duplicate) { saved.push(`identical content already exists as ${link(duplicate.name, duplicate.id)}; ${target.name} was not changed`); continue; }
+          const bytes = await readFile(file.path);
+          try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { saved.push(`Error: ${target.name} is not valid UTF-8; file was not changed`); continue; }
+          const updated = await ctx.library.replaceText(bytes, target.id, scope.chat.user_id, target.hash, ctx.signal, () => !!visibleFiles(ctx.store, ctx.chatId, ctx.userId)?.files.some(f => f.id === target.id));
+          saved.push(`updated ${link(updated.file.name, updated.file.id)} (version ${updated.version}; previous kept)`); continue;
+        }
         const same = existing.find(f => f.hash === hash);
-        if (same) { saved.push(link(same.name, same.id)); continue; }
+        if (same) { saved.push(`unchanged ${link(same.name, same.id)}`); continue; }
         const names = new Set(existing.map(f => f.name.toLowerCase())), ext = extname(file.name), stem = basename(file.name, ext); let name = file.name, i = 2;
         while (names.has(name.toLowerCase())) name = `${stem} (${i++})${ext}`;
         const mime = mimeFor(name);
         const item = await ctx.library.save(createReadStream(file.path), { projectId, chatId: scope.chat.id, name, mime, kind: fileKind(mime, name), source: 'model' }, scope.chat.user_id, ctx.signal);
-        saved.push(link(item.name, item.id));
+        saved.push(`created ${link(item.name, item.id)}`);
       }
       await utimes(work, new Date(), new Date());
       return `Exit code: ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}\nSaved files (they are in the user's Files library; to offer one in your answer paste its markdown link exactly as given, never a path like out/x.pdf): ${saved.join(', ') || '(none)'}`;

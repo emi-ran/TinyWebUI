@@ -385,7 +385,7 @@ const SUPERSEDE_CLEANUP = `
  * database. Stored in SQLite's user_version, so deployments can see where a
  * file stands and run migrations deliberately (`tinywebui migrate`).
  */
-export const SCHEMA_VERSION = 23;
+export const SCHEMA_VERSION = 24;
 
 /**
  * Adds a column if it isn't already there. `CREATE TABLE IF NOT EXISTS` is a
@@ -511,6 +511,11 @@ export function migrate(db: DatabaseSync, { fresh }: { fresh: boolean }): void {
       UPDATE documents SET file_id = NULL WHERE file_id = old.id;
     END;
     CREATE UNIQUE INDEX IF NOT EXISTS files_scope_hash ON files(COALESCE(user_id, ''), COALESCE(project_id, ''), hash);
+    CREATE TABLE IF NOT EXISTS file_versions (
+      file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL, hash TEXT NOT NULL REFERENCES file_blobs(hash), created_at INTEGER NOT NULL,
+      PRIMARY KEY(file_id, version)
+    );
     CREATE TABLE IF NOT EXISTS file_pages (
       id INTEGER PRIMARY KEY AUTOINCREMENT, file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
       page INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', text_source TEXT CHECK(text_source IN ('layer','model')),

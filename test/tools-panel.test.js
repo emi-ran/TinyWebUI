@@ -54,7 +54,7 @@ const post = async (path, body) => {
 
 test('the inventory lists the built-in and the toy server together, both healthy', async () => {
   const inv = await get('/api/tools');
-  assert.deepEqual(inv.internal.map((t) => t.name), ['list_files', 'search_files', 'file_outline', 'read_file_pages', 'view_file_page', 'summarize_file_section', 'create_text_file', 'expand_context', 'read_document', 'search_chats', 'ask_user', 'manage_tasks', 'manage_automation', 'manage_mcp']);
+  assert.deepEqual(inv.internal.map((t) => t.name), ['list_files', 'search_files', 'file_outline', 'read_file_pages', 'view_file_page', 'summarize_file_section', 'create_text_file', 'restore_file_version', 'expand_context', 'read_document', 'search_chats', 'ask_user', 'manage_tasks', 'manage_automation', 'manage_mcp']);
 
   const toy = inv.servers.find((s) => s.name === 'toy');
   assert.ok(toy, 'the configured server shows up even before anything is toggled');

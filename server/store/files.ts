@@ -9,6 +9,8 @@ import type { MessageStore } from './messages.ts';
 import { fileExtension } from '../../shared/files.ts';
 
 export interface BlobRow { hash: string; size: number; storage: 'local' | 'r2'; created_at: number }
+export interface FileVersionRow { version: number; hash: string; size: number; created_at: number; current: boolean }
+export const FILE_VERSION_LIMIT = 5;
 export interface FileRow {
   id: string; user_id: string | null; project_id: string | null; name: string; mime: string; kind: FileKind;
   hash: string; original_hash: string | null; source: FileSource; chat_id: string | null; status: FileStatus;
@@ -183,18 +185,47 @@ export class FileStore {
     }
   }
   blob(hash: string): BlobRow | null { return this.db.prepare('SELECT * FROM file_blobs WHERE hash=?').get(hash) as unknown as BlobRow | undefined ?? null; }
+  versions(id: string, userId: Scope): FileVersionRow[] {
+    const file = this.get(id, userId); if (!file) return [];
+    const rows = this.db.prepare('SELECT v.version,v.hash,b.size,v.created_at FROM file_versions v JOIN file_blobs b ON b.hash=v.hash WHERE v.file_id=? ORDER BY v.version DESC').all(id) as unknown as Omit<FileVersionRow, 'current'>[];
+    return rows.length ? rows.map((row, i) => ({ ...row, current: i === 0 })) : [{ version: 1, hash: file.hash, size: file.size, created_at: file.updated_at, current: true }];
+  }
+  replaceContent(id: string, blob: Omit<BlobRow, 'created_at'>, text: string, userId: Scope, expectedHash?: string): { file: FileRow; version: number; unchanged: boolean } {
+    const file = this.get(id, userId); if (!file) throw new Error('File not found');
+    if (expectedHash !== undefined && file.hash !== expectedHash) throw new Error('File changed while saving; try again');
+    const versions = this.versions(id, userId);
+    if (file.hash === blob.hash) return { file, version: versions[0].version, unchanged: true };
+    const duplicate = this.list(file.user_id, file.project_id).find(f => f.id !== id && f.hash === blob.hash);
+    if (duplicate) throw new Error(`identical content already exists as ${duplicate.name} (link: [${duplicate.name.replace(/[\[\]]/g, '')}](/api/files/${duplicate.id}/content?raw=1)); ${file.name} was not changed`);
+    this.db.exec('SAVEPOINT replace_file_content');
+    try {
+      this.putBlob(blob);
+      const now = Date.now(), version = versions[0].version + 1;
+      this.db.prepare('INSERT OR IGNORE INTO file_versions(file_id,version,hash,created_at) VALUES(?,?,?,?)').run(id, versions[0].version, file.hash, versions[0].created_at);
+      this.db.prepare('INSERT INTO file_versions(file_id,version,hash,created_at) VALUES(?,?,?,?)').run(id, version, blob.hash, now);
+      this.db.prepare('UPDATE files SET hash=?, status=\'ready\', error=NULL, page_count=1, read_mode=NULL, outline_json=NULL, updated_at=? WHERE id=?').run(blob.hash, now, id);
+      this.embeddings.deleteOwner(CORPUS.FILES, id);
+      this.db.prepare('DELETE FROM file_pages WHERE file_id=?').run(id);
+      this.db.prepare('DELETE FROM file_summaries WHERE file_id=?').run(id);
+      this.upsertPage(id, { page: 1, status: 'text', text, text_source: 'layer' }, userId);
+      this.db.prepare('DELETE FROM file_versions WHERE file_id=? AND version NOT IN (SELECT version FROM file_versions WHERE file_id=? ORDER BY version DESC LIMIT ?)').run(id, id, FILE_VERSION_LIMIT + 1);
+      this.db.exec('RELEASE replace_file_content');
+      return { file: this.get(id, userId)!, version, unchanged: false };
+    } catch (err) { this.db.exec('ROLLBACK TO replace_file_content'); this.db.exec('RELEASE replace_file_content'); throw err; }
+  }
   blobBytes(): number { return Number((this.db.prepare('SELECT COALESCE(SUM(size),0) AS bytes FROM file_blobs').get() as { bytes: number }).bytes); }
   usage(userId: Scope): { kind: FileKind; storage: 'local'|'r2'; bytes: number; count: number }[] {
     const s = scope(userId, 'f.user_id');
     return this.db.prepare(`WITH owned AS (SELECT f.id,f.kind,f.hash,f.original_hash FROM files f WHERE ${s.sql}),
       refs AS (SELECT hash,kind FROM owned UNION ALL SELECT original_hash,kind FROM owned WHERE original_hash IS NOT NULL
-        UNION ALL SELECT p.image_hash,o.kind FROM file_pages p JOIN owned o ON o.id=p.file_id WHERE p.image_hash IS NOT NULL),
+        UNION ALL SELECT p.image_hash,o.kind FROM file_pages p JOIN owned o ON o.id=p.file_id WHERE p.image_hash IS NOT NULL
+        UNION ALL SELECT v.hash,o.kind FROM file_versions v JOIN owned o ON o.id=v.file_id),
       unique_refs AS (SELECT hash,MIN(kind) kind FROM refs GROUP BY hash)
       SELECT r.kind,b.storage,SUM(b.size) bytes,COUNT(*) count FROM unique_refs r JOIN file_blobs b ON b.hash=r.hash GROUP BY r.kind,b.storage`)
       .all(...s.params) as unknown as {kind:FileKind;storage:'local'|'r2';bytes:number;count:number}[];
   }
-  unreferencedBlobs(): BlobRow[] { return this.db.prepare(`SELECT * FROM file_blobs b WHERE NOT EXISTS(SELECT 1 FROM files f WHERE f.hash=b.hash OR f.original_hash=b.hash) AND NOT EXISTS(SELECT 1 FROM file_pages p WHERE p.image_hash=b.hash)`).all() as unknown as BlobRow[]; }
-  deleteBlob(hash: string): boolean { return Number(this.db.prepare(`DELETE FROM file_blobs WHERE hash=? AND NOT EXISTS(SELECT 1 FROM files WHERE hash=? OR original_hash=?) AND NOT EXISTS(SELECT 1 FROM file_pages WHERE image_hash=?)`).run(hash,hash,hash,hash).changes)>0; }
+  unreferencedBlobs(): BlobRow[] { return this.db.prepare(`SELECT * FROM file_blobs b WHERE NOT EXISTS(SELECT 1 FROM files f WHERE f.hash=b.hash OR f.original_hash=b.hash) AND NOT EXISTS(SELECT 1 FROM file_pages p WHERE p.image_hash=b.hash) AND NOT EXISTS(SELECT 1 FROM file_versions v WHERE v.hash=b.hash)`).all() as unknown as BlobRow[]; }
+  deleteBlob(hash: string): boolean { return Number(this.db.prepare(`DELETE FROM file_blobs WHERE hash=? AND NOT EXISTS(SELECT 1 FROM files WHERE hash=? OR original_hash=?) AND NOT EXISTS(SELECT 1 FROM file_pages WHERE image_hash=?) AND NOT EXISTS(SELECT 1 FROM file_versions WHERE hash=?)`).run(hash,hash,hash,hash,hash).changes)>0; }
   upsertPage(fileId: string, page: PageInput, userId: Scope): PageRow | null {
     if (!this.get(fileId,userId)) return null;
     const previous = this.getPage(fileId,page.page,userId);

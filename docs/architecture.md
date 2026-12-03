@@ -115,8 +115,8 @@ date bounds as well as a topic, including date-only questions.
 Library blobs are SHA-256 deduplicated and stored under `TINYWEBUI_FILES_DIR`
 or beside the database. With R2 configured, new blobs above the threshold live
 in R2, not locally; a quota limits stored blobs. The file tools search and read
-within the chat's scope and can create text files, but cannot modify existing
-files; a turn has a 30-page read budget.
+within the chat's scope, create text files and restore earlier file versions;
+a turn has a 30-page read budget.
 
 ### Sandboxed commands
 
@@ -125,8 +125,15 @@ is true, the person has attachments access, and a startup bubblewrap probe
 succeeds, the model can call `run_command`. Windows and systems without a
 working sandbox do not offer it. Each chat uses `work/<chatId>` beneath the
 library directory, with copies of visible library blobs in `in/` and model
-deliverables in `out/`. New or changed output is saved as a new library file;
-existing files are not overwritten. The server deletes a chat's workspace on
+deliverables in `out/`. A same-name accessible UTF-8 text or source file in the
+same project is updated in place; other types create new files. Each model edit
+keeps up to five previous versions, which count toward storage. Restoring a
+version creates another version, so the restore can be undone. If the new bytes
+belong to a different file in the same scope, the target is not changed.
+`GET /api/files/:id/versions` lists the current and earlier versions;
+`GET /api/files/:id/versions/:n/content?raw=1` reads one, and
+`POST /api/files/:id/versions/:n/restore` restores one. All require attachment
+access and the file's owner scope. The server deletes a chat's workspace on
 chat deletion and removes workspaces older than seven days at startup.
 
 Bubblewrap shares the network but isolates PID, IPC and UTS namespaces; only

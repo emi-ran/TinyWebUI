@@ -30,6 +30,9 @@ export interface FileInfo {
 export interface FilesReply { files: FileInfo[] }
 /** POST /api/files; POST /api/files/:id/original (raw); GET /api/files/:id/content; DELETE /api/files/:id. */
 export interface FileReply { file: FileInfo; existing: boolean }
+export interface FileVersionInfo { version: number; size: number; createdAt: number; current: boolean }
+export interface FileVersionsReply { versions: FileVersionInfo[] }
+export interface FileVersionRestoreReply { file: FileInfo; versions: FileVersionInfo[] }
 /** POST /api/chats/:id/image-file: lookup an image already saved for this chat. */
 export interface ChatImageFileReply { fileId: string }
 /** GET /api/files/limits. */

@@ -35,7 +35,7 @@ const mode = computed<'image' | 'pdf' | 'markdown' | 'text'>(() => {
 const PLAIN = new Set(['', '.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.log', '.xml', '.yaml', '.yml', '.html', '.htm']);
 const extracted = computed(() => item.value.kind === 'document' && mode.value === 'text' && !PLAIN.has(ext.value));
 
-const original = computed(() => item.value.kind === 'document' ? `/api/documents/${encodeURIComponent(item.value.id)}/original` : item.value.kind === 'pdf' ? `/api/files/${encodeURIComponent(item.value.id)}/content` : '');
+const original = computed(() => item.value.kind === 'document' ? `/api/documents/${encodeURIComponent(item.value.id)}/original` : item.value.kind === 'pdf' || item.value.kind === 'file' ? `/api/files/${encodeURIComponent(item.value.id)}/content` : '');
 const download = computed(() => (item.value.kind === 'image' ? item.value.src : original.value));
 
 // A document's text or PDF is fetched when it is the one shown, and only then.
@@ -106,6 +106,17 @@ watch(item, async (it) => {
   error.value = ''; textError.value = ''; resetCopy();
   loading.value = false; textLoading.value = false; pages.value = [];
   text.value = it.kind === 'text' ? it.text : '';
+  if (it.kind === 'file') {
+    loading.value = true;
+    try {
+      const response = await fetch(`/api/files/${encodeURIComponent(it.id)}/content?raw=1`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const body = await response.text();
+      if (mine === request) text.value = body;
+    } catch (err) { if (mine === request) error.value = `Couldn't open ${it.name}: ${(err as Error).message}`; }
+    finally { if (mine === request) loading.value = false; }
+    return;
+  }
   if (it.kind !== 'document' && it.kind !== 'pdf') return;
   const isPdf = it.kind === 'pdf' || ext.value === '.pdf';
   if (!isPdf) {
