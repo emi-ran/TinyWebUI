@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useChats } from '../stores/chats.ts';
 import { useChat } from '../stores/chat.ts';
 import Transcript from './transcript/Transcript.vue';
 import ChatDocs from './transcript/ChatDocs.vue';
@@ -12,12 +13,83 @@ import { useLive } from '../stores/live.ts';
 
 const chat = useChat();
 const live = useLive();
+const chats = useChats();
 // The same title bar as Files and MCP, so the transcript has an edge to scroll under.
 const title = computed(() => chat.model.chat.title || 'New chat');
+const editing = ref(false);
+const draft = ref('');
+const field = ref<HTMLInputElement>();
+let touchStart: { id: number, x: number, y: number, time: number } | null = null;
+let lastTap: { x: number, y: number, time: number } | null = null;
+let lastTouch = 0;
+watch(() => chat.chatId, () => { editing.value = false; touchStart = null; lastTap = null; });
+function onTitlePointerDown(e: PointerEvent) {
+  if (e.pointerType !== 'touch') return;
+  if (!e.isPrimary) { touchStart = null; lastTap = null; return; }
+  touchStart = { id: e.pointerId, x: e.clientX, y: e.clientY, time: Date.now() };
+}
+function onTitlePointerMove(e: PointerEvent) {
+  if (touchStart && e.pointerId === touchStart.id && Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > 12) {
+    touchStart = null;
+    lastTap = null;
+    lastTouch = Date.now();
+  }
+}
+function onTitlePointerUp(e: PointerEvent) {
+  if (e.pointerType !== 'touch' || !touchStart || touchStart.id !== e.pointerId) return;
+  const start = touchStart;
+  touchStart = null;
+  const now = Date.now();
+  lastTouch = now;
+  if (now - start.time > 500 || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) { lastTap = null; return; }
+  if (lastTap && now - lastTap.time <= 400 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) <= 24) {
+    lastTap = null;
+    startEdit();
+  } else lastTap = { x: e.clientX, y: e.clientY, time: now };
+}
+function onTitlePointerCancel(e: PointerEvent) {
+  if (e.pointerType === 'touch') { touchStart = null; lastTap = null; lastTouch = Date.now(); }
+}
+function onTitleDoubleClick() {
+  // Touch can synthesize mouse double-clicks; only the pointer sequence handles those.
+  if (Date.now() - lastTouch > 800) startEdit();
+}
+function startEdit() {
+  if (!chat.chatId) return;
+  draft.value = title.value;
+  editing.value = true;
+  nextTick(() => { field.value?.focus(); field.value?.select(); });
+}
+async function commitTitle() {
+  if (!editing.value) return;
+  editing.value = false;
+  const id = chat.chatId;
+  const name = draft.value.trim();
+  if (!id || !name || name === title.value) return;
+  try {
+    const renamed = await chats.renameChat(id, name);
+    if (chat.chatId === id) chat.model.chat.title = renamed;
+  } catch (err) { chat.addError(`Could not rename the chat: ${(err as Error).message}`); }
+}
+function onTitleKey(e: KeyboardEvent) {
+  if (e.isComposing) return;
+  if (e.key === 'Enter') { e.preventDefault(); void commitTitle(); }
+  if (e.key === 'Escape') { e.preventDefault(); editing.value = false; }
+}
+
 </script>
 
 <template>
-  <div v-if="!live.blank" class="panel-head chat-head"><h2 :title="title">{{ title }}</h2></div>
+  <div v-if="!live.blank" class="panel-head chat-head">
+    <h2>
+      <input v-if="editing" ref="field" v-model="draft" class="chat-head-input" maxlength="120" aria-label="Chat title"
+             @keydown="onTitleKey" @blur="commitTitle">
+      <button v-else-if="chat.chatId" type="button" class="chat-head-title" :title="`${title} — double-click to rename`"
+              :aria-label="`${title}. Press Enter to rename`" @pointerdown="onTitlePointerDown" @pointermove="onTitlePointerMove" @pointerup="onTitlePointerUp" @pointercancel="onTitlePointerCancel"
+              @dblclick="onTitleDoubleClick" @keydown.enter.prevent="startEdit" @keydown.space.prevent="startEdit">{{ title }}</button>
+      <span v-else :title="title">{{ title }}</span>
+    </h2>
+  </div>
   <Transcript />
   <ChatDocs />
   <Outline />

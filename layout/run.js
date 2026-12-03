@@ -192,7 +192,7 @@ function audit() {
   for (const el of all) {
     const cs = getComputedStyle(el);
     if (el.scrollTop > 0 && /hidden|clip/.test(cs.overflowY)) out.push(`scrolled though it cannot scroll: ${label(el)} (${Math.round(el.scrollTop)}px down)`);
-    if (el.scrollLeft > 0 && /hidden|clip/.test(cs.overflowX)) out.push(`scrolled though it cannot scroll: ${label(el)} (${Math.round(el.scrollLeft)}px across)`);
+    if (el.scrollLeft > 0 && !el.matches('input[type="text"], input:not([type])') && /hidden|clip/.test(cs.overflowX)) out.push(`scrolled though it cannot scroll: ${label(el)} (${Math.round(el.scrollLeft)}px across)`);
   }
 
   for (const box of document.querySelectorAll('.popover, dialog[open]')) {
@@ -409,6 +409,55 @@ const STATES = [
     }
   },
   { name: 'last chat menu', run: async (page, shape) => { await lastChatMenu(page, shape); return true; } },
+  {
+    name: 'delete chat dialog',
+    run: async (page, shape) => {
+      await lastChatMenu(page, shape);
+      const remove = page.getByRole('menuitem', { name: 'Delete', exact: true });
+      async function reopen() {
+        const row = page.locator('#side .chat-item-wrap').last();
+        await row.hover();
+        await row.locator('.chat-action').click();
+        await remove.click();
+      }
+      await remove.click();
+      const dialog = page.getByRole('dialog', { name: 'Delete chat' });
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      if (await dialog.isVisible()) throw new Error('Cancel kept the delete chat dialog open');
+      await reopen();
+      const box = await dialog.boundingBox();
+      if (!box || box.y <= 0) throw new Error('Chat dialog has no backdrop above it');
+      await page.mouse.click(box.x + box.width / 2, box.y / 2);
+      if (await dialog.isVisible()) throw new Error('Backdrop click kept the delete chat dialog open');
+      await reopen();
+      if (!await dialog.getByRole('checkbox', { name: /also delete files/i }).isChecked()) throw new Error('Chat file deletion should be checked by default');
+      return true;
+    }
+  },
+  {
+    name: 'rename chat title', path: `/?chat=${CHAT_ID}`,
+    run: async (page, { narrow }) => {
+      const title = page.locator('.chat-head-title');
+      const field = page.getByRole('textbox', { name: 'Chat title' });
+      async function editTitle() {
+        if (narrow) {
+          if (await title.evaluate(el => getComputedStyle(el).touchAction) !== 'manipulation') throw new Error('Double tap can zoom the chat title');
+          await title.tap();
+          if (await field.isVisible()) throw new Error('A single tap opened rename');
+          await title.tap();
+        } else {
+          await title.dblclick();
+        }
+        await field.waitFor();
+      }
+      await editTitle();
+      await field.fill('Unsaved title');
+      await field.press('Escape');
+      if (await title.textContent() === 'Unsaved title') throw new Error('Escape did not cancel the rename');
+      await editTitle();
+      return true;
+    }
+  },
   { name: 'folder menu', run: async (page, shape) => { await folderMenu(page, shape); return true; } },
   {
     name: 'folder dialog',
@@ -595,7 +644,7 @@ async function main() {
       if (onlySizes.length && !onlySizes.includes(`${size.width}x${size.height}`)) continue;
       const narrow = size.width <= SHELL;
       for (const collapsed of narrow ? [false] : [false, true]) {
-        const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, reducedMotion: 'reduce' });
+        const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: narrow, reducedMotion: 'reduce' });
         if (collapsed) await ctx.addInitScript(([k]) => localStorage.setItem(k, '1'), [COLLAPSE_KEY]);
         const page = await ctx.newPage();
         await page.addInitScript(() => {

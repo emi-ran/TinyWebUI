@@ -146,6 +146,12 @@ export class FileStore {
     for (const row of rows) this.remove(row.id,userId);
     return rows.length;
   }
+  removeByChat(chatId: string, userId: Scope): string[] {
+    const s = scope(userId);
+    const rows = this.db.prepare(`SELECT id FROM files WHERE chat_id = ? AND ${s.sql}`).all(chatId, ...s.params) as { id: string }[];
+    for (const { id } of rows) this.remove(id, userId);
+    return rows.map(({ id }) => id);
+  }
   moveProjectToSpace(projectId: string, userId: Scope): number {
     const rows = this.list(userId, projectId);
     this.db.exec('SAVEPOINT move_project_files');

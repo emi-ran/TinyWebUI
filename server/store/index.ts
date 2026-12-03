@@ -16,6 +16,7 @@ import { MemoryStore } from './memory.ts';
 import { FileStore } from './files.ts';
 import { ProjectStore } from './projects.ts';
 import { snapshotDatabase } from './full_backup.ts';
+import type { Scope } from './scope.ts';
 
 export { SCHEMA_VERSION } from './schema.ts';
 export { ALL_USERS } from './scope.ts';
@@ -119,6 +120,15 @@ export class Store {
 
   schemaVersion(): number {
     return this.db.prepare('PRAGMA user_version').get()!.user_version as number;
+  }
+
+  deleteChatWithFiles(id: string, userId: Scope): string[] | null {
+    this.db.exec('SAVEPOINT delete_chat_files');
+    try {
+      const fileIds = this.chats.delete(id, userId) ? this.files.removeByChat(id, userId) : null;
+      this.db.exec('RELEASE delete_chat_files');
+      return fileIds;
+    } catch (err) { this.db.exec('ROLLBACK TO delete_chat_files'); this.db.exec('RELEASE delete_chat_files'); throw err; }
   }
 
   /** Snapshot the live connection without copying a potentially incomplete WAL. */

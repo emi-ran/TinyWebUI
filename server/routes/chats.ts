@@ -35,7 +35,7 @@ function refusedFeature(auth: Auth, { images, documentIds }: { images?: unknown;
   return null;
 }
 
-export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs, saveConfig, store, toolsFor, library }: Pick<RouteDeps, 'config' | 'instructionsFor' | 'modelFor' | 'retrieval' | 'runs' | 'saveConfig' | 'store' | 'toolsFor' | 'library'>): Route[] {
+export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs, saveConfig, store, toolsFor, library, fileProcessing }: Pick<RouteDeps, 'config' | 'instructionsFor' | 'modelFor' | 'retrieval' | 'runs' | 'saveConfig' | 'store' | 'toolsFor' | 'library' | 'fileProcessing'>): Route[] {
   const noChat = (res: ServerResponse) => json(res, 404, { error: 'no such chat' });
   const BUSY = 'that chat is still working; stop it first';
 
@@ -168,9 +168,20 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       });
     } },
 
-    { method: 'DELETE', path: /^\/api\/chats\/([\w.-]+)$/, feature: F, handle: ({ res, auth, params: [id] }) => {
+    { method: 'DELETE', path: /^\/api\/chats\/([\w.-]+)$/, feature: F, handle: async ({ url, res, auth, params: [id] }) => {
       if (!store.chats.get(id, auth.userId)) return noChat(res);
-      store.chats.delete(id, auth.userId);
+      if (url.searchParams.get('deleteFiles') === 'true') {
+        if (!auth.features.has(FEATURE.ATTACHMENTS)) return json(res, 403, { error: 'feature_disabled', feature: FEATURE.ATTACHMENTS });
+        if (runs.isRunning(id)) return json(res, 409, { error: BUSY });
+        const fileIds = store.deleteChatWithFiles(id, auth.userId);
+        if (!fileIds) return noChat(res);
+        if (fileIds.length) {
+          await Promise.allSettled(fileIds.map(fileId => fileProcessing.stop(fileId)));
+          await library.sweep().catch(() => fileLog.warn('chat file cleanup failed; unreferenced blobs will be retried'));
+        }
+      } else {
+        store.chats.delete(id, auth.userId);
+      }
       return json(res, 200, { ok: true });
     } },
 
