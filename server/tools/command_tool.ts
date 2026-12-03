@@ -14,6 +14,7 @@ export const RUN_COMMAND = 'run_command';
 export const commandToolDef = (): ToolDef => ({ type: 'function', function: { name: RUN_COMMAND, description: 'Run a command in the isolated chat workspace. Read in/ and write deliverables into out/. For Chromium use the peyk_browser Python helper.', parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } } });
 const gate = new FairCommandQueue(COMMAND_LIMITS.concurrency);
 const chats = new Map<string, Promise<void>>();
+const link = (name: string, id: string) => `${name} (id ${id}; link: [${name.replace(/[\[\]]/g, '')}](/api/files/${id}/content?raw=1))`;
 export const validChatId = (id: string): boolean => /^[\w.-]{1,64}$/.test(id) && id !== '.' && id !== '..';
 export const workRoot = (library: Library): string => join(library.directory(), 'work');
 export const workPath = (library: Library, id: string): string => { if (!validChatId(id)) throw new Error('Invalid chat id'); return join(workRoot(library), id); };
@@ -100,15 +101,16 @@ export async function callCommand(args: ToolArgs, ctx: ToolContext & { library: 
         const hash = await digestFile(file.path); if (before.get(file.path) === hash) continue;
         if (!visibleFiles(ctx.store, ctx.chatId, ctx.userId)) return 'Error: chat is no longer accessible.';
         const existing = ctx.store.files.list(scope.chat.user_id, projectId);
-        if (existing.some(f => f.hash === hash)) continue;
+        const same = existing.find(f => f.hash === hash);
+        if (same) { saved.push(link(same.name, same.id)); continue; }
         const names = new Set(existing.map(f => f.name.toLowerCase())), ext = extname(file.name), stem = basename(file.name, ext); let name = file.name, i = 2;
         while (names.has(name.toLowerCase())) name = `${stem} (${i++})${ext}`;
         const mime = mimeFor(name);
         const item = await ctx.library.save(createReadStream(file.path), { projectId, chatId: scope.chat.id, name, mime, kind: fileKind(mime, name), source: 'model' }, scope.chat.user_id, ctx.signal);
-        if (!item.existing) saved.push(`${item.name} (${item.id})`);
+        saved.push(link(item.name, item.id));
       }
       await utimes(work, new Date(), new Date());
-      return `Exit code: ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}\nSaved files: ${saved.join(', ') || '(none)'}`;
+      return `Exit code: ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}\nSaved files (they are in the user's Files library; to offer one in your answer paste its markdown link exactly as given, never a path like out/x.pdf): ${saved.join(', ') || '(none)'}`;
     } catch (error) { return `Error: command workspace failed: ${error instanceof Error ? error.message : 'unknown error'}${saved.length ? `; already saved: ${saved.join(', ')}` : ''}`; }
   }));
 }
