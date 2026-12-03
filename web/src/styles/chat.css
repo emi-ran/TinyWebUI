@@ -25,9 +25,11 @@
    The newest turn is left out too: when its answer finishes it stops being
    "live", and switching it to contained layout at that moment shifted the
    page under the reader. */
-#wrap > .msg.user:not(.editing), #wrap > .turn:not(.live):not(:last-child) { content-visibility: auto; overflow-clip-margin: .5rem; }
+#wrap > .msg.user:not(.editing), #wrap > .turn:not(.live):not(:last-child):not(:has(.study-figure, img)) { content-visibility: auto; overflow-clip-margin: .5rem; }
 #wrap > .msg.user:not(.editing) { contain-intrinsic-block-size: auto 4rem; }
-#wrap > .turn:not(.live):not(:last-child) { contain-intrinsic-block-size: auto 20rem; }
+#wrap > .turn:not(.live):not(:last-child):not(:has(.study-figure, img)) { contain-intrinsic-block-size: auto 20rem; }
+/* A turn holding a figure or image is left out as well: its real height is far from the estimate, and the
+   correction while scrolling up past it made the page shake. */
 
 /* ---- the activity row: status line while working, recap afterwards ---- */
 .activity { display: flex; flex-direction: column; align-items: flex-start; }
