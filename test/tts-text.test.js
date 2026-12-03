@@ -14,3 +14,14 @@ test('speech chunks preserve words and bound long sentences and words', () => {
   assert.equal(chunks.join(' ').replace(/\s/g, ''), 'Bircümle.İkinciuzuncümle!abcdefghijklmnop');
   assert.deepEqual(speechChunks(''), []);
 });
+
+test('an answer within the limit is one chunk; a longer one splits at sentence ends', () => {
+  const short = 'Merhaba. Bu kısa bir cevap! Nasılsın?';
+  assert.deepEqual(speechChunks(short), [short]);
+  const sentence = 'Bu bir deneme cümlesidir.';
+  const text = Array(10).fill(sentence).join(' ');
+  const chunks = speechChunks(text, 100);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every(chunk => chunk.length <= 100 && chunk.endsWith('.')));
+  assert.equal(chunks.join(' '), text);
+});
