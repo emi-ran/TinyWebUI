@@ -21,10 +21,13 @@
    what is on screen. Each keeps the height it last had when drawn ('auto');
    one never drawn yet is estimated. Left out: a turn still running (it
    changes every frame) and a question being edited (its menus open outside
-   it, and this clips). The clip margin keeps focus rings at the edge whole. */
-#wrap > .msg.user:not(.editing), #wrap > .turn:not(.live) { content-visibility: auto; overflow-clip-margin: .5rem; }
+   it, and this clips). The clip margin keeps focus rings at the edge whole.
+   The newest turn is left out too: when its answer finishes it stops being
+   "live", and switching it to contained layout at that moment shifted the
+   page under the reader. */
+#wrap > .msg.user:not(.editing), #wrap > .turn:not(.live):not(:last-child) { content-visibility: auto; overflow-clip-margin: .5rem; }
 #wrap > .msg.user:not(.editing) { contain-intrinsic-block-size: auto 4rem; }
-#wrap > .turn:not(.live) { contain-intrinsic-block-size: auto 20rem; }
+#wrap > .turn:not(.live):not(:last-child) { contain-intrinsic-block-size: auto 20rem; }
 
 /* ---- the activity row: status line while working, recap afterwards ---- */
 .activity { display: flex; flex-direction: column; align-items: flex-start; }
