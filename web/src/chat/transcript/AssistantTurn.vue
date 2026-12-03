@@ -18,6 +18,7 @@ import { useChat } from '../../stores/chat.ts';
 import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import type { Img } from '../../model/turn_model.ts';
 import { useSession } from '../../stores/session.ts';
+import { useReadAloud } from '../../stores/read_aloud.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { citationLabels } from '../../../../shared/citation.ts';
 
@@ -25,6 +26,7 @@ const props = defineProps<{ turn: Turn, questionSeq: number | null }>();
 const chat = useChat();
 const viewer = useViewer();
 const session = useSession();
+const readAloud = useReadAloud();
 const quizIdentity = computed(() => {
   const index = chat.model.items.indexOf(props.turn);
   const ordinal = chat.model.items.slice(0, index + 1).filter((item) => item.kind === 'turn').length;
@@ -121,6 +123,14 @@ function onKey(e: KeyboardEvent) {
       <button v-if="turn.answer" type="button" class="icon-btn" :title="copied ? 'Copied' : 'Copy answer'" aria-label="Copy answer" @click="copy">
         <Icon :name="copied ? 'check' : 'copy'" size="1rem" />
       </button>
+      <button v-if="turn.answer && session.can(FEATURE.READ_ALOUD) && (readAloud.status.available || readAloud.errorFor === turn.id)" type="button" class="icon-btn"
+              :disabled="!readAloud.status.available" :aria-busy="readAloud.active === turn.id && readAloud.phase === 'loading'"
+              :title="!readAloud.status.available ? readAloud.status.reason : readAloud.active === turn.id ? 'Stop reading' : (readAloud.status.reason || 'Read aloud')"
+              :aria-label="readAloud.active === turn.id ? 'Stop reading' : 'Read aloud'" @click="readAloud.toggle(turn.id, turn.answer)">
+        <span v-if="readAloud.active === turn.id && readAloud.phase === 'loading'" class="read-spinner" aria-hidden="true" />
+        <Icon v-else :name="readAloud.active === turn.id ? 'stopReading' : 'speaker'" size="1rem" />
+      </button>
+      <span v-if="readAloud.errorFor === turn.id && readAloud.error" role="status">{{ readAloud.error }}</span>
       <template v-if="stored">
         <button v-if="turn.answer" type="button" class="icon-btn" title="Edit this answer in place" aria-label="Edit answer"
                 :disabled="chat.busy" @click="beginEdit"><Icon name="edit" size="1rem" /></button>

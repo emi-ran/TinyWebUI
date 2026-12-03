@@ -99,7 +99,7 @@ export const SECURITY_HEADERS = {
     "default-src 'self'", "script-src 'self'", "connect-src 'self'",
     "style-src 'self' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "img-src 'self' data: blob:", "object-src 'none'", "base-uri 'none'",
+    "img-src 'self' data: blob:", "media-src 'self' blob:", "object-src 'none'", "base-uri 'none'",
     // The file viewer frames a PDF the page holds in memory; no URL may be framed.
     'frame-src blob:',
     "frame-ancestors 'none'", "form-action 'self'"

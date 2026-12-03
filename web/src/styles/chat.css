@@ -273,3 +273,10 @@ main.empty-chat #hello { display: block; }
   flex: none; width: .8rem; height: .8rem; border-radius: 50%;
   border: 1.5px solid var(--line); border-top-color: var(--muted); animation: spin .8s linear infinite;
 }
+/* Read aloud while the audio is being made: the button's own icon turns into
+   a ring that spins (it still stops the request when pressed). */
+.read-spinner {
+  display: block; width: 1rem; height: 1rem; border-radius: 50%;
+  border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .read-spinner { animation-duration: 2.4s; } }

@@ -19,15 +19,18 @@ import SettingsDialog from './SettingsDialog.vue';
 import { FileViewer, LAZY, warmUp } from './lazy.ts';
 import { useViewer } from '../stores/viewer.ts';
 import { useLive } from '../stores/live.ts';
+import { useReadAloud } from '../stores/read_aloud.ts';
 
 const session = useSession();
 const config = useConfig();
 const chat = useChat();
 const live = useLive();
+const readAloud = useReadAloud();
 const panels = usePanels();
 const ui = useUi();
 const viewer = useViewer();
-watch(() => chat.chatId, () => { if (viewer.docked) viewer.close(); });
+watch(() => chat.chatId, () => { if (viewer.docked) viewer.close(); readAloud.stop(); });
+watch(() => config.cfg, () => { if (session.can(FEATURE.READ_ALOUD)) readAloud.init(); });
 let roomObserver: ResizeObserver | undefined;
 
 // What themes may read (web/public/themes/README.md): the app's state as
@@ -79,7 +82,7 @@ onMounted(() => {
   // The pages behind the chat are fetched once the browser is idle, so their first open is instant.
   warmUp([...panels.sections.map((s) => s.panel), PANEL.FILES, PANEL.MCP]);
 });
-onBeforeUnmount(() => { document.removeEventListener('keydown', onKey); roomObserver?.disconnect(); });
+onBeforeUnmount(() => { readAloud.stop(); document.removeEventListener('keydown', onKey); roomObserver?.disconnect(); });
 </script>
 
 <template>

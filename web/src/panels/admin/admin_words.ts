@@ -27,6 +27,7 @@ export const FEATURE_INFO: Record<string, [string, string]> = {
   [FEATURE.ATTACHMENTS]: ['Attach files', 'Add documents to a chat'],
   [FEATURE.IMAGES]: ['Images', 'Send pictures to models that can see'],
   [FEATURE.TRANSCRIPTION]: ['Voice transcription', 'Transcribe voice messages and audio attachments'],
+  [FEATURE.READ_ALOUD]: ['Read aloud', 'Speak assistant answers'],
   [FEATURE.LIVE_VOICE]: ['Live voice', 'Talk with the live voice model'],
   [FEATURE.SEARCH]: ['Search', 'Search their past chats'],
   [FEATURE.FOLDERS]: ['Folders', 'Sort chats into folders'],

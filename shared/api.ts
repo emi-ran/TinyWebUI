@@ -12,6 +12,9 @@
 import type { CacheMode, CacheTtl, ReasoningReplay, RoleModelSettingKey, RoleSettingKey, ThinkingChoice, ThinkingSend, ToolApproval } from './settings.ts';
 import type { FileKind, FileSource, FileStatus, FileAccess, MemoryMode, PageStatus, ReadMode } from './files.ts';
 
+export interface TtsStatusReply { available: boolean; ready: boolean; reason: string }
+export interface TtsPrepareReply { chunks: string[] }
+
 /** GET/POST /api/projects; PATCH/DELETE /api/projects/:id (DELETE ?files=delete|move). Feature: FOLDERS. */
 export interface ProjectInfo { id: string; name: string; memoryMode: MemoryMode; fileAccess: FileAccess; prompt: string; chatCount: number; fileCount: number }
 export interface ProjectsReply { projects: ProjectInfo[] }
@@ -156,6 +159,9 @@ export interface ConfigReply {
   hasImageApiKey?: boolean;
   imageKeyHint?: string | null;
   transcriptionModel?: string;
+  speechModel?: string;
+  speechBaseUrl?: string;
+  hasSpeechApiKey?: boolean;
   transcriptionLanguage?: string;
   transcriptionBaseUrl?: string;
   hasTranscriptionApiKey?: boolean;

@@ -42,6 +42,9 @@ export interface Config {
   imageBaseUrl: string;
   imageApiKey: string;
   transcriptionModel: string;
+  speechModel: string;
+  speechBaseUrl: string;
+  speechApiKey: string;
   transcriptionLanguage: string;
   transcriptionBaseUrl: string;
   transcriptionApiKey: string;
@@ -210,6 +213,9 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   imageApiKey: '',
   // An empty model disables transcription; endpoint and key may inherit the default connection.
   transcriptionModel: '',
+  speechModel: '',
+  speechBaseUrl: '',
+  speechApiKey: '',
   transcriptionLanguage: '',
   transcriptionBaseUrl: '',
   transcriptionApiKey: '',
@@ -755,6 +761,7 @@ export const WRITABLE = new Set([
   'model', 'systemPrompt', 'temperature', 'maxTokens', 'maxToolRounds', 'askUserTimeoutSeconds',
   'imageModel', 'imageBaseUrl', 'imageApiKey', 'imageSize', 'imageQuality', 'imageBackground', 'imageDetail', 'imageFormat',
   'transcriptionModel', 'transcriptionLanguage', 'transcriptionBaseUrl', 'transcriptionApiKey',
+  'speechModel', 'speechBaseUrl', 'speechApiKey',
   'liveModel', 'liveBaseUrl', 'liveApiKey', 'liveVoice', 'liveInstructions',
   'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb',
   'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey',
@@ -783,6 +790,7 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
   if ('apiKey' in out) out.apiKey = Boolean(out.apiKey);
   if ('imageApiKey' in out) out.imageApiKey = Boolean(out.imageApiKey);
   if ('transcriptionApiKey' in out) out.transcriptionApiKey = Boolean(out.transcriptionApiKey);
+  if ('speechApiKey' in out) out.speechApiKey = Boolean(out.speechApiKey);
   if ('liveApiKey' in out) out.liveApiKey = Boolean(out.liveApiKey);
   for (const key of ['r2AccessKeyId', 'r2SecretAccessKey', 'documentModelApiKey']) if (key in out) out[key] = Boolean(out[key]);
   if ('embeddingApiKey' in out) out.embeddingApiKey = Boolean(out.embeddingApiKey);
@@ -793,7 +801,7 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
 }
 
 export function publicConfig(cfg: Config) {
-  const { apiKey, imageApiKey, transcriptionApiKey, liveApiKey, embeddingApiKey, r2AccessKeyId, r2SecretAccessKey, documentModelApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
+  const { apiKey, imageApiKey, transcriptionApiKey, speechApiKey, liveApiKey, embeddingApiKey, r2AccessKeyId, r2SecretAccessKey, documentModelApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
   return {
     ...rest,
     connectors: (Array.isArray(connectors) ? connectors : []).map(({ apiKey: key, ...c }) => ({ ...c, hasApiKey: Boolean(key), keyHint: keyHint(key) })),
@@ -803,6 +811,7 @@ export function publicConfig(cfg: Config) {
     hasImageApiKey: Boolean(imageApiKey),
     imageKeyHint: keyHint(imageApiKey),
     hasTranscriptionApiKey: Boolean(transcriptionApiKey),
+    hasSpeechApiKey: Boolean(speechApiKey),
     transcriptionKeyHint: keyHint(transcriptionApiKey),
     hasLiveApiKey: Boolean(liveApiKey),
     liveKeyHint: keyHint(liveApiKey),

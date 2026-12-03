@@ -96,6 +96,14 @@ export const api = {
     }
     return res.blob();
   },
+  async postBlob(url: string, body: unknown, opts?: Opts): Promise<Blob> {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: opts?.signal });
+    if (!res.ok) {
+      const out = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+    }
+    return res.blob();
+  },
   /**
    * Saves what a GET answers as a file, under the name the server gives it.
    * Fetched rather than linked so a refusal shows as an error here instead of

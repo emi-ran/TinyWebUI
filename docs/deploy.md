@@ -1,5 +1,9 @@
 # Deploying TinyWebUI from scripts
 
+## Optional read aloud
+
+Set `speechModel` and grant `read-aloud` to roles that need it. The default model connection supplies the base URL and key; `speechBaseUrl` and `speechApiKey` optionally override them. The API key is stored in the secrets file, and a different endpoint does not inherit the chat key. The provider receives the answer text in chunks via its OpenAI-compatible `/audio/speech` endpoint.
+
 This walkthrough deploys a complete tier-3 instance (team sign-in through a gateway, per-role features, fixed models and MCP servers) with no browser setup. Every step is a command, so an agent or a CI job can run it.
 
 ## 1. Files
