@@ -3,6 +3,9 @@ import { ref } from 'vue';
 import { api, type ApiError } from '../core/api.ts';
 import type { TtsStatusReply, TtsPrepareReply } from '../../../shared/api.ts';
 
+// How many chunks are being generated at once, counting the one playing.
+const AHEAD = 3;
+
 export const useReadAloud = defineStore('read-aloud', () => {
   const status = ref<TtsStatusReply>({ available: false, ready: false, reason: 'Checking read aloud availability.' });
   const active = ref<string | null>(null);
@@ -35,15 +38,20 @@ export const useReadAloud = defineStore('read-aloud', () => {
     try {
       const { chunks } = await api.post<TtsPrepareReply>('/api/tts/prepare', { text }, { signal: ctrl.signal });
       const getChunk = (chunk: string) => api.postBlob('/api/tts', { text: chunk }, { signal: ctrl.signal });
-      let next = getChunk(chunks[0]);
+      // Keep a few chunks in flight ahead of the one playing, so the next is
+      // ready when this one ends instead of starting to render only then.
+      const jobs: Promise<Blob>[] = [];
+      const start = (i: number) => {
+        if (i >= chunks.length || i < jobs.length) return;
+        jobs[i] = getChunk(chunks[i]);
+        // Observe failures while an earlier chunk is still playing.
+        void jobs[i].catch(() => {});
+      };
+      for (let i = 0; i < Math.min(AHEAD, chunks.length); i++) start(i);
       for (let i = 0; i < chunks.length; i++) {
-        const blob = await next;
+        const blob = await jobs[i];
         if (current !== generation) return;
-        if (i + 1 < chunks.length) {
-          next = getChunk(chunks[i + 1]);
-          // Observe failures while the current chunk is still playing.
-          void next.catch(() => {});
-        }
+        start(i + AHEAD);
         url = URL.createObjectURL(blob);
         audio = new Audio(url);
         await new Promise<void>((resolve, reject) => {

@@ -14,26 +14,44 @@ export function speakableText(markdown: string): string {
     .replace(/\s+/g, ' ').trim();
 }
 
-/** Split on sentence boundaries and then words, keeping every chunk bounded. */
-export function speechChunks(text: string, limit = 300): string[] {
+// The speech endpoint takes at most 4096 characters per request; stay under it.
+export const SPEECH_CHUNK_LIMIT = 4000;
+
+/**
+ * An answer that fits the endpoint's limit is one chunk: spoken in one piece,
+ * no seams. Only a longer one is split, at sentence ends (a sentence longer
+ * than the limit on words, a word longer than it by length), so every chunk
+ * stays bounded.
+ */
+export function speechChunks(text: string, limit = SPEECH_CHUNK_LIMIT): string[] {
   if (!Number.isInteger(limit) || limit < 1) throw new RangeError('Chunk limit must be positive.');
+  const whole = text.replace(/\s+/g, ' ').trim();
+  if (!whole) return [];
+  if (whole.length <= limit) return [whole];
   const chunks: string[] = [];
   let current = '';
-  for (const sentence of text.match(/[^.!?]+(?:[.!?]+|$)/g) ?? []) {
-    for (const word of sentence.trim().split(/\s+/)) {
-      if (!word) continue;
+  const flush = () => { if (current) { chunks.push(current); current = ''; } };
+  for (const raw of whole.match(/[^.!?]+(?:[.!?]+|$)/g) ?? []) {
+    const sentence = raw.trim();
+    if (!sentence) continue;
+    if (sentence.length <= limit - (current ? current.length + 1 : 0)) {
+      current += (current ? ' ' : '') + sentence;
+      continue;
+    }
+    flush();
+    if (sentence.length <= limit) { current = sentence; continue; }
+    for (const word of sentence.split(' ')) {
       let rest = word;
       while (rest.length > limit) {
-        if (current) { chunks.push(current); current = ''; }
+        flush();
         chunks.push(rest.slice(0, limit));
         rest = rest.slice(limit);
       }
       if (!rest) continue;
-      if (current && current.length + 1 + rest.length > limit) { chunks.push(current); current = ''; }
+      if (current && current.length + 1 + rest.length > limit) flush();
       current += (current ? ' ' : '') + rest;
     }
-    if (current && /[.!?]$/.test(current)) { chunks.push(current); current = ''; }
   }
-  if (current) chunks.push(current);
+  flush();
   return chunks;
 }
