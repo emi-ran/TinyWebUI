@@ -118,6 +118,55 @@ in R2, not locally; a quota limits stored blobs. The file tools search and read
 within the chat's scope and can create text files, but cannot modify existing
 files; a turn has a 30-page read budget.
 
+### Sandboxed commands
+
+The file-only administrator setting `commandTool` defaults to false. When it
+is true, the person has attachments access, and a startup bubblewrap probe
+succeeds, the model can call `run_command`. Windows and systems without a
+working sandbox do not offer it. Each chat uses `work/<chatId>` beneath the
+library directory, with copies of visible library blobs in `in/` and model
+deliverables in `out/`. New or changed output is saved as a new library file;
+existing files are not overwritten. The server deletes a chat's workspace on
+chat deletion and removes workspaces older than seven days at startup.
+
+Bubblewrap shares the network but isolates PID, IPC and UTS namespaces; only
+the chat workspace is writable alongside a temporary `/tmp`. System runtime
+directories are read-only and the app, data and other workspaces are not
+mounted. The shared network can reach Peyk's own port and internal services.
+The tool is disabled in `local` authentication mode and when `trusted-header`
+trusts loopback or any current host/container interface address. In `multiuser`
+mode protected API routes reject requests without a valid session, while login
+endpoints remain reachable. This does not protect other services or stop code
+using credentials it obtains. Prompt restrictions
+are instructions, not a security boundary; bubblewrap isolates the filesystem,
+not the network. Apply external network controls if internal access or
+exfiltration is unacceptable.
+
+The file-only admin setting `commandMemoryMb` defaults to 512 MiB (64–2048).
+Memory is the sampled sum of process-tree PSS, falling back to RSS for processes
+whose PSS cannot be read. Chromium may need a higher limit; this has not been
+measured. Two commands can run globally, at most one per user across chats; a
+blocked user does not hold the other slot. With default settings the two
+per-command limits total 1024 MiB, not a system-wide hard memory quota; raising
+the setting raises that total. Commands time out after 120 seconds. Other
+limits are 32 KiB per output stream, 100 MiB of inputs, 100 output files and
+200 MiB per workspace checked after execution. Sampling can miss brief memory
+spikes and the post-run disk check is not a filesystem quota. Library file-size
+and storage quotas also apply.
+
+The Docker image provides Python, bubblewrap, system Chromium, fonts and pinned
+document libraries and Playwright. `from peyk_browser import browser` followed
+by `with browser() as context:` opens a temporary Chromium context. The helper
+closes it and deletes its profile; the server removes its profile and cache
+directories after each command. Chromium runs without its own sandbox inside
+the bubblewrap boundary. Image size increase has not been measured.
+Whether an unprivileged `node` user can create the needed namespaces depends
+on the host kernel, Docker seccomp and AppArmor policy. This has not been
+verified in Dokploy; a host user-namespace setting or a narrowly tailored
+seccomp/AppArmor policy may be required. Do not enable privileged mode or
+disable seccomp wholesale as a default: doing so weakens container isolation.
+Test the sandbox under the actual deployment policy before enabling the tool.
+
 The browser extracts PDF text page by page with lazy-loaded pdf.js and resumes
 missing pages. Scanned pages can be sent to the document model; the default
 automatic limit is 30 unread pages, with a choice for larger jobs. A blank
