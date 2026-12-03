@@ -104,7 +104,7 @@ async function copy() {
 function onKey(e: KeyboardEvent) {
   // While recording, Escape is left to bubble to the recorder, which cancels the recording only.
   if (e.key === 'Escape' && !voice.value?.active) { e.preventDefault(); e.stopPropagation(); cancel(); }
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!voice.value?.active) save(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); if (!voice.value?.active) save(); }
 }
 </script>
 

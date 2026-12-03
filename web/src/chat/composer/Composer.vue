@@ -50,7 +50,11 @@ function autosize() {
 watch(() => chat.draft, () => nextTick(autosize));
 watch(() => chat.focusTick, () => { if (!ui.narrow) nextTick(() => input.value?.focus()); });
 
+const TOUCH = matchMedia('(pointer: coarse)');
+
 function onKey(e: KeyboardEvent) {
+  // On touch devices Enter inserts a newline; the send button sends.
+  if (TOUCH.matches && e.key === 'Enter') return;
   if (voice.value?.active && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); return; }
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
   e.preventDefault();
@@ -59,7 +63,9 @@ function onKey(e: KeyboardEvent) {
   else chat.send();
 }
 
-onMounted(() => { if (!ui.narrow) input.value?.focus(); });
+// On first open focus the box on every device (phones too, only for a blank chat, so the
+// keyboard comes up ready to type); later focus requests still skip narrow screens.
+onMounted(() => { if (!ui.narrow || chat.empty) input.value?.focus(); });
 </script>
 
 <template>
