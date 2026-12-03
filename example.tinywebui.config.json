@@ -13,6 +13,8 @@
   "temperature": null,
   "maxTokens": null,
   "maxToolRounds": 12,
+  "commandTool": false,
+  "commandMemoryMb": 512,
   "liveModel": "",
   "liveBaseUrl": "",
   "liveApiKey": "",

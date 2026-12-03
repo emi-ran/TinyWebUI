@@ -47,3 +47,4 @@ export type ThinkingLevel = typeof THINKING_LEVELS[number];
 export type ThinkingChoice = typeof THINKING_CHOICES[number];
 export type ThinkingSend = typeof THINKING_SENDS[number];
 export type ToolApproval = typeof TOOL_APPROVALS[number];
+export const COMMAND_MEMORY_MAX_MB = 2048;

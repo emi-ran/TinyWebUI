@@ -36,7 +36,10 @@ FROM node:22.23.3-slim
 # in the base layer), but scanners stop flagging what they bundle.
 RUN apt-get update \
  && apt-get upgrade -y \
- && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv bubblewrap zip unzip chromium fonts-dejavu-core fonts-noto-core \
+ && python3 -m venv --system-site-packages /opt/pylibs \
+ && /opt/pylibs/bin/pip install --no-cache-dir pymupdf==1.25.5 pillow==11.2.1 openpyxl==3.1.5 reportlab==4.4.1 pypdf==5.6.0 playwright==1.52.0 \
+ && chmod -R a-w /opt/pylibs \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
             /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/include \
@@ -49,6 +52,7 @@ ENV NODE_ENV=production \
     TINYWEBUI_DB=/data/tinywebui.db
 
 COPY --from=build /app /app
+COPY server/tools/peyk_browser.py /opt/pylibs/peyk_browser.py
 # uv runs explicitly configured MCP servers; its packages and Python are kept in /data.
 COPY --from=ghcr.io/astral-sh/uv:0.12.0 /uv /uvx /usr/local/bin/
 ENV UV_CACHE_DIR=/data/uv/cache \
