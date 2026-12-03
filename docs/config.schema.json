@@ -91,6 +91,17 @@
       "type": "number",
       "x-change": "editable (UI writes it back here)"
     },
+    "commandTool": {
+      "type": "boolean",
+      "x-change": "file-only"
+    },
+    "commandMemoryMb": {
+      "type": "integer",
+      "minimum": 64,
+      "maximum": 2048,
+      "default": 512,
+      "x-change": "file-only"
+    },
     "pdfMaxPages": {
       "type": "number",
       "x-change": "editable (UI writes it back here)"
