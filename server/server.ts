@@ -451,7 +451,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     for (const def of fileToolDefs()) hub.registerLocal(def, (args, ctx) => {
       if (!app.ownerFeatures(ctx.userId ?? null).has(FEATURE.ATTACHMENTS)) return 'Error: files are not available.';
       return callFileTool(def.function.name, args, { ...ctx, retrieval, processing: app.fileProcessing, library: app.library });
-    }, { readOnly: def.function.name !== 'create_text_file', idempotent: false });
+    }, { readOnly: !['create_text_file', 'restore_file_version'].includes(def.function.name), idempotent: false });
     for (const def of memoryToolDefs()) hub.registerLocal(def, (args, ctx) => {
       if (!app.cfg.memoryEnabled || !app.ownerFeatures(ctx.userId ?? null).has(FEATURE.MEMORY)) return 'Error: memory is not available.';
       const memoryEmbedder = app.cfg.embeddingMemory ? embeddingFor(app.cfg) : null;

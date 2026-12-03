@@ -17,6 +17,8 @@ export type ViewItem =
   | { kind: 'image', name: string, src: string }
   | { kind: 'document', name: string, id: string }
   | { kind: 'pdf', name: string, id: string }
+  /** A text file of the Files library, shown by its own bytes (Markdown drawn, the rest as plain text). */
+  | { kind: 'file', name: string, id: string }
   | { kind: 'text', name: string, text: string };
 
 export const useViewer = defineStore('viewer', () => {

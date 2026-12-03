@@ -15,6 +15,7 @@ import { r2Delete, r2Location, r2Request, type R2Config } from './r2.ts';
 import type { StorageUsageReply, TestReply } from '../../shared/api.ts';
 import { extractText } from './documents.ts';
 import { KEPT_BLOBS } from './kept_blobs.ts';
+import { versionableText } from '../../shared/files.ts';
 
 const log = logger('files');
 
@@ -33,6 +34,8 @@ export interface Library {
   directory(): string;
   withBackupLock<T>(fn: () => Promise<T>): Promise<T>;
   save(stream: Readable, meta: Omit<NewFile, 'hash' | 'size' | 'storage'>, userId: Scope, signal?: AbortSignal): Promise<FileRow & { existing: boolean }>;
+  replaceText(bytes: Buffer, fileId: string, userId: Scope, expectedHash: string, signal?: AbortSignal, allowed?: () => boolean): Promise<{ file: FileRow; version: number; unchanged: boolean }>;
+  restoreVersion(fileId: string, version: number | undefined, userId: Scope, allowed?: () => boolean): Promise<{ file: FileRow; version: number; unchanged: boolean }>;
   saveOriginal(stream: Readable, fileId: string, userId: Scope, signal?: AbortSignal): Promise<FileRow>;
   savePageImage(stream: Readable, fileId: string, page: number, userId: Scope, signal?: AbortSignal): Promise<void>;
   open(hash: string): Promise<Readable>;
@@ -162,6 +165,24 @@ export function createLibrary(deps: { store: Store; dbPath: string; config(): Co
   return {
     directory,
     withBackupLock: lock,
+    async replaceText(bytes, fileId, userId, expectedHash, signal, allowed) {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      const result = await saveBlob(Readable.from([bytes]), blob => {
+        const file = deps.store.files.get(fileId, userId);
+        if (!file || !versionableText(file) || (allowed && !allowed())) throw new Error('File not found or not accessible');
+        return deps.store.files.replaceContent(fileId, blob, text, userId, expectedHash);
+      }, signal);
+      await tidy(); return result;
+    },
+    async restoreVersion(fileId, version, userId, allowed) {
+      const file = deps.store.files.get(fileId, userId); if (!file) throw new HttpError(404, 'File not found');
+      if (!versionableText(file)) throw new Error('Only text files can be restored');
+      const versions = deps.store.files.versions(fileId, userId);
+      const selected = version === undefined ? versions[1] : versions.find(v => v.version === version);
+      if (!selected || selected.current) throw new Error(`Invalid version. Available earlier versions: ${versions.filter(v => !v.current).map(v => `${v.version} (${new Date(v.created_at).toISOString()}, ${v.size} bytes)`).join(', ') || 'none'}`);
+      const parts: Buffer[] = []; for await (const part of await this.open(selected.hash)) parts.push(Buffer.from(part));
+      return this.replaceText(Buffer.concat(parts), fileId, userId, file.hash, undefined, allowed);
+    },
     async save(stream, meta, userId, signal) {
       if (meta.projectId && !deps.store.projects.get(meta.projectId, userId)) throw new HttpError(404, 'Project not found');
       if (meta.chatId && !deps.store.chats.get(meta.chatId, userId)) throw new HttpError(404, 'Chat not found');

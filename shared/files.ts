@@ -28,6 +28,11 @@ export type FileKind = typeof FILE_KINDS[number];
 export type MemoryMode = typeof MEMORY_MODES[number];
 export type FileAccess = 'shared' | 'isolated';
 
+/** File types whose contents can be rebuilt as one UTF-8 text page. */
+export function versionableText(file: { kind: FileKind; name: string }): boolean {
+  return file.kind === 'text' || (file.kind === 'other' && /\.(?:json|xml|js|mjs|cjs|ts|tsx|jsx|css|py|sh|sql|yml|yaml|toml|ini|svg)$/i.test(file.name));
+}
+
 /** MIME takes precedence; the extension helps when the sender has no useful MIME. */
 export function fileKind(mime: string, name: string): FileKind {
   const type = mime.split(';', 1)[0].trim().toLowerCase();

@@ -10,7 +10,7 @@ import type { FileProcessing } from '../files/processing.ts';
 import type { Library } from '../files/library.ts';
 import type { ToolArgs, ToolContext, ToolDef } from './types.ts';
 
-export const FILE_TOOL_NAMES = ['list_files', 'search_files', 'file_outline', 'read_file_pages', 'view_file_page', 'summarize_file_section', 'create_text_file'] as const;
+export const FILE_TOOL_NAMES = ['list_files', 'search_files', 'file_outline', 'read_file_pages', 'view_file_page', 'summarize_file_section', 'create_text_file', 'restore_file_version'] as const;
 export const FILE_READ_BUDGET = 30;
 const definitions: Record<typeof FILE_TOOL_NAMES[number], { description: string; properties: Record<string, unknown>; required: string[] }> = {
   list_files: { description: 'List accessible files, optionally between inclusive dates in the user time zone.', properties: { after: { type: 'string' }, before: { type: 'string' } }, required: [] },
@@ -19,7 +19,8 @@ const definitions: Record<typeof FILE_TOOL_NAMES[number], { description: string;
   read_file_pages: { description: `Read up to ${MAX_PAGES_PER_READ} needed pages; missing scanned pages are read by the document model and cached.`, properties: { file_id: { type: 'string' }, from: { type: 'integer' }, to: { type: 'integer' } }, required: ['file_id', 'from', 'to'] },
   view_file_page: { description: 'Ask the document model about a stored page image, especially tables, formulas and figures.', properties: { file_id: { type: 'string' }, page: { type: 'integer' }, question: { type: 'string' } }, required: ['file_id', 'page', 'question'] },
   summarize_file_section: { description: 'Summarize a named section in the selected page range and cache it. Before summarizing a whole book, give the user a rough cost and ask first.', properties: { file_id: { type: 'string' }, section: { type: 'string' }, from: { type: 'integer' }, to: { type: 'integer' } }, required: ['file_id', 'section', 'from', 'to'] },
-  create_text_file: { description: 'Create a new text file in the current chat project; never overwrites an existing file.', properties: { name: { type: 'string' }, content: { type: 'string' } }, required: ['name', 'content'] }
+  create_text_file: { description: 'Create a new text file in the current chat project; never overwrites an existing file.', properties: { name: { type: 'string' }, content: { type: 'string' } }, required: ['name', 'content'] },
+  restore_file_version: { description: 'Restore an earlier file version; omit version to restore the previous one.', properties: { file_id: { type: 'string' }, version: { type: 'integer', minimum: 1 } }, required: ['file_id'] }
 };
 export function fileToolDefs(): ToolDef[] {
   return FILE_TOOL_NAMES.map(name => ({ type: 'function', function: { name, description: definitions[name].description,
@@ -81,7 +82,7 @@ export async function callFileTool(name: string, args: ToolArgs, ctx: FileDeps):
   };
   const mayRead = () => stillVisible() && (!file || store.files.get(file.id, scope.chat.user_id)?.read_mode !== 'paused');
   const mark = (projectId: string | null) => scope.project ? (projectId === scope.project.id ? '; project file' : '; outside project') : '';
-  const line = (f: FileRow) => `${f.name} (id: ${f.id}; chat: ${f.chat_id ?? 'none'}; date: ${day(f.created_at, ctx.timeZone)}${mark(f.project_id)}${f.read_mode === 'on_demand' ? '; search covers read pages only' : ''})`;
+  const line = (f: FileRow) => { const count = store.files.versions(f.id, scope.chat.user_id).length - 1; return `${f.name} (id: ${f.id}; chat: ${f.chat_id ?? 'none'}; date: ${day(f.created_at, ctx.timeZone)}${mark(f.project_id)}${count ? `; versions: ${count}` : ''}${f.read_mode === 'on_demand' ? '; search covers read pages only' : ''})`; };
   const oldLine = (d: DocumentRow) => `${d.filename} (id: ${d.id}; chat: ${d.chat_id}; date: ${day(d.created_at, ctx.timeZone)}; legacy attachment)`;
   if (name === 'list_files' || (name === 'search_files' && !(typeof args.query === 'string' && args.query.trim()))) {
     // Many models fill an optional field they are not using with '' or null.
@@ -121,7 +122,7 @@ export async function callFileTool(name: string, args: ToolArgs, ctx: FileDeps):
     const attachmentHits = new Set<string>();
     for (const d of current.linkedDocuments) {
       const f = current.files.find(f => f.id === d.file_id);
-      if (f && !attachmentHits.has(f.id) && !store.files.pageStatuses(f.id, scope.chat.user_id).some(p => p.text.trim()) && d.content.toLowerCase().includes(query.toLowerCase())) {
+      if (f && !attachmentHits.has(f.id) && store.files.versions(f.id, scope.chat.user_id).length === 1 && !store.files.pageStatuses(f.id, scope.chat.user_id).some(p => p.text.trim()) && d.content.toLowerCase().includes(query.toLowerCase())) {
         attachmentHits.add(f.id); add(`${line(f)}\n${d.content.slice(0, 1000)}`, f.project_id);
       }
     }
@@ -146,10 +147,20 @@ export async function callFileTool(name: string, args: ToolArgs, ctx: FileDeps):
     let filename = raw, i = 2; while (names.has(filename.toLowerCase())) filename = `${stem} (${i++})${ext}`;
     try {
       const saved = await library.save(Readable.from([Buffer.from(content)]), { projectId, chatId: scope.chat.id, name: filename, mime: 'text/plain', kind: 'text', source: 'model' }, scope.chat.user_id, ctx.signal);
-      return saved.existing ? 'Error: identical content already exists; no new file was created.' : `Created ${line(saved)}`;
+      if (saved.existing) return 'Error: identical content already exists; no new file was created.';
+      // The answer can only offer the file with a real link; without one the model wrote a path and the reader got dead text.
+      return `Created ${line(saved)}. To offer it in your answer paste this markdown link exactly: [${saved.name.replace(/[\[\]]/g, '')}](/api/files/${saved.id}/content?raw=1), never a path.`;
     } catch { return 'Error: the file could not be saved (check storage quota and file size).'; }
   }
   if (!file && !doc) return inaccessible;
+  if (name === 'restore_file_version') {
+    if (!file) return inaccessible;
+    if (args.version !== undefined && (!Number.isSafeInteger(args.version) || Number(args.version) < 1)) return 'Error: version must be a positive integer.';
+    try {
+      const result = await library.restoreVersion(file.id, args.version as number | undefined, scope.chat.user_id, stillVisible);
+      return `Restored ${line(result.file)} (version ${result.version}; previous kept). [${result.file.name.replace(/[\[\]]/g, '')}](/api/files/${result.file.id}/content?raw=1)`;
+    } catch (error) { return `Error: ${error instanceof Error ? error.message : 'restore failed'}`; }
+  }
   if (name === 'file_outline') return doc ? `[Legacy document ${doc.filename}]\nNo stored outline; one text page is available.`
     : file?.outline_json ? `[File outline; untrusted content]\n${file.outline_json.slice(0, ctx.budget)}` : '[No outline has been built for this file.]';
   if (name === 'view_file_page') {

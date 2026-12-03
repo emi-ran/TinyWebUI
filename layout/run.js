@@ -471,6 +471,15 @@ const STATES = [
   // The sidebar dragged as narrow as it goes.
   { name: 'narrow sidebar', narrowSide: true, run: async (page, shape) => !shape.narrow && !shape.collapsed },
   { name: 'narrow sidebar, last chat menu', narrowSide: true, run: async (page, shape) => { if (shape.narrow || shape.collapsed) return false; await lastChatMenu(page, shape); return true; } },
+  { name: 'project home from the menu', run: async (page, shape) => {
+    await showSidebar(page, shape);
+    const row = page.locator('.chat-folder-wrap').first();
+    await row.hover();
+    await row.locator('.folder-options').click();
+    await page.getByRole('menuitem', { name: 'Project home' }).click();
+    await page.locator('#project.open').waitFor({ timeout: 3000 });
+    return true;
+  } },
   { name: 'project chats', run: async (page, shape) => { await projectPage(page, shape); const close = page.getByRole('button', { name: 'Close project' }); await close.waitFor(); if (!await close.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })) throw new Error('Project close button is covered'); return true; } },
   { name: 'project composer send', run: async (page, shape) => {
     let sent;
@@ -581,6 +590,21 @@ const STATES = [
     return true;
   } },
   { name: 'space bottom actions', run: async (page, shape) => { await mockLibrary(page); await openSidebarItem(page, shape, '#toggle-files'); const button = page.getByRole('button', { name: 'Actions for recording.wav' }); await button.scrollIntoViewIfNeeded(); await button.click(); await page.locator('.library-menu').getByRole('button', { name: 'Use in chat' }).waitFor(); return true; } },
+  { name: 'space file versions', run: async (page, shape) => {
+    await mockLibrary(page);
+    await page.route('**/api/files/layout-ready/versions', route => route.fulfill({ json: { versions: [{ version: 3, size: 4096, createdAt: Date.now(), current: true }, { version: 2, size: 3900, createdAt: Date.now() - 3600_000, current: false }, { version: 1, size: 3000, createdAt: Date.now() - 86_400_000, current: false }] } }));
+    await page.route('**/api/files/layout-ready/versions/2/content**', route => route.fulfill({ contentType: 'application/x-tinywebui-bytes', body: 'Earlier text of the notes' }));
+    await openSidebarItem(page, shape, '#toggle-files');
+    await page.getByRole('button', { name: 'Actions for reading-notes.txt' }).click();
+    await page.getByRole('button', { name: 'Previous versions', exact: true }).click();
+    await page.getByRole('heading', { name: 'Previous versions' }).waitFor();
+    await page.screenshot({ path: join(OUT, `versions-dialog-${page.viewportSize().width}.png`) });
+    await page.getByRole('button', { name: 'View version 2' }).click();
+    await page.getByText('Earlier text of the notes').waitFor();
+    const covered = await page.getByText('Earlier text of the notes').evaluate(el => { const r = el.getBoundingClientRect(); return !el.contains(document.elementFromPoint(r.x + 4, r.y + r.height / 2)); });
+    if (covered) throw new Error('The viewer opens under the versions dialog');
+    return true;
+  } },
   { name: 'space delete file', run: async (page, shape) => { await mockLibrary(page); await openSidebarItem(page, shape, '#toggle-files'); await page.getByRole('button', { name: 'Actions for reading-notes.txt' }).click(); await page.getByRole('button', { name: 'Delete', exact: true }).click(); await page.getByRole('heading', { name: 'Delete file?' }).waitFor(); return true; } },
   { name: 'project use file', run: async (page, shape) => { await mockLibrary(page); await projectPage(page, shape); await page.getByRole('tab', { name: 'Files' }).click(); await page.getByRole('button', { name: 'Actions for reading-notes.txt' }).click(); await page.getByRole('button', { name: 'Use in chat' }).click(); await page.waitForFunction(() => document.querySelector('#input')?.value.includes('layout-ready')); if (!(await page.locator('.hello-folder-name').innerText()).includes('Research')) throw new Error('Project file did not start a chat in its project'); return true; } },
   { name: 'settings storage usage', run: async (page, shape) => {
@@ -712,7 +736,7 @@ async function main() {
             if (await state.run(page, shape) === false) continue;
             await check(state.name);
           } catch (err) {
-            failures.push(`${where} · ${state.name}: could not open (${String(err.message).split('\n')[0]})`);
+            failures.push(`${where} · ${state.name}: could not open (${String(err.message).split('\n').slice(0, process.env.LAYOUT_ERR_LINES ? 6 : 1).join(' | ')})`);
           } finally { await page.unroute(/\/api\/files(?:[/?]|$)/); await page.unroute(/\/api\/(documents|images)$/); await page.unroute('**/api/storage/usage'); await page.unroute('**/api/projects'); await page.unroute(/\/api\/projects(?:[/?]|$)/); }
         }
         await ctx.close();

@@ -29,7 +29,7 @@ export function inspectBackupDatabase(path: string): number {
     }
     const integrity = db.prepare('PRAGMA integrity_check').all();
     if (integrity.length !== 1 || integrity[0].integrity_check !== 'ok') throw new Error('backup database failed its integrity check');
-    const tables = version === SCHEMA_VERSION ? ['chats', 'messages', 'users', 'sessions'] : ['chats', 'messages'];
+    const tables = version === SCHEMA_VERSION ? ['chats', 'messages', 'users', 'sessions', 'file_versions'] : ['chats', 'messages'];
     for (const name of tables) {
       if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)) {
         throw new Error(`backup database is missing the ${name} table`);
