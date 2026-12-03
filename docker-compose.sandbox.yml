@@ -1,0 +1,24 @@
+# Same as docker-compose.yml, plus the two container settings the run_command sandbox
+# (bubblewrap) needs. Use it only when you turn on "commandTool":
+#
+#   docker compose -f docker-compose.sandbox.yml up --build
+#
+# seccomp: Docker's default profile plus namespace/mount calls (docker/seccomp-bwrap.json).
+# apparmor: on hosts that enforce Docker's AppArmor profile it blocks mount inside the
+#   sandbox; this turns that one profile off for this container only. If bubblewrap works
+#   without it on your host, delete the apparmor line. Do not use privileged mode.
+services:
+  tinywebui:
+    build: .
+    image: tinywebui
+    ports:
+      - "127.0.0.1:7777:7777"
+    volumes:
+      - tinywebui-data:/data
+    security_opt:
+      - seccomp=./docker/seccomp-bwrap.json
+      - apparmor=unconfined
+    restart: unless-stopped
+
+volumes:
+  tinywebui-data:

@@ -167,6 +167,17 @@ seccomp/AppArmor policy may be required. Do not enable privileged mode or
 disable seccomp wholesale as a default: doing so weakens container isolation.
 Test the sandbox under the actual deployment policy before enabling the tool.
 
+Docker's default seccomp profile blocks the namespace calls bubblewrap needs
+(`bwrap: No permissions to create new namespace`). `docker-compose.sandbox.yml`
+runs the image with `docker/seccomp-bwrap.json` (Docker's default profile plus
+`clone`, `unshare`, `setns`, `mount`, `umount`, `umount2` and `pivot_root`) and
+`apparmor=unconfined` (drop that line if the host works without it). Check with
+`docker compose -f docker-compose.sandbox.yml exec tinywebui bwrap --ro-bind / /
+--unshare-pid --die-with-parent echo sandbox-ok`. In Dokploy use the Docker
+Compose application type and set the compose path to this file. Whether Compose
+inlines the profile file, and whether Dokploy accepts it, has not been verified;
+if it does not, put the profile on the host and reference it by absolute path.
+
 The browser extracts PDF text page by page with lazy-loaded pdf.js and resumes
 missing pages. Scanned pages can be sent to the document model; the default
 automatic limit is 30 unread pages, with a choice for larger jobs. A blank
