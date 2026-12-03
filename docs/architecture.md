@@ -171,12 +171,18 @@ Docker's default seccomp profile blocks the namespace calls bubblewrap needs
 (`bwrap: No permissions to create new namespace`). `docker-compose.sandbox.yml`
 runs the image with `docker/seccomp-bwrap.json` (Docker's default profile plus
 `clone`, `unshare`, `setns`, `mount`, `umount`, `umount2` and `pivot_root`) and
-`apparmor=unconfined` (drop that line if the host works without it). Check with
+`apparmor=unconfined` and `systempaths=unconfined` (Docker masks parts of /proc, which
+blocks bubblewrap's own /proc mount). On Ubuntu 24.04 the host also needs
+`sysctl kernel.apparmor_restrict_unprivileged_userns=0`, which lowers a host-wide
+protection; a dedicated AppArmor profile for the container would avoid that but is
+not written. Verified on a 24.04 VDS (kernel 6.8): with all four settings bubblewrap
+ran as `node` with its own PID namespace; with any one missing it failed. Check with
 `docker compose -f docker-compose.sandbox.yml exec tinywebui bwrap --ro-bind / /
 --unshare-pid --die-with-parent echo sandbox-ok`. In Dokploy use the Docker
 Compose application type and set the compose path to this file. Whether Compose
-inlines the profile file, and whether Dokploy accepts it, has not been verified;
-if it does not, put the profile on the host and reference it by absolute path.
+inlines the profile file, and whether Dokploy accepts it, has not been verified
+(the tests used `docker run`); if it does not, put the profile on the host and
+reference it by absolute path.
 
 The browser extracts PDF text page by page with lazy-loaded pdf.js and resumes
 missing pages. Scanned pages can be sent to the document model; the default
