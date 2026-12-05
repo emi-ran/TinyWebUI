@@ -19,6 +19,21 @@ const { pinned, pin } = useStickToBottom(log, wrap);
 // Which stored question each answer belongs to: edit, delete and fork name it.
 const seqs = computed(() => questionSeqs(chat.model));
 
+/**
+ * A selection that ends at a block's edge carries the block break with it, so
+ * a pasted line came with empty lines around it. Whitespace at either end of
+ * what is copied is never wanted; the text is put on the clipboard without it.
+ * Only when there is some to drop: otherwise the browser's own copy (with its
+ * formatting) stands.
+ */
+function trimCopy(e: ClipboardEvent) {
+  const text = window.getSelection()?.toString() ?? '';
+  const trimmed = text.trim();
+  if (!trimmed || trimmed === text || !e.clipboardData) return;
+  e.clipboardData.setData('text/plain', trimmed);
+  e.preventDefault();
+}
+
 // A chat switch always lands on the newest message, whatever the chat before
 // it was scrolled to; so does sending, which is a clear "show me the reply".
 // A call re-reads the chat after every sentence, which must not move a reader who scrolled up.
@@ -35,7 +50,7 @@ defineExpose({ log });
 <template>
   <!-- One box for the transcript and its pill, so the pill sits just above the composer however tall a queue or task card makes it. -->
   <div class="log-area">
-    <div id="log" ref="log" :class="{ loading: chat.loading }" :aria-busy="chat.loading ? 'true' : undefined">
+    <div id="log" ref="log" :class="{ loading: chat.loading }" :aria-busy="chat.loading ? 'true' : undefined" @copy="trimCopy">
       <div id="wrap" ref="wrap" class="wrap">
         <template v-for="item in chat.model.items" :key="item.id">
           <UserMessage v-if="item.kind === 'user'" :item="item" />
