@@ -25,9 +25,7 @@ Part of [TinySuite](https://tinysuite.dev), with native per-user memory availabl
 [![Discord](https://img.shields.io/badge/Discord-Join%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/mFFKF9bf5e)
 ![MCP Client](https://img.shields.io/badge/MCP-client-blue)
 
-<img src="docs/demo.webp" width="760" alt="TinyWebUI walkthrough showing setup, chat, web search and memory">
-
-<sub>A recorded walkthrough with DeepSeek V4.1 Flash through OpenRouter, sped up. Web search requires a separately configured MCP server. <a href="https://tinysuite.dev/products/tinywebui/">Watch the full 100-second walkthrough</a>.</sub>
+<a href="https://tinysuite.dev/products/tinywebui/">Watch the 100-second walkthrough</a> (setup, chat, web search and memory; web search requires a separately configured MCP server).
 
 **[Read the documentation → tinysuite.dev/docs/tinywebui](https://tinysuite.dev/docs/tinywebui/)**
 

@@ -38,7 +38,7 @@ RUN apt-get update \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv bubblewrap zip unzip chromium fonts-dejavu-core fonts-noto-core \
  && python3 -m venv --system-site-packages /opt/pylibs \
- && /opt/pylibs/bin/pip install --no-cache-dir pymupdf==1.25.5 pillow==11.2.1 openpyxl==3.1.5 reportlab==4.4.1 pypdf==5.6.0 playwright==1.52.0 \
+ && /opt/pylibs/bin/pip install --no-cache-dir --default-timeout=120 --retries 5 pymupdf==1.25.5 pillow==11.2.1 openpyxl==3.1.5 reportlab==4.4.1 pypdf==5.6.0 playwright==1.52.0 \
  && chmod -R a-w /opt/pylibs \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
