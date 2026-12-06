@@ -385,7 +385,7 @@ const SUPERSEDE_CLEANUP = `
  * database. Stored in SQLite's user_version, so deployments can see where a
  * file stands and run migrations deliberately (`tinywebui migrate`).
  */
-export const SCHEMA_VERSION = 24;
+export const SCHEMA_VERSION = 25;
 
 /**
  * Adds a column if it isn't already there. `CREATE TABLE IF NOT EXISTS` is a
@@ -467,6 +467,8 @@ export function migrate(db: DatabaseSync, { fresh }: { fresh: boolean }): void {
   ensureColumn(db, 'chats', 'fork_seq', 'INTEGER');
   // When the owner pinned the chat to the top of their list; NULL when it is not pinned.
   ensureColumn(db, 'chats', 'pinned_at', 'INTEGER');
+  // A temporary chat: kept only while it is open, never listed, searched, backed up or remembered from.
+  ensureColumn(db, 'chats', 'temporary', 'INTEGER NOT NULL DEFAULT 0');
   // A folder's own instructions, added to the system prompt of every turn in
   // its chats; '' for none.
   ensureColumn(db, 'memories', 'project_id', 'TEXT');

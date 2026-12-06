@@ -251,6 +251,11 @@ main.empty-chat #hello { display: block; }
 .chat-head-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .chat-head-input { max-width: 100%; min-width: 0; width: 24rem; color: inherit; font: inherit; }
 @media (pointer: coarse) { .chat-head-input { font-size: max(16px, var(--fs-ui)); } }
+/* New chat and temporary chat, at the top right of the chat: over the title bar, or over the greeting while there is none. */
+.chat-tools { position: absolute; top: 0; right: .75rem; height: var(--bar); display: flex; align-items: center; gap: .25rem; z-index: 3; }
+.chat-tools:empty { display: none; }
+.chat-tools .icon-btn:disabled { opacity: 1; cursor: default; }
+.chat-head.tools { padding-right: 6rem; }
 /* The pinned cards start below it. */
 .right-rail { top: calc(var(--bar) + 1.25rem); }
 

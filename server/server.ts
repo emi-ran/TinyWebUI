@@ -210,6 +210,8 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   const store = new Store(source.dbPath(initial), { migrate: initial.autoMigrate !== false, profileMemoryLimit: () => app.cfg.profileMemoryLimit });
   // Runs live in this process, so nothing from before it can still be waiting.
   store.chats.expireQuestions();
+  // Nothing was running before this process, so a temporary chat still stored was abandoned.
+  store.purgeTemporary(Date.now());
   if (store.migratedFrom !== null && store.migratedFrom < SCHEMA_VERSION) {
     log.info(`migrated database from schema ${store.migratedFrom} to ${SCHEMA_VERSION}`);
   }

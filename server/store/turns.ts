@@ -56,7 +56,7 @@ export class TurnStore {
     const visibility = this.visibility(excludeChatId, userId, folder);
     return this.db.prepare(`
       SELECT m.id FROM messages m JOIN chats c ON c.id = m.chat_id
-      WHERE m.role = 'user' AND m.chat_id IS NOT ? AND ${visibility.sql} AND ${s.sql}
+      WHERE m.role = 'user' AND c.temporary = 0 AND m.chat_id IS NOT ? AND ${visibility.sql} AND ${s.sql}
     `).all(excludeChatId, ...visibility.params, ...s.params).map((r) => r.id as number);
   }
 
@@ -70,7 +70,7 @@ export class TurnStore {
       SELECT bm25(messages_fts) AS rank,
         (SELECT u.id FROM messages u WHERE u.chat_id = m.chat_id AND u.role = 'user' AND u.seq <= m.seq ORDER BY u.seq DESC LIMIT 1) AS turn
       FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid JOIN chats c ON c.id = m.chat_id
-      WHERE messages_fts MATCH ? AND m.chat_id IS NOT ? AND ${visibility.sql} AND ${s.sql}
+      WHERE messages_fts MATCH ? AND c.temporary = 0 AND m.chat_id IS NOT ? AND ${visibility.sql} AND ${s.sql}
     `).all(q, excludeChatId, ...visibility.params, ...s.params) as { rank: number; turn: number | null }[];
     const out = new Map<number, number>();
     for (const r of rows) if (r.turn != null) out.set(r.turn, Math.max(out.get(r.turn) ?? -Infinity, -r.rank));

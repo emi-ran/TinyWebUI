@@ -14,6 +14,7 @@ import type { Config } from '../config/config.ts';
 import type { McpHub } from '../mcp.ts';
 import type { Retrieval } from '../retrieval/retrieval.ts';
 import type { Emit, StreamEvent, ToolDef } from '../harness/types.ts';
+import { MEMORY_SAVE, MEMORY_UPDATE, MEMORY_DELETE } from '../tools/memory_tool.ts';
 import type { AskOutcome, AskRequest } from '../tools/types.ts';
 import type { ApprovalDecision, Approve } from './tool_executor.ts';
 import type { ServerResponse } from 'node:http';
@@ -241,7 +242,10 @@ export function createRuns(app: RunsApp) {
           folderPrompt ? `This chat is in the user's folder "${row?.folder}". Instructions for the chats in it:\n${folderPrompt}` : ''
         ].filter(Boolean).join('\n\n') };
         // A model its admin set to no tools gets none, whatever the person's role allows.
-        const offered = usesTools(findEntry(app.cfg, model ?? app.cfg.model)) ? tools : [];
+        // A temporary chat reads memory but never writes it: nothing said there may outlive it.
+        const forgetful = new Set([MEMORY_SAVE, MEMORY_UPDATE, MEMORY_DELETE]);
+        const allowed = chat.temporary ? tools.filter((t) => !forgetful.has(t.function?.name)) : tools;
+        const offered = usesTools(findEntry(app.cfg, model ?? app.cfg.model)) ? allowed : [];
         await runChat({ cfg, chatId: chat.id, store, tools: offered, hub: app.hub, emit, signal: run.ac.signal, historyFromSeq, unattended, approve, takeInput, askUser });
       } catch (err) {
         emit({ type: EVENT.ERROR, error: run.ac.signal.aborted ? 'Stopped.' : err.message });
@@ -255,7 +259,7 @@ export function createRuns(app: RunsApp) {
         }
         store.chats.touch(chat.id);
         run.done = true;
-        app.retrieval.ingest(CORPUS.CHATS, chat.id).catch((err) => log.error(`embedding chat ${chat.id} failed: ${err.message}`));
+        if (!chat.temporary) app.retrieval.ingest(CORPUS.CHATS, chat.id).catch((err) => log.error(`embedding chat ${chat.id} failed: ${err.message}`));
         // The run would go idle here, so the oldest queued item starts the
         // next one -- in this same synchronous block, so nothing queued before
         // `done` flipped can be missed. A stop or failure delivers nothing:

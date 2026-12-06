@@ -10,6 +10,7 @@ import TaskCard from './composer/TaskCard.vue';
 import Composer from './composer/Composer.vue';
 import LiveVisual from './live/LiveVisual.vue';
 import { useLive } from '../stores/live.ts';
+import Icon from '../ui/Icon.vue';
 
 const chat = useChat();
 const live = useLive();
@@ -80,7 +81,7 @@ function onTitleKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div v-if="!live.blank" class="panel-head chat-head">
+  <div v-if="!live.blank" class="panel-head chat-head" :class="{ tools: chat.chatId || chat.temporary }">
     <h2>
       <input v-if="editing" ref="field" v-model="draft" class="chat-head-input" maxlength="120" aria-label="Chat title"
              @keydown="onTitleKey" @blur="commitTitle">
@@ -89,6 +90,15 @@ function onTitleKey(e: KeyboardEvent) {
               @dblclick="onTitleDoubleClick" @keydown.enter.prevent="startEdit" @keydown.space.prevent="startEdit">{{ title }}</button>
       <span v-else :title="title">{{ title }}</span>
     </h2>
+  </div>
+  <!-- Over the title bar, or over the greeting while the chat has none: the two things a chat can do from here. -->
+  <div class="chat-tools">
+    <button v-if="chat.chatId || chat.temporary" type="button" class="icon-btn" aria-label="New chat" title="New chat" @click="chat.newChat()"><Icon name="new" /></button>
+    <button v-if="chat.temporary || (chat.empty && !chat.chatId)" type="button" class="icon-btn" :class="{ active: chat.temporary }"
+            :aria-pressed="chat.temporary" :disabled="Boolean(chat.chatId)"
+            :aria-label="chat.temporary ? 'Temporary chat' : 'Start a temporary chat'"
+            :title="chat.chatId ? 'Temporary chat: deleted when you leave it' : chat.temporary ? 'Temporary chat on: click to turn off' : 'Temporary chat: not saved in your history'"
+            @click="chat.setTemporary(!chat.temporary)"><Icon name="temporary" /></button>
   </div>
   <Transcript />
   <ChatDocs />

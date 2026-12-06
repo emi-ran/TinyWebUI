@@ -220,6 +220,7 @@ already there is skipped, so importing the same file twice changes nothing.
 | The server crashes or the disk fills while saving settings | Config, secrets and MCP files are written to a temporary file, then renamed over the old one. Each is replaced whole or not at all. |
 | Two people (or a person and the config file) change settings at once | A Save sends only the keys that page changed. If someone else changed the same key in the meantime, the page names it and asks for a second Save before overwriting it. |
 | The browser loses the stream | The page reopens the chat from the store and follows the turn again. |
+| A temporary chat is left open when its tab closes or the server restarts | A temporary chat (`chats.temporary`) is stored like any other so a run can survive a dropped stream, but it is left out of the list, search, `allFor` (backups, `search_chats`) and the chat index, and it cannot save memory. The page deletes it, files included, when its owner leaves it or the tab closes; the server deletes any still stored at startup (`purgeTemporary`). |
 
 ## Page design
 

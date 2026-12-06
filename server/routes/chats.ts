@@ -156,6 +156,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
         id: found.id,
         title: found.title,
         folder: found.folder || null,
+        temporary: Boolean(found.temporary),
         epoch: found.epoch,
         // A turn in flight has already written some of itself to the store.
         // Cutting the transcript back to where the turn began lets the client
@@ -395,11 +396,12 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
           && store.projects.isolated(auth.userId).some(p => p.name === folder)) {
         return json(res, 400, { error: 'folder must name an accessible project' });
       }
-      let chat = owned || store.chats.create({ id: chatId ?? undefined, title: String(message).slice(0, 60) }, auth.userId)!;
+      let chat = owned || store.chats.create({ id: chatId ?? undefined, title: String(message).slice(0, 60), temporary: body.temporary === true }, auth.userId)!;
       if (typeof folder === 'string' && folder && auth.features.has(FEATURE.FOLDERS) && store.messages.nextSeq(chat.id) === 0
           && store.chats.listFolders(auth.userId).includes(folder)) {
         chat = store.chats.organize(chat.id, { folder }, auth.userId) ?? chat;
       }
+      if (body.temporary === true && !chat.temporary && store.messages.nextSeq(chat.id) === 0) chat = store.chats.markTemporary(chat.id, auth.userId) ?? chat;
       // An attachment may have created the chat before its first message assigned a project.
       const projectId = store.projects.projectFor(chat)?.id ?? null;
       for (const docId of auth.features.has(FEATURE.ATTACHMENTS) && Array.isArray(documentIds) ? documentIds : []) {
