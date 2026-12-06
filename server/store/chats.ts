@@ -29,6 +29,8 @@ export interface ChatRow {
   fork_seq: number | null;
   /** When its owner pinned it to the top of their list; null when it is not pinned. */
   pinned_at: number | null;
+  /** 1 for a temporary chat: it is deleted when its owner leaves it, and is hidden from everything that looks across chats. */
+  temporary: number;
 }
 
 export type ChatListing = Pick<ChatRow, 'id' | 'title' | 'updated_at' | 'epoch' | 'boundary_seq' | 'folder' | 'unread_at' | 'parent_id' | 'fork_seq' | 'pinned_at'>;
@@ -156,12 +158,12 @@ export class ChatStore {
     this.db.prepare('DELETE FROM tasks WHERE chat_id = ? AND created_seq >= ?').run(chatId, seq);
   }
 
-  create({ id, title = 'New chat', createdAt = Date.now() }: { id?: string; title?: string; createdAt?: number } = {},
+  create({ id, title = 'New chat', createdAt = Date.now(), temporary = false }: { id?: string; title?: string; createdAt?: number; temporary?: boolean } = {},
     userId: Scope = ALL_USERS): ChatRow | null {
     const chatId = id || randomUUID();
     this.db.prepare(
-      'INSERT INTO chats (id, title, created_at, updated_at, user_id) VALUES (?, ?, ?, ?, ?)'
-    ).run(chatId, title, createdAt, createdAt, ownerOf(userId));
+      'INSERT INTO chats (id, title, created_at, updated_at, user_id, temporary) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(chatId, title, createdAt, createdAt, ownerOf(userId), temporary ? 1 : 0);
     return this.byId(chatId);
   }
 
@@ -173,7 +175,7 @@ export class ChatStore {
   /** Every chat of one owner, oldest first: what a backup takes. */
   allFor(userId: Scope): ChatRow[] {
     const s = scope(userId);
-    return this.db.prepare(`SELECT * FROM chats WHERE ${s.sql} ORDER BY created_at, rowid`).all(...s.params) as unknown as ChatRow[];
+    return this.db.prepare(`SELECT * FROM chats WHERE temporary = 0 AND ${s.sql} ORDER BY created_at, rowid`).all(...s.params) as unknown as ChatRow[];
   }
 
   /** The tasks with the seq each was added at, which listTasks leaves out. */
@@ -224,8 +226,20 @@ export class ChatStore {
     return this.db.prepare(
       // Pinned first, so an old pinned chat is never cut off by the limit.
       `SELECT id, title, updated_at, epoch, boundary_seq, folder, unread_at, parent_id, fork_seq, pinned_at FROM chats
-       WHERE ${s.sql} ORDER BY pinned_at IS NULL, updated_at DESC LIMIT ?`
+       WHERE temporary = 0 AND ${s.sql} ORDER BY pinned_at IS NULL, updated_at DESC LIMIT ?`
     ).all(...s.params, limit) as unknown as ChatListing[];
+  }
+
+  /** Makes a chat that has no message yet temporary: an upload may have created it a moment before its first message said so. */
+  markTemporary(id: string, userId: Scope): ChatRow | null {
+    const s = scope(userId);
+    this.db.prepare(`UPDATE chats SET temporary = 1 WHERE id = ? AND ${s.sql}`).run(id, ...s.params);
+    return this.get(id, userId);
+  }
+
+  /** The temporary chats last touched before `before`: those whose page never got to say it was leaving. */
+  temporaryBefore(before: number): string[] {
+    return this.db.prepare('SELECT id FROM chats WHERE temporary = 1 AND updated_at < ?').all(before).map((r) => r.id as string);
   }
 
   /** Unscoped: an automation run, which already holds the chat it ran in. */

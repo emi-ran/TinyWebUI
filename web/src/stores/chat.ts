@@ -22,6 +22,7 @@ import { useUi } from './ui.ts';
 import { useFileProcessing } from './file_processing.ts';
 import type { FileLimitsReply } from '../../../shared/api.ts';
 import { wrapVoiceRequest } from '../../../shared/voice_request.ts';
+import { FEATURE } from '../../../shared/features.ts';
 
 // 409 on a reply means another tab settled it first; its done event updates this one.
 const unless409 = (err: ApiError) => { if (err.status !== 409) throw err; };
@@ -57,6 +58,12 @@ export const useChat = defineStore('chat', () => {
   let recoveredVoiceDraft: string | null = null;
   /** The folder a new chat was started in: it is filed there with its first message. */
   const draftFolder = ref<string | null>(null);
+  /**
+   * The chat on screen is temporary: the server hides it from the list, the search and the backups, lets it
+   * read memory but never write it, and it is deleted when the person leaves it. Only a chat with no
+   * message yet can be switched; after that it is what it was started as.
+   */
+  const temporary = ref(false);
   /** Bumped to ask the composer for focus (after a turn, after New). */
   const focusTick = ref(0);
   // Follow-ups held in the browser per chat until their send is clicked. They
@@ -112,7 +119,8 @@ export const useChat = defineStore('chat', () => {
         // Every stream opens with the chat's id, which the server owns: the
         // address takes it, and a chat new to the sidebar shows up there.
         if (ev.type === EVENT.CHAT && model.value === m) {
-          setUrl(ev.id, 'replace');
+          // A temporary chat is not named in the address: a reload must not come back to a chat that is gone.
+          if (!temporary.value) setUrl(ev.id, 'replace');
           // The same event comes again when the model has named a new chat: the sidebar row follows it.
           const row = useChats().chats.find((c) => c.id === ev.id);
           if (row) row.title = ev.title; else useChats().load();
@@ -227,9 +235,36 @@ export const useChat = defineStore('chat', () => {
 
   /* ---------- switching chats ---------- */
 
-  function newChat({ url = true, folder = null as string | null } = {}) {
+  /**
+   * Deletes the temporary chat being left, with its files. The run is stopped first, since a turn in
+   * flight would keep writing into it; a delete refused as busy is tried once more once it has wound down.
+   */
+  function discardTemporary(id: string, keepalive = false) {
+    // The page is going away mid-run: deleting its files is refused while the run lives, so only the chat goes.
+    const files = useSession().can(FEATURE.ATTACHMENTS) && !(keepalive && busy.value) ? '?deleteFiles=true' : '';
+    const url = `/api/chats/${encodeURIComponent(id)}${files}`;
+    if (keepalive) { void fetch(url, { method: 'DELETE', keepalive: true }).catch(() => {}); return; }
+    const attempt = () => api.del(url);
+    void api.post(`/api/chats/${encodeURIComponent(id)}/stop`).catch(() => {})
+      .then(attempt).catch(() => new Promise((r) => setTimeout(r, 2000)).then(attempt)).catch(() => {});
+  }
+  /** Leaves the temporary chat on screen, if it is one and it has been started. */
+  function dropTemporary() {
+    if (temporary.value && chatId.value) discardTemporary(chatId.value);
+    temporary.value = false;
+  }
+  /** Switches a chat that has no message yet in or out of temporary mode. */
+  function setTemporary(on: boolean) {
+    if (chatId.value || !empty.value) return;
+    temporary.value = on;
+    focusTick.value++;
+  }
+
+  function newChat({ url = true, folder = null as string | null, temporary: asTemporary = false } = {}) {
     cancelLoad();
     leaveView();
+    dropTemporary();
+    temporary.value = asTemporary;
     model.value = createModel();
     draftFolder.value = folder;
     editing.value = null;
@@ -286,6 +321,8 @@ export const useChat = defineStore('chat', () => {
     loadCtrl = null;
     loading.value = null;
     leaveView();
+    if (found.id !== chatId.value) dropTemporary();
+    temporary.value = Boolean(found.temporary);
     draftFolder.value = null;
     // Built outside reactivity, then swapped in whole: replaying a long chat
     // through a proxy would cost far more than the swap.
@@ -391,7 +428,8 @@ export const useChat = defineStore('chat', () => {
     viewCtrl = ctrl;
     // Assigned before any await, so the uploads and the /api/chat call that
     // follows land on the same not-yet-created chat.
-    const folder = m.chat.id ? null : draftFolder.value;
+    const chatWasStarted = Boolean(m.chat.id);
+    const folder = chatWasStarted ? null : draftFolder.value;
     if (!m.chat.id) m.chat.id = newId();
     const id = m.chat.id;
     // The question shows at once. A document is read on the server before it
@@ -422,7 +460,7 @@ export const useChat = defineStore('chat', () => {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chatId: id, message, documentIds: docs.map((d) => d.id), images, thinking: useSession().thinkingPick, ...(folder ? { folder } : {}), ...(voiceTranscript ? { voiceTranscript: true } : {}) }),
+        body: JSON.stringify({ chatId: id, message, documentIds: docs.map((d) => d.id), images, thinking: useSession().thinkingPick, ...(folder ? { folder } : {}), ...(temporary.value && !chatWasStarted ? { temporary: true } : {}), ...(voiceTranscript ? { voiceTranscript: true } : {}) }),
         signal: ctrl.signal
       });
       if (!res.ok) {
@@ -704,6 +742,8 @@ export const useChat = defineStore('chat', () => {
       // so. Reloaded rather than rejoined, as the view may hold part of it.
       if (!busy.value && !loading.value && id && chats.chats.some((c) => c.id === id && c.running)) openChat(id, { url: false, resume: true });
     }, 4000);
+    // A closed tab ends a temporary chat; a page kept for the back button (persisted) is still alive.
+    addEventListener('pagehide', (e) => { if (!e.persisted && temporary.value && chatId.value) discardTemporary(chatId.value, true); });
     addEventListener('popstate', () => {
       const id = new URLSearchParams(location.search).get('chat');
       if (id && id !== chatId.value) openChat(id, { url: false });
@@ -719,8 +759,8 @@ export const useChat = defineStore('chat', () => {
   }
 
   return {
-    model, busy, loading, draft, draftFolder, focusTick, chatId, empty, heldHere,
-    addError, newChat, refresh, openChat, send, delegate, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
+    model, busy, loading, draft, draftFolder, temporary, focusTick, chatId, empty, heldHere,
+    addError, newChat, setTemporary, discardTemporary, refresh, openChat, send, delegate, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
     approve, answer, rewind, init, start,
     action, askAction, cancelAction, confirmAction, editing, beginEdit
   };

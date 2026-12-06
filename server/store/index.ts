@@ -16,7 +16,7 @@ import { MemoryStore } from './memory.ts';
 import { FileStore } from './files.ts';
 import { ProjectStore } from './projects.ts';
 import { snapshotDatabase } from './full_backup.ts';
-import type { Scope } from './scope.ts';
+import { ALL_USERS, type Scope } from './scope.ts';
 
 export { SCHEMA_VERSION } from './schema.ts';
 export { ALL_USERS } from './scope.ts';
@@ -120,6 +120,16 @@ export class Store {
 
   schemaVersion(): number {
     return this.db.prepare('PRAGMA user_version').get()!.user_version as number;
+  }
+
+  /**
+   * Deletes the temporary chats, and their files, last touched before `before`: a tab that closed
+   * without saying so leaves one behind. Called at startup, when no run is in flight.
+   */
+  purgeTemporary(before: number): number {
+    const ids = this.chats.temporaryBefore(before);
+    for (const id of ids) this.deleteChatWithFiles(id, ALL_USERS);
+    return ids.length;
   }
 
   deleteChatWithFiles(id: string, userId: Scope): string[] | null {

@@ -21,8 +21,9 @@ const folder = computed(() => (chat.draftFolder && chats.folders.includes(chat.d
 <template>
   <div id="hello">
     <img class="hello-mascot" src="/favicon.svg" alt="" aria-hidden="true">
-    <h2>{{ greeting }}</h2>
-    <p v-if="!folder">Ask anything, or attach files to get started.</p>
+    <h2>{{ chat.temporary ? 'Temporary chat' : greeting }}</h2>
+    <p v-if="chat.temporary">This chat won't appear in your history or be searched, and it is deleted when you leave it.</p>
+    <p v-else-if="!folder">Ask anything, or attach files to get started.</p>
     <div v-else class="hello-folder">
       <span class="hello-folder-name"><Icon name="folder" size=".95rem" />{{ folder }}</span>
       <span>{{ chats.prompts[folder] ? 'This chat goes in this project and follows its instructions.' : 'This chat goes in this project.' }}</span>

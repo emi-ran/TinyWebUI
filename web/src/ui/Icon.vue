@@ -34,6 +34,8 @@ const ICONS: Record<string, Glyph> = {
   stopReading: { solid: [rect(5, 5, 14, 14, 3)] },
   // Sidebar and navigation
   new: { solid: [BUBBLE], cut: [p('M12 7.25v6.5M8.75 10.5h6.5')] },
+  // A bubble drawn as a dashed outline: a chat that is not kept.
+  temporary: { line: [{ tag: 'path', attrs: { d: BUBBLE.attrs.d as string, 'stroke-width': 2, 'stroke-dasharray': '3 3.2' } }] },
   chat: { solid: [BUBBLE], cut: [hole(circle(8.25, 10.75, 1.4)), hole(circle(12, 10.75, 1.4)), hole(circle(15.75, 10.75, 1.4))] },
   search: { solid: [circle(10.5, 10.5, 7.5)], cut: [hole(circle(10.5, 10.5, 4.25))], line: [{ tag: 'path', attrs: { d: 'm16.25 16.25 4.25 4.25', 'stroke-width': 3.25 } }] },
   files: { solid: [rect(3.5, 7, 12.5, 14.5, 3.5)], cut: [p('M7 12h5.5M7 15.75h3.5')], line: [p('M8.5 3.25h7.25a3.5 3.5 0 0 1 3.5 3.5V15')] },

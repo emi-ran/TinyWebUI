@@ -47,7 +47,7 @@ export class SearchStore {
         FROM messages_fts
         JOIN messages m ON m.id = messages_fts.rowid
         JOIN chats c ON c.id = m.chat_id
-        WHERE messages_fts MATCH ? AND ${s.sql}
+        WHERE messages_fts MATCH ? AND c.temporary = 0 AND ${s.sql}
       ),
       ranked AS (
         SELECT *, ROW_NUMBER() OVER (PARTITION BY chatId ORDER BY rank) AS rn,
