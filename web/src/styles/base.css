@@ -984,6 +984,9 @@ footer { padding: .5rem .875rem 1rem; flex-shrink: 0; }
   border: 0; background: none; box-shadow: none; padding: .4375rem .25rem;
 }
 .composer-input:focus { box-shadow: none; }
+/* Touch devices type into an editable, so the keyboard can paste images. */
+div.composer-input { width: 100%; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
+div.composer-input[data-empty]::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
 .composer-send { min-width: 4.5rem; border-radius: var(--r-md); }
 .composer-attach {
   flex: 0 0 auto; min-width: var(--tap); padding: 0; border-radius: var(--r-md);

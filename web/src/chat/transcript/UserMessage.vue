@@ -13,6 +13,7 @@ import { useChat } from '../../stores/chat.ts';
 import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import Icon from '../../ui/Icon.vue';
 import ComposerBar from '../composer/ComposerBar.vue';
+import MessageInput from '../composer/MessageInput.vue';
 import AttachmentTray from '../composer/AttachmentTray.vue';
 import VoiceRecorder from '../composer/VoiceRecorder.vue';
 import { preserveStudyMarker, stripStudyMarker } from '../../../../shared/study_results.ts';
@@ -24,7 +25,7 @@ const editing = computed(() => chat.editing === props.item.id);
 const text = ref('');
 const keptDocs = ref(new Set<string>());
 const keptImages = ref(new Set<number>());
-const area = ref<HTMLTextAreaElement>();
+const area = ref<InstanceType<typeof MessageInput>>();
 const bar = ref<InstanceType<typeof ComposerBar>>();
 const voice = ref<InstanceType<typeof VoiceRecorder>>();
 // The text as the last dictation left it; a hand edit makes it differ and drops the note.
@@ -51,7 +52,7 @@ function beginEdit() {
   keptDocs.value = new Set(props.item.docs.map((d) => d.id));
   keptImages.value = new Set(props.item.images.map((_, i) => i));
   chat.beginEdit(props.item.id);
-  nextTick(() => { area.value?.focus(); area.value?.setSelectionRange(text.value.length, text.value.length); });
+  nextTick(() => { area.value?.focus(); });
 }
 const cancel = () => chat.beginEdit(null);
 
@@ -134,7 +135,7 @@ function onKey(e: KeyboardEvent) {
         </button>
       </div>
       <AttachmentTray lane="edit" />
-      <textarea ref="area" v-model="text" class="composer-input" :rows="rows" aria-label="Edit question" @keydown="onKey" @paste="bar?.onPaste($event)" />
+      <MessageInput ref="area" v-model="text" class="composer-input" :rows="rows" aria-label="Edit question" @keydown="onKey" @paste="bar?.onPaste($event)" @files="bar?.stageAll($event)" />
       <ComposerBar ref="bar" lane="edit">
         <VoiceRecorder ref="voice" edit @transcript="onDictated" />
         <button type="button" class="edit-cancel" @click="cancel">Cancel</button>

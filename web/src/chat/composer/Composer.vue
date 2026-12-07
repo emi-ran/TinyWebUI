@@ -17,6 +17,7 @@ import Icon from '../../ui/Icon.vue';
 import QueueBar from './QueueBar.vue';
 import AttachmentTray from './AttachmentTray.vue';
 import ComposerBar from './ComposerBar.vue';
+import MessageInput from './MessageInput.vue';
 import VoiceRecorder from './VoiceRecorder.vue';
 import { preserveStudyMarker, stripStudyMarker } from '../../../../shared/study_results.ts';
 
@@ -28,7 +29,7 @@ const session = useSession();
 const config = useConfig();
 const attachments = useAttachments();
 
-const input = ref<HTMLTextAreaElement>();
+const input = ref<InstanceType<typeof MessageInput>>();
 const bar = ref<InstanceType<typeof ComposerBar>>();
 const voice = ref<InstanceType<typeof VoiceRecorder>>();
 
@@ -42,8 +43,8 @@ function submit() {
 }
 
 function autosize() {
-  const el = input.value;
-  if (!el) return;
+  const el = input.value?.el;
+  if (!(el instanceof HTMLTextAreaElement)) return;
   el.style.height = 'auto';
   el.style.height = `${Math.min(el.scrollHeight, 190)}px`;
 }
@@ -72,8 +73,8 @@ onMounted(() => { if (!ui.narrow || chat.empty) input.value?.focus(); });
   <form id="form" class="composer" @submit.prevent="submit" @dragover.prevent @dragenter.prevent @drop.prevent="bar?.stageAll($event.dataTransfer?.files)">
     <QueueBar />
     <AttachmentTray />
-    <textarea id="input" ref="input" v-model="visibleDraft" class="composer-input" rows="1" aria-label="Message"
-              :placeholder="live.active ? 'Type…' : chat.busy ? 'Add a message to this turn…' : 'Ask anything…'" @keydown="onKey" @paste="bar?.onPaste($event)" />
+    <MessageInput id="input" ref="input" v-model="visibleDraft" class="composer-input" rows="1" aria-label="Message"
+              :placeholder="live.active ? 'Type…' : chat.busy ? 'Add a message to this turn…' : 'Ask anything…'" @keydown="onKey" @paste="bar?.onPaste($event)" @files="bar?.stageAll($event)" />
     <ComposerBar ref="bar" :centred="live.blank" :live="live.active">
       <VoiceRecorder v-if="!live.active" ref="voice" />
       <template v-if="live.active">
