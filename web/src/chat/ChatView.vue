@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { APP_NAME } from '../../../shared/brand.ts';
 import { computed, nextTick, ref, watch } from 'vue';
 import { useChats } from '../stores/chats.ts';
 import { useChat } from '../stores/chat.ts';
@@ -16,7 +17,8 @@ const chat = useChat();
 const live = useLive();
 const chats = useChats();
 // The same title bar as Files and MCP, so the transcript has an edge to scroll under.
-const title = computed(() => chat.model.chat.title || 'New chat');
+// A chat that has no name of its own yet goes by the app's.
+const title = computed(() => (!chat.model.chat.title || chat.model.chat.title === 'New chat' ? APP_NAME : chat.model.chat.title));
 const editing = ref(false);
 const draft = ref('');
 const field = ref<HTMLInputElement>();
@@ -93,7 +95,7 @@ function onTitleKey(e: KeyboardEvent) {
   </div>
   <!-- Over the title bar, or over the greeting while the chat has none: the two things a chat can do from here. -->
   <div class="chat-tools">
-    <button v-if="chat.chatId || chat.temporary" type="button" class="icon-btn" aria-label="New chat" title="New chat" @click="chat.newChat()"><Icon name="new" /></button>
+    <button v-if="chat.chatId" type="button" class="icon-btn" aria-label="New chat" title="New chat" @click="chat.newChat()"><Icon name="new" /></button>
     <button v-if="chat.temporary || (chat.empty && !chat.chatId)" type="button" class="icon-btn" :class="{ active: chat.temporary }"
             :aria-pressed="chat.temporary" :disabled="Boolean(chat.chatId)"
             :aria-label="chat.temporary ? 'Temporary chat' : 'Start a temporary chat'"
