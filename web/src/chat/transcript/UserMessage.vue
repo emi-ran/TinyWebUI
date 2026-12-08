@@ -17,6 +17,7 @@ import MessageInput from '../composer/MessageInput.vue';
 import AttachmentTray from '../composer/AttachmentTray.vue';
 import VoiceRecorder from '../composer/VoiceRecorder.vue';
 import { preserveStudyMarker, stripStudyMarker } from '../../../../shared/study_results.ts';
+import { DOCUMENT_ONLY, IMAGE_ONLY, isAttachmentOnly } from '../../../../shared/attachment_only.ts';
 
 const props = defineProps<{ item: UserItem }>();
 const chat = useChat();
@@ -31,6 +32,13 @@ const voice = ref<InstanceType<typeof VoiceRecorder>>();
 // The text as the last dictation left it; a hand edit makes it differ and drops the note.
 let dictated: string | null = null;
 const copied = ref(false);
+
+/** What the person wrote: empty when they sent only files. */
+const written = computed(() => {
+  const shown = stripStudyMarker(props.item.text).trim();
+  return (props.item.docs.length || props.item.images.length) && isAttachmentOnly(shown) ? '' : shown;
+});
+const keepsFiles = computed(() => keptDocs.value.size > 0 || keptImages.value.size > 0);
 
 const src = (img: Img) => `data:${img.mime};base64,${img.dataBase64 ?? img.data}`;
 const rows = computed(() => Math.min(12, text.value.split('\n').length + 1));
@@ -47,7 +55,7 @@ function view(kind: 'doc' | 'image', i: number) {
 
 function beginEdit() {
   if (chat.busy) return;
-  text.value = stripStudyMarker(props.item.text);
+  text.value = written.value;
   dictated = null;
   keptDocs.value = new Set(props.item.docs.map((d) => d.id));
   keptImages.value = new Set(props.item.images.map((_, i) => i));
@@ -61,13 +69,13 @@ function toggle<T>(set: Set<T>, v: T) { if (set.has(v)) set.delete(v); else set.
 async function save() {
   const next = text.value.trim();
   const { docs, images, seq } = props.item;
-  if (!next || seq == null) return;
+  if ((!next && !keepsFiles.value) || seq == null) return;
   const voiceTranscript = isDictatedDraft(text.value, dictated);
   const confirmed = await chat.askAction({
     kind: 'edit-question', itemId: props.item.id, seq,
     payload: {
       seq,
-      message: preserveStudyMarker(next, props.item.text),
+      message: preserveStudyMarker(next || (keptDocs.value.size ? DOCUMENT_ONLY : IMAGE_ONLY), props.item.text),
       documentIds: docs.filter((d) => keptDocs.value.has(d.id)).map((d) => d.id),
       removeDocumentIds: docs.filter((d) => !keptDocs.value.has(d.id)).map((d) => d.id),
       images: images.filter((_, i) => keptImages.value.has(i)).map(wire),
@@ -111,7 +119,7 @@ function onKey(e: KeyboardEvent) {
 
 <template>
   <div class="msg user" :class="{ editing }" :data-item="item.id">
-    <div v-if="!editing" class="body">{{ stripStudyMarker(item.text).trim() }}</div>
+    <div v-if="!editing && written" class="body">{{ written }}</div>
     <div v-if="!editing && item.docs.length" class="msg-attachments">
       <button v-for="(d, i) in item.docs" :key="d.id" type="button" class="attachment-chip" :class="{ uploading: isUploading(d) }"
               :disabled="isUploading(d)" :title="isUploading(d) ? `Uploading ${d.filename}…` : `Open ${d.filename}`" @click="view('doc', i)">
@@ -140,14 +148,14 @@ function onKey(e: KeyboardEvent) {
         <VoiceRecorder ref="voice" edit @transcript="onDictated" />
         <button type="button" class="edit-cancel" @click="cancel">Cancel</button>
         <button type="submit" class="primary composer-send" aria-label="Resubmit" :title="voice?.active ? 'Transcribe and resubmit' : 'Resubmit (Enter)'"
-                :disabled="(!voice?.active && !text.trim()) || voice?.state === 'starting' || voice?.state === 'transcribing'">
+                :disabled="(!voice?.active && !text.trim() && !keepsFiles) || voice?.state === 'starting' || voice?.state === 'transcribing'">
           <Icon name="send" />
         </button>
       </ComposerBar>
     </form>
     <!-- One that has not been saved yet (the one being sent right now) gets no controls. -->
     <div v-if="item.seq != null && !editing" class="msg-tools">
-      <button type="button" class="icon-btn" :title="copied ? 'Copied' : 'Copy question'" aria-label="Copy question" @click="copy">
+      <button v-if="written" type="button" class="icon-btn" :title="copied ? 'Copied' : 'Copy question'" aria-label="Copy question" @click="copy">
         <Icon :name="copied ? 'check' : 'copy'" size="1rem" /></button>
       <button type="button" class="icon-btn" title="Edit: rewrite this question and answer it again" aria-label="Edit question"
               :disabled="chat.busy" @click="beginEdit"><Icon name="edit" size="1rem" /></button>

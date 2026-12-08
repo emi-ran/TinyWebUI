@@ -1,4 +1,5 @@
 import { json, readJson, oneOf, TURN_LIMIT } from '../http.ts';
+import { IMAGE_ONLY, isAttachmentOnly } from '../../shared/attachment_only.ts';
 import { LockedError } from '../config/config.ts';
 import { hasEndpoint, findEntry, takesImages, THINKING_CHOICES } from '../config/models.ts';
 import { CORPUS, toView } from '../store/index.ts';
@@ -396,7 +397,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
           && store.projects.isolated(auth.userId).some(p => p.name === folder)) {
         return json(res, 400, { error: 'folder must name an accessible project' });
       }
-      let chat = owned || store.chats.create({ id: chatId ?? undefined, title: String(message).slice(0, 60), temporary: body.temporary === true }, auth.userId)!;
+      let chat = owned || store.chats.create({ id: chatId ?? undefined, title: isAttachmentOnly(String(message)) ? (message === IMAGE_ONLY ? 'Image' : 'Document') : String(message).slice(0, 60), temporary: body.temporary === true }, auth.userId)!;
       if (typeof folder === 'string' && folder && auth.features.has(FEATURE.FOLDERS) && store.messages.nextSeq(chat.id) === 0
           && store.chats.listFolders(auth.userId).includes(folder)) {
         chat = store.chats.organize(chat.id, { folder }, auth.userId) ?? chat;
@@ -450,7 +451,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
 
       if (auth.features.has(FEATURE.ATTACHMENTS)) await saveImages(chat.id, auth.userId, imgs);
       // The chat's first message names it (autoTitle). Not `content`: the attachment notes say nothing of what it is about.
-      const titleFrom = store.messages.nextSeq(chat.id) === 0 ? String(message) : null;
+      const titleFrom = store.messages.nextSeq(chat.id) === 0 && !isAttachmentOnly(String(message)) ? String(message) : null;
       store.messages.add(chat.id, { role: 'user', content, ...(imgs.length ? { images: imgs } : {}) });
 
       // The turn is started, not awaited. Closing the tab detaches a

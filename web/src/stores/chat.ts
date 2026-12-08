@@ -4,6 +4,7 @@
  * this tab -- so the page only ever follows one: by sending, or by rejoining
  * a run already in flight from the top of its event buffer.
  */
+import { DOCUMENT_ONLY, IMAGE_ONLY } from '../../../shared/attachment_only.ts';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
 import { api, type ApiError } from '../core/api.ts';
@@ -436,7 +437,7 @@ export const useChat = defineStore('chat', () => {
     // can go with the message, which can take a while, so its chip says it is
     // still uploading until then, rather than nothing showing at all.
     const staged = directText === undefined ? [...attachments.pending] : [];
-    const message = text || (staged.some((s) => s.isImage) && !staged.some((s) => !s.isImage) ? '(attached image)' : '(attached document)');
+    const message = text || (staged.some((s) => s.isImage) && !staged.some((s) => !s.isImage) ? IMAGE_ONLY : DOCUMENT_ONLY);
     addUser(m, message, null,
       staged.filter((s) => !s.isImage).map((s) => ({ id: `${UPLOADING}${s.key}`, filename: stagedName(s), char_len: 0 })),
       staged.flatMap((s) => (s.isImage && s.normalized ? [{ filename: s.file?.name, mime: s.normalized.mime, dataBase64: s.normalized.data }] : [])));
