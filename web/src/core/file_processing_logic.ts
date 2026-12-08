@@ -20,6 +20,25 @@ export function fitImage(width: number, height: number, max = 2048): { width: nu
   return { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
 }
 
+/**
+ * The bytes of a `data:` URL. Decoded here: the page's policy refuses to fetch one.
+ */
+export function dataUrlBlob(url: string): Blob {
+  const comma = url.indexOf(',');
+  const [type = '', ...params] = url.slice('data:'.length, comma).split(';');
+  const body = url.slice(comma + 1);
+  if (!params.includes('base64')) return new Blob([decodeURIComponent(body)], { type });
+  return new Blob([Uint8Array.from(atob(body), c => c.charCodeAt(0))], { type });
+}
+
+/** A file name for a picture known only by its description. */
+export function imageFileName(name: string, type: string): string {
+  const base = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim().slice(0, 80).trim() || 'image';
+  if (/\.(png|jpe?g|gif|webp|svg)$/i.test(base)) return base;
+  const ext = /^image\/(png|jpeg|gif|webp|svg)/.exec(type)?.[1];
+  return ext ? `${base}.${ext === 'jpeg' ? 'jpg' : ext}` : base;
+}
+
 export const DOWNLOAD_ATTEMPTS = 3;
 export const DOWNLOAD_FAILED = 'Could not download the file for processing: the server answer was missing or empty. A download manager or browser extension may have intercepted it; turn it off for this site and reload.';
 

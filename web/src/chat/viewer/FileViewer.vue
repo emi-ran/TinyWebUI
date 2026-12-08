@@ -9,7 +9,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { FilePagesReply, FilePageTextReply } from '../../../../shared/api.ts';
 import { api } from '../../core/api.ts';
-import { downloadBytes } from '../../core/file_processing_logic.ts';
+import { dataUrlBlob, downloadBytes, imageFileName } from '../../core/file_processing_logic.ts';
 import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import Icon from '../../ui/Icon.vue';
 import Modal from '../../ui/Modal.vue';
@@ -37,6 +37,18 @@ const extracted = computed(() => item.value.kind === 'document' && mode.value ==
 
 const original = computed(() => item.value.kind === 'document' ? `/api/documents/${encodeURIComponent(item.value.id)}/original` : item.value.kind === 'pdf' || item.value.kind === 'file' ? `/api/files/${encodeURIComponent(item.value.id)}/content` : '');
 const download = computed(() => (item.value.kind === 'image' ? item.value.src : original.value));
+
+// A phone does nothing with a link to a large `data:` URL, so such a picture is saved from a blob.
+function saveDataImage(e: MouseEvent) {
+  const src = download.value;
+  if (!src.startsWith('data:')) return;
+  e.preventDefault();
+  const blob = dataUrlBlob(src);
+  const href = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href, download: imageFileName(displayName.value, blob.type) }).click();
+  // Revoked a moment later: some browsers start the save after click() returns.
+  setTimeout(() => URL.revokeObjectURL(href), 10000);
+}
 
 // A document's text or PDF is fetched when it is the one shown, and only then.
 const text = ref('');
@@ -199,7 +211,7 @@ function onClick(e: MouseEvent) {
         <div v-if="mode === 'pdf' && !textLoading && (hasText || textError)" class="viewer-switch" role="group" aria-label="Show as"><button type="button" :aria-pressed="!textView" @click="textView = false">PDF</button><button type="button" :aria-pressed="textView" @click="textView = true">Text</button></div>
         <span v-if="viewer.items.length > 1" class="viewer-count">{{ viewer.index + 1 }} of {{ viewer.items.length }}</span>
         <button v-if="showText && hasText" type="button" class="viewer-copy" :title="copied ? 'Copied' : 'Copy all the text'" @click="copyText"><Icon :name="copied ? 'check' : 'copy'" /><span aria-live="polite">{{ copied ? 'Copied' : 'Copy' }}</span></button>
-        <a v-if="download" class="btn viewer-download" :href="download" :download="displayName">Download</a>
+        <a v-if="download" class="btn viewer-download" :href="download" :download="displayName" @click="saveDataImage">Download</a>
         <button type="button" class="icon-btn" aria-label="Close" title="Close (Esc)" @click="viewer.close()"><Icon name="x" /></button>
       </header>
       <div v-if="showText" ref="textBody" class="viewer-body">
