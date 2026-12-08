@@ -322,7 +322,11 @@ not part of `npm test`; run it before shipping a change to the page.
   reads the same on every page.
 - **One file viewer:** images and files open over the app (`FileViewer`,
   driven by `stores/viewer.ts`), never in a new tab:
-  - an image at full size;
+  - an image at full size; one from a chat or a message box also offers
+    editing (`ImageEditor`, `core/image_edit.ts`). Markup and Crop draw a new
+    picture in the browser and stage it. Remove BG, Erase and Comment send a
+    message to the model with the picture (Erase and Comment add a marked copy,
+    as the image endpoint takes no mask);
   - a PDF in the browser's own viewer, framed from the page's memory (a
     `blob:` URL, the only thing the CSP lets the page frame). The bytes come
     from `?raw=1`, which names no file and no known type, so a download manager

@@ -23,7 +23,7 @@ const viewer = useViewer();
 function open(a: (typeof items.value)[number]) {
   const list: ViewItem[] = items.value.map((x) => (x.kind === 'doc'
     ? { kind: 'document', name: x.name, id: x.id }
-    : { kind: 'image', name: x.name, src: `data:${x.img!.mime};base64,${x.img!.data}` }));
+    : { kind: 'image', name: x.name, src: `data:${x.img!.mime};base64,${x.img!.data}`, edit: {} }));
   viewer.show(list, items.value.indexOf(a));
 }
 </script>

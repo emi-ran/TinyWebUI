@@ -7,6 +7,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import type { Citation } from '../../../shared/citation.ts';
+import type { Lane } from './attachments.ts';
 
 /**
  * An image by its URL (a data: URL or /api/images/...); a stored document by
@@ -14,7 +15,8 @@ import type { Citation } from '../../../shared/citation.ts';
  * model reads; or text already in hand (an admin's look at a document).
  */
 export type ViewItem =
-  | { kind: 'image', name: string, src: string }
+  /** `edit` offers the editing tools: for a chat's picture, or one staged on a box (`key`, `lane`). */
+  | { kind: 'image', name: string, src: string, edit?: { key?: string, lane?: Lane } }
   | { kind: 'document', name: string, id: string }
   | { kind: 'pdf', name: string, id: string }
   /** A text file of the Files library, shown by its own bytes (Markdown drawn, the rest as plain text). */

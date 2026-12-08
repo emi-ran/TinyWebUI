@@ -395,11 +395,14 @@ export const useChat = defineStore('chat', () => {
     }
   }
 
-  async function send(voiceTranscript = false, directText?: string): Promise<boolean | undefined> {
+  /** `directImages` go with `directText` only, past whatever is staged in the box. */
+  async function send(voiceTranscript = false, directText?: string, directImages: { filename?: string, mime: string, dataBase64: string }[] = []): Promise<boolean | undefined> {
     if (directText === undefined) voiceTranscript ||= isDictatedDraft(draft.value, recoveredVoiceDraft);
     // A dictated draft keeps its note on every path back into the composer, until someone edits it.
     if (voiceTranscript) recoveredVoiceDraft = draft.value;
     if (busy.value && directText !== undefined) {
+      // A queued follow-up cannot carry pictures.
+      if (directImages.length) return false;
       const result = await enqueue('followup', directText);
       if (result === 'ended') { busy.value = false; return send(false, directText); }
       return result === 'ok';
@@ -440,11 +443,12 @@ export const useChat = defineStore('chat', () => {
     const message = text || (staged.some((s) => s.isImage) && !staged.some((s) => !s.isImage) ? IMAGE_ONLY : DOCUMENT_ONLY);
     addUser(m, message, null,
       staged.filter((s) => !s.isImage).map((s) => ({ id: `${UPLOADING}${s.key}`, filename: stagedName(s), char_len: 0 })),
-      staged.flatMap((s) => (s.isImage && s.normalized ? [{ filename: s.file?.name, mime: s.normalized.mime, dataBase64: s.normalized.data }] : [])));
+      [...directImages, ...staged.flatMap((s) => (s.isImage && s.normalized ? [{ filename: s.file?.name, mime: s.normalized.mime, dataBase64: s.normalized.data }] : []))]);
     const shown = m.items[m.items.length - 1];
     const takeBack = () => { const at = m.items.indexOf(shown); if (at >= 0) m.items.splice(at, 1); };
 
-    const { docs, images, failed } = directText === undefined ? await attachments.commit(id, addError) : { docs: [], images: [], failed: [] };
+    const { docs, images, failed } = directText === undefined ? await attachments.commit(id, addError) : { docs: [], images: directImages, failed: [] };
+    if (directImages.length) attachments.chatImages.push(...directImages.map((i) => ({ filename: i.filename, mime: i.mime, data: i.dataBase64 })));
     if (failed.length || (!text && !docs.length && !images.length)) {
       takeBack();
       if (failed.length) { draft.value = text; if (voiceTranscript) recoveredVoiceDraft = text; }

@@ -37,7 +37,7 @@ const queuedQuizResults = computed(() => chat.model.queue.map((item) => item.con
 const sendQuiz = (text: string) => chat.send(false, text).then((sent) => sent === true);
 const imageSrc = (img: Img) => `data:${img.mime};base64,${img.dataBase64 ?? img.data}`;
 function viewImage(index: number) {
-  const items: ViewItem[] = props.turn.images.map((img, i) => ({ kind: 'image', name: img.alt || img.filename || `Generated image ${i + 1}`, src: imageSrc(img) }));
+  const items: ViewItem[] = props.turn.images.map((img, i) => ({ kind: 'image', name: img.alt || img.filename || `Generated image ${i + 1}`, src: imageSrc(img), edit: {} }));
   viewer.show(items, index);
 }
 

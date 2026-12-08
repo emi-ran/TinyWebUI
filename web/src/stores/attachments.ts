@@ -165,6 +165,23 @@ export const useAttachments = defineStore('attachments', () => {
     return problem;
   }
 
+  /** An edited picture takes the place of the staged one it was made from. */
+  function replace(key: string, file: File, l: Lane = 'compose'): string | null {
+    const before = lane(l).value.length;
+    const problem = stage(file, l);
+    const list = lane(l).value;
+    const at = list.findIndex((e) => e.key === key);
+    if (list.length > before && at >= 0 && !problem) list.splice(at, 1, list.pop()!);
+    return problem;
+  }
+
+  /** A picture made here, ready to go out with a message, past what is staged. */
+  async function prepare(file: File): Promise<Img & { dataBase64: string }> {
+    const image = await processImageWithFallback(file);
+    if (image.size > 5 * 1024 * 1024) throw new Error('Processed image exceeds the 5 MiB chat limit.');
+    return { filename: imageName(file.name, image.type), mime: image.type, dataBase64: await toBase64(image) };
+  }
+
   /** A long paste as a text file, named so a second one in the same box is told apart. */
   function pastedFile(text: string, l: Lane = 'compose'): File {
     const n = lane(l).value.filter((e) => e.file?.name.startsWith(PASTED_NAME)).length;
@@ -239,5 +256,5 @@ export const useAttachments = defineStore('attachments', () => {
     return { docs, images, failed };
   }
 
-  return { pending, editing, chatDocuments, chatImages, reset, setChatFiles, remove, clearEdit, restorePending, restoreImages, stage, pastedFile, stageExisting, invalid, commit };
+  return { pending, editing, chatDocuments, chatImages, reset, setChatFiles, remove, clearEdit, restorePending, restoreImages, stage, replace, prepare, pastedFile, stageExisting, invalid, commit };
 });

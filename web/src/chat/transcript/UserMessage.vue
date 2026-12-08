@@ -48,7 +48,7 @@ const viewer = useViewer();
 function view(kind: 'doc' | 'image', i: number) {
   const list: ViewItem[] = [
     ...props.item.docs.map((d): ViewItem => ({ kind: 'document', name: d.filename, id: d.id })),
-    ...props.item.images.map((img, j): ViewItem => ({ kind: 'image', name: img.filename || `image ${j + 1}`, src: src(img) }))
+    ...props.item.images.map((img, j): ViewItem => ({ kind: 'image', name: img.filename || `image ${j + 1}`, src: src(img), edit: {} }))
   ];
   viewer.show(list, kind === 'doc' ? i : props.item.docs.length + i);
 }

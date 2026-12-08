@@ -10,10 +10,15 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { FilePagesReply, FilePageTextReply } from '../../../../shared/api.ts';
 import { api } from '../../core/api.ts';
 import { dataUrlBlob, downloadBytes, imageFileName } from '../../core/file_processing_logic.ts';
+import { FEATURE } from '../../../../shared/features.ts';
+import { useAttachments } from '../../stores/attachments.ts';
+import { useChat } from '../../stores/chat.ts';
+import { useSession } from '../../stores/session.ts';
 import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import Icon from '../../ui/Icon.vue';
 import Modal from '../../ui/Modal.vue';
 import Markdown from '../Markdown.vue';
+import ImageEditor, { type EditMode } from './ImageEditor.vue';
 
 const viewer = useViewer();
 let lastItem: ViewItem = { kind: 'text', name: '', text: '' };
@@ -48,6 +53,73 @@ function saveDataImage(e: MouseEvent) {
   Object.assign(document.createElement('a'), { href, download: imageFileName(displayName.value, blob.type) }).click();
   // Revoked a moment later: some browsers start the save after click() returns.
   setTimeout(() => URL.revokeObjectURL(href), 10000);
+}
+
+// --- editing a picture ---
+const attachments = useAttachments();
+const chat = useChat();
+const session = useSession();
+const editing = ref<EditMode | null>(null);
+const editError = ref('');
+const working = ref(false);
+const edit = computed(() => (item.value.kind === 'image' && session.can(FEATURE.IMAGES) && !item.value.src.startsWith('data:image/svg+xml') ? item.value.edit : undefined));
+// The model's tools send a message, which the box of a question being rewritten cannot.
+const canAsk = computed(() => !!edit.value && edit.value.lane !== 'edit');
+const TOOLS: { mode: EditMode | 'cutout', icon: string, label: string, asks?: boolean }[] = [
+  { mode: 'markup', icon: 'pen', label: 'Markup' },
+  { mode: 'crop', icon: 'crop', label: 'Crop' },
+  { mode: 'cutout', icon: 'cutout', label: 'Remove BG', asks: true },
+  { mode: 'erase', icon: 'eraser', label: 'Erase', asks: true },
+  { mode: 'comment', icon: 'comment', label: 'Comment', asks: true }
+];
+const editName = () => `${displayName.value.replace(/\.[^.]+$/, '') || 'image'}.png`;
+/** Esc, the backdrop and a phone's back button leave the tool first, then the viewer. */
+function dismiss() {
+  if (editing.value) { editing.value = null; editError.value = ''; }
+  else viewer.close();
+}
+
+function saveEdit(picture: Blob) {
+  const file = new File([picture], editName(), { type: 'image/png' });
+  const from = edit.value;
+  const problem = from?.key ? attachments.replace(from.key, file, from.lane) : attachments.stage(file);
+  if (problem) editError.value = problem;
+  else viewer.close();
+}
+
+async function ask(prompt: string, pictures: Blob[]) {
+  if (working.value) return;
+  if (chat.busy) { editError.value = 'Wait for the reply to finish, then send.'; return; }
+  if (!session.modelAcceptsImages) { editError.value = 'The current model does not take images.'; return; }
+  working.value = true;
+  const from = edit.value;
+  const opened = item.value;
+  try {
+    const images = await Promise.all(pictures.map((picture, i) => attachments.prepare(new File([picture], i ? `marked-${editName()}` : editName(), { type: 'image/png' }))));
+    // Closed or stepped away while the picture was being made: nothing goes out.
+    if (viewer.current !== opened) return;
+    // It goes out with this message, so it leaves the box.
+    const staged = attachments.pending.find((a) => a.key === from?.key);
+    if (staged) attachments.remove(staged);
+    viewer.close();
+    void chat.send(false, prompt, images);
+  } catch (err) { editError.value = (err as Error).message; }
+  finally { working.value = false; }
+}
+
+async function pickTool(mode: EditMode | 'cutout') {
+  editError.value = '';
+  if (mode !== 'cutout') { editing.value = mode; return; }
+  const image = new Image();
+  image.src = download.value;
+  try {
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight });
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+    const picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!picture) throw new Error();
+    await ask('Remove the background from this picture and make it transparent. Keep the subject unchanged and whole, with clean edges.', [picture]);
+  } catch { editError.value = "Couldn't read this picture."; }
 }
 
 // A document's text or PDF is fetched when it is the one shown, and only then.
@@ -117,6 +189,7 @@ watch(item, async (it) => {
   notPdf.value = false; textView.value = navigator.pdfViewerEnabled === false; batch.value = 0; displayName.value = it.name;
   error.value = ''; textError.value = ''; resetCopy();
   loading.value = false; textLoading.value = false; pages.value = [];
+  editing.value = null; editError.value = '';
   text.value = it.kind === 'text' ? it.text : '';
   if (it.kind === 'file') {
     loading.value = true;
@@ -181,7 +254,9 @@ watch(item, async (it) => {
 }, { immediate: true });
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && viewer.docked) { e.preventDefault(); e.stopPropagation(); viewer.close(); return; }
+  if (e.key === 'Escape' && viewer.docked) { e.preventDefault(); e.stopPropagation(); dismiss(); return; }
+  // The arrows belong to a text box or slider while editing.
+  if (editing.value) return;
   if (e.key === 'ArrowLeft') { e.preventDefault(); viewer.step(-1); }
   if (e.key === 'ArrowRight') { e.preventDefault(); viewer.step(1); }
 }
@@ -195,13 +270,13 @@ function onPress(e: PointerEvent) {
   pressed = el.matches('dialog, .viewer-body.is-image') ? el : null;
 }
 function onClick(e: MouseEvent) {
-  if (pressed && e.target === pressed) viewer.close();
+  if (pressed && e.target === pressed) dismiss();
   pressed = null;
 }
 </script>
 
 <template>
-  <component :is="viewer.docked ? 'aside' : Modal" labelledby="viewerTitle" :aria-labelledby="viewer.docked ? 'viewerTitle' : undefined" :class="viewer.docked ? 'source-pane' : 'viewer'" @close="viewer.close()" @pointerdown="onPress" @click="onClick" @keydown.esc.stop="viewer.close()">
+  <component :is="viewer.docked ? 'aside' : Modal" labelledby="viewerTitle" :aria-labelledby="viewer.docked ? 'viewerTitle' : undefined" :class="viewer.docked ? 'source-pane' : 'viewer'" @close="dismiss" @pointerdown="onPress" @click="onClick" @keydown.esc.stop.prevent="dismiss">
     <div class="viewer-frame" tabindex="-1" @keydown="onKey">
       <header class="viewer-head">
         <Icon :name="item.kind === 'image' ? 'image' : 'doc'" />
@@ -211,7 +286,7 @@ function onClick(e: MouseEvent) {
         <div v-if="mode === 'pdf' && !textLoading && (hasText || textError)" class="viewer-switch" role="group" aria-label="Show as"><button type="button" :aria-pressed="!textView" @click="textView = false">PDF</button><button type="button" :aria-pressed="textView" @click="textView = true">Text</button></div>
         <span v-if="viewer.items.length > 1" class="viewer-count">{{ viewer.index + 1 }} of {{ viewer.items.length }}</span>
         <button v-if="showText && hasText" type="button" class="viewer-copy" :title="copied ? 'Copied' : 'Copy all the text'" @click="copyText"><Icon :name="copied ? 'check' : 'copy'" /><span aria-live="polite">{{ copied ? 'Copied' : 'Copy' }}</span></button>
-        <a v-if="download" class="btn viewer-download" :href="download" :download="displayName" @click="saveDataImage">Download</a>
+        <a v-if="download && !editing" class="btn viewer-download" :href="download" :download="displayName" @click="saveDataImage">Download</a>
         <button type="button" class="icon-btn" aria-label="Close" title="Close (Esc)" @click="viewer.close()"><Icon name="x" /></button>
       </header>
       <div v-if="showText" ref="textBody" class="viewer-body">
@@ -233,8 +308,10 @@ function onClick(e: MouseEvent) {
           <section v-else class="pdf-page"><p>{{ text }}</p></section>
         </div>
       </div>
+      <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
+      <ImageEditor v-if="editing" :key="`${editing}:${download}`" :src="download" :mode="editing" :working="working" @save="saveEdit" @ask="ask" @cancel="dismiss" />
       <!-- Hidden, not removed, behind the text: the PDF keeps its place. -->
-      <div v-show="!showText" class="viewer-body" :class="`is-${mode}`">
+      <div v-show="!showText && !editing" class="viewer-body" :class="`is-${mode}`">
         <img v-if="mode === 'image' && item.kind === 'image'" :class="{ 'is-figure': item.src.startsWith('data:image/svg+xml') }" :src="item.src" :alt="item.name">
         <p v-else-if="error || (notPdf && textError)" class="viewer-msg" role="alert">{{ error || textError }}</p>
         <p v-else-if="loading || (notPdf && textLoading)" class="viewer-msg">Loading…</p>
@@ -245,7 +322,10 @@ function onClick(e: MouseEvent) {
           <pre v-else class="viewer-text">{{ text }}</pre>
         </template>
       </div>
-      <template v-if="viewer.items.length > 1">
+      <div v-if="edit && !editing" class="edit-tools" role="toolbar" aria-label="Edit picture">
+        <button v-for="tool in TOOLS.filter(t => canAsk || !t.asks)" :key="tool.mode" type="button" :disabled="working" @click="pickTool(tool.mode)"><Icon :name="tool.icon" /><span>{{ tool.label }}</span></button>
+      </div>
+      <template v-if="viewer.items.length > 1 && !editing">
         <button type="button" class="viewer-nav prev" aria-label="Previous file" title="Previous (←)" @click="viewer.step(-1)"><Icon name="chevronLeft" /></button>
         <button type="button" class="viewer-nav next" aria-label="Next file" title="Next (→)" @click="viewer.step(1)"><Icon name="chevronRight" /></button>
       </template>
@@ -288,6 +368,17 @@ function onClick(e: MouseEvent) {
   /* Room at the end for the previous and next file buttons, which sit at the bottom here. */
   .pdf-text-column { padding: .75rem .625rem 4.5rem; }
   .pdf-page { padding: 1rem 1rem 1.25rem; }
+}
+.edit-error { flex: none; margin: 0; padding: .5rem 1rem; color: var(--err); font-size: var(--fs-meta); }
+.edit-tools { flex: none; display: flex; justify-content: center; gap: .25rem; padding: .5rem; border-top: 1px solid var(--line); }
+.edit-tools button { display: inline-flex; align-items: center; gap: .375rem; min-height: var(--tap); padding: 0 .75rem; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg); font-size: var(--fs-small); }
+.edit-tools button:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 10%, var(--bg)); }
+.edit-tools .ic { width: 1.125rem; height: 1.125rem; }
+@container (max-width: 480px) {
+  .edit-tools { justify-content: space-around; }
+  .edit-tools button { flex: 1; flex-direction: column; gap: .125rem; padding: .25rem 0; font-size: var(--fs-meta); }
+  /* The previous and next file buttons stay above the tools. */
+  .edit-tools ~ .viewer-nav { bottom: 4.75rem; }
 }
 @media (prefers-reduced-motion: reduce) { .pdf-text-column { animation: none; } }
 </style>
