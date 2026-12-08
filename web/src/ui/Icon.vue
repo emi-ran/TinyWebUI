@@ -53,6 +53,7 @@ const ICONS: Record<string, Glyph> = {
   sidebar: { solid: [p('M7.5 4h2.5v16H7.5A4.5 4.5 0 0 1 3 15.5v-7A4.5 4.5 0 0 1 7.5 4Z')], line: [rect(4, 4.5, 16, 15, 4)] },
   logout: { line: [p('M10 4H7.5A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20H10'), p('m15 7.5 4.5 4.5-4.5 4.5M19.5 12H9.5')] },
   more: { solid: [circle(5.5, 12, 2), circle(12, 12, 2), circle(18.5, 12, 2)] },
+  bell: { line: [p('M6 16v-5.5a6 6 0 0 1 12 0V16l1.5 2h-15Z'), p('M10 21h4')] },
   // A push pin: a solid head on a short needle; unpin crosses it out.
   pin: { solid: [PIN], line: [p('M12 15.5V21')] },
   unpin: { solid: [PIN], cut: [p('M3.5 3.5l17 17')], line: [p('M12 15.5V21'), p('M3.5 3.5l17 17')] },

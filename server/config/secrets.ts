@@ -17,6 +17,7 @@ import { fillRefs, hasRef, missingRefs } from './refs.ts';
 
 /** What tinywebui.secrets.json holds. Connector keys go by connector id. */
 export interface Secrets {
+  vapid?: { publicKey: string; privateKey: string };
   apiKey?: string;
   imageApiKey?: string;
   transcriptionApiKey?: string;
@@ -36,7 +37,7 @@ export interface Secrets {
 
 type FileConfig = Record<string, any>;
 
-const TOP = [...SECRET_KEYS] as (keyof Omit<Secrets, 'connectors' | 'mcp'>)[];
+const TOP = [...SECRET_KEYS] as (keyof Omit<Secrets, 'connectors' | 'mcp' | 'vapid'>)[];
 
 /** A value that is a secret itself, rather than empty or a pointer to one. */
 const literal = (v: unknown): v is string => typeof v === 'string' && v !== '' && !hasRef(v);

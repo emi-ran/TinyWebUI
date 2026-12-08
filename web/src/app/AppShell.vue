@@ -16,10 +16,12 @@ import Icon from '../ui/Icon.vue';
 import Sidebar from '../chat/sidebar/Sidebar.vue';
 import ChatView from '../chat/ChatView.vue';
 import SettingsDialog from './SettingsDialog.vue';
+import NotificationPrompt from './NotificationPrompt.vue';
 import { FileViewer, LAZY, warmUp } from './lazy.ts';
 import { useViewer } from '../stores/viewer.ts';
 import { useLive } from '../stores/live.ts';
 import { useReadAloud } from '../stores/read_aloud.ts';
+import { onNotificationChat, syncPush } from '../core/push.ts';
 
 const session = useSession();
 const config = useConfig();
@@ -32,6 +34,7 @@ const viewer = useViewer();
 watch(() => chat.chatId, () => { if (viewer.docked) viewer.close(); readAloud.stop(); });
 watch(() => config.cfg, () => { if (session.can(FEATURE.READ_ALOUD)) readAloud.init(); });
 let roomObserver: ResizeObserver | undefined;
+let stopNotifications: (() => void) | undefined;
 
 // What themes may read (web/public/themes/README.md): the app's state as
 // attributes on <html>, never its internals.
@@ -62,6 +65,8 @@ onMounted(() => {
   live.init();
   chat.start();
   useChats().load();
+  stopNotifications = onNotificationChat((id) => { if (panels.closeAll()) chat.openChat(id); });
+  void syncPush().catch(() => { /* tried again on the next start */ });
   // The theme the server says, over the one App painted from last visit.
   useTheme().load();
   // Tools render read-only for non-admins, so they wait on the config.
@@ -82,7 +87,7 @@ onMounted(() => {
   // The pages behind the chat are fetched once the browser is idle, so their first open is instant.
   warmUp([...panels.sections.map((s) => s.panel), PANEL.FILES, PANEL.MCP]);
 });
-onBeforeUnmount(() => { readAloud.stop(); document.removeEventListener('keydown', onKey); roomObserver?.disconnect(); });
+onBeforeUnmount(() => { stopNotifications?.(); readAloud.stop();document.removeEventListener('keydown', onKey); roomObserver?.disconnect(); });
 </script>
 
 <template>
@@ -104,5 +109,6 @@ onBeforeUnmount(() => { readAloud.stop(); document.removeEventListener('keydown'
     </main>
     <Transition name="source-pane"><FileViewer v-if="viewer.current" /></Transition>
     <SettingsDialog />
+    <NotificationPrompt />
   </div>
 </template>

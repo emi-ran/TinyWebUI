@@ -51,7 +51,7 @@ All SQL is in `server/store/`, one file per area: chats, projects, files, messag
 usage, automations, users. An area that needs another's data calls that area,
 never its tables. Configuration lives in files rather than the database:
 `tinywebui.config.json` for the deployment's shape, and the owner-only
-`tinywebui.secrets.json` for keys.
+`tinywebui.secrets.json` for keys. Web Push subscriptions live in SQLite, scoped to their owner; generated VAPID keys live in the secrets file. Neither is part of a person's JSON export. The encrypted full-installation backup includes both the database subscriptions and the secrets file, so restored devices retain their subscriptions. Push endpoints must resolve exclusively to public HTTPS addresses, checked again on connection; each user may register up to 20 devices.
 
 The store can make a consistent SQLite snapshot while the database is open.
 The full-installation backup and restore routes are available to administrators;

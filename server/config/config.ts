@@ -610,6 +610,13 @@ export function createConfigSource(opts: ConfigOptions = {}) {
      * A served MCP server's stored secret (mcp_serve.ts), generated on first
      * use and kept in the secrets file, so it survives restarts.
      */
+    vapidKeys: (generate: () => { publicKey: string; privateKey: string }) => {
+      const secrets = readSecrets();
+      if (secrets.vapid?.publicKey && secrets.vapid?.privateKey) return secrets.vapid;
+      const vapid = generate();
+      writeSecrets({ ...secrets, vapid });
+      return vapid;
+    },
     mcpSecret: (server: string, name: string): string => {
       const secrets = readSecrets();
       const stored = secrets.mcp?.[server]?.[name];

@@ -42,6 +42,7 @@ export const api = {
   put: <T = Json>(url: string, body?: unknown, opts?: Opts) => request<T>('PUT', url, body, opts),
   patch: <T = Json>(url: string, body?: unknown, opts?: Opts) => request<T>('PATCH', url, body, opts),
   del: <T = Json>(url: string, opts?: Opts) => request<T>('DELETE', url, undefined, opts),
+  delWith: <T = Json>(url: string, body: unknown) => request<T>('DELETE', url, body),
   async fullBackup(password: string, includeFiles = true): Promise<void> {
     const picker = (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
     const handle = picker ? await picker.call(window, { suggestedName: 'tinywebui-full-backup.zip',

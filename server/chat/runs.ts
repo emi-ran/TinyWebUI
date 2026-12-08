@@ -81,6 +81,7 @@ export interface RunsApp {
   hub: McpHub;
   retrieval: Retrieval;
   onRunIdle(chatId: string): void;
+  notifyPush?(chat: ChatRow, result: string, ok: boolean): Promise<void>;
 }
 
 export type Runs = ReturnType<typeof createRuns>;
@@ -269,6 +270,11 @@ export function createRuns(app: RunsApp) {
         if (next) {
           emit({ type: EVENT.NEXT_RUN });
           start({ chat, tools, model, lead: next.content, leadImages: next.images, instructions, thinking, role });
+        }
+        if (!next && !unattended && !chat.temporary && !run.ac.signal.aborted && app.notifyPush) {
+          const result = store.messages.list(chat.id).slice(run.baseCount).filter((m) => m.role === 'assistant').at(-1)?.content || '';
+          const current = store.chats.byId(chat.id);
+          if (current) void Promise.resolve().then(() => app.notifyPush!(current, result, ok)).catch(() => titleLog.warn('push notification failed'));
         }
         try { onFinish?.({
           ok,

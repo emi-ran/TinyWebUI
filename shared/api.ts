@@ -543,3 +543,8 @@ export interface FullRestoreStatus {
 }
 export interface FullRestoreQueued { pending: true; date: string; includesFiles: boolean }
 export interface FullRestoreCancelled { cancelled: boolean }
+
+export interface PushPublicKeyReply { publicKey: string }
+export interface PushSubscriptionRequest { endpoint: string; keys: { p256dh: string; auth: string } }
+export interface PushUnsubscribeRequest { endpoint: string }
+export interface PushPayload { title: string; body: string; chatId: string }

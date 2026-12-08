@@ -385,7 +385,7 @@ const SUPERSEDE_CLEANUP = `
  * database. Stored in SQLite's user_version, so deployments can see where a
  * file stands and run migrations deliberately (`tinywebui migrate`).
  */
-export const SCHEMA_VERSION = 25;
+export const SCHEMA_VERSION = 26;
 
 /**
  * Adds a column if it isn't already there. `CREATE TABLE IF NOT EXISTS` is a
@@ -585,6 +585,10 @@ export function migrate(db: DatabaseSync, { fresh }: { fresh: boolean }): void {
     key     TEXT NOT NULL,
     value   TEXT,
     PRIMARY KEY (user_id, key)
+  )`);
+  db.exec(`CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL, auth TEXT NOT NULL
   )`);
   // `messages` may already exist from before these columns did --
   // CREATE TABLE IF NOT EXISTS above is a no-op against a live table, so

@@ -26,12 +26,15 @@ import { automationToolDef, manageAutomation } from './automations/automation.ts
 import { overrideFor } from './config/approval.ts';
 import { Retrieval } from './retrieval/retrieval.ts';
 import { createRemoteEmbedder, type Embedder } from './retrieval/embedding.ts';
+import type { ChatRow } from './store/chats.ts';
 import { createRuns, type Runs } from './chat/runs.ts';
 import { createScheduler, type Scheduler } from './automations/scheduler.ts';
 import type { UserRole } from './store/users.ts';
 import type { ToolDef } from './harness/types.ts';
 import type { Route, RouteDeps, ToolsView } from './routes/types.ts';
 import type { ConfigReply } from '../shared/api.ts';
+import { pushRoutes } from './routes/push.ts';
+import { sendPush } from './push.ts';
 import { authRoutes } from './routes/auth.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { mcpRoutes } from './routes/mcp.ts';
@@ -68,6 +71,7 @@ const log = logger('server');
 /** What every part of the server shares; see `app` in start(). */
 export interface App {
   liveCalls: LiveCalls;
+  notifyPush(chat: ChatRow, result: string, ok: boolean): Promise<void>;
   version: string;
   source: ConfigSource;
   restoreValidation: { options: ConfigOptions; host: string };
@@ -133,7 +137,7 @@ function routeTable(app: App): Route[] {
     toolsFor: (features) => app.toolsFor(features), toolsView: (features) => app.toolsView(features), configFor: (auth) => app.configFor(auth)
   };
   return [
-    ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...fileRoutes(deps), ...filePageRoutes(deps), ...libraryRoutes(deps),
+    ...pushRoutes(deps), ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...fileRoutes(deps), ...filePageRoutes(deps), ...libraryRoutes(deps),
     ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...ttsRoutes(() => app.cfg), ...liveRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
     ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps)
   ];
@@ -239,6 +243,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
    */
   const app = {
     version: VERSION,
+    notifyPush: (chat, result, ok) => sendPush(store, source, chat, result, ok),
     source,
     restoreValidation: { options: sourceOpts, host },
     store,

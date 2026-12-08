@@ -7,6 +7,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api } from '../core/api.ts';
+import { disablePush } from '../core/push.ts';
 import { FEATURE, type Feature } from '../../../shared/features.ts';
 
 export type Me = {
@@ -63,6 +64,8 @@ export const useSession = defineStore('session', () => {
 
   async function logout() {
     dispatchEvent(new Event('tinywebui:logout'));
+    // The next person on this browser must not get this one's answers.
+    await disablePush().catch(() => { /* the browser's end is already gone */ });
     try { await api.post('/api/auth/logout'); } catch { /* going anyway */ }
     // Behind a gateway, the gateway owns the session; ending it is its job.
     if (me.value.logoutUrl) location.href = me.value.logoutUrl;

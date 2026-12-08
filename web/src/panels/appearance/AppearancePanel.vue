@@ -5,6 +5,7 @@ import { useTheme } from '../../stores/theme.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
 import AppearanceSection from './AppearanceSection.vue';
+import NotificationsSection from './NotificationsSection.vue';
 
 const theme = useTheme();
 const shown = computed(() => Boolean(theme.server && (theme.server.canChoose || (theme.server.multiUser && theme.server.canShare))));
@@ -19,6 +20,7 @@ const { isOpen } = usePanel(PANEL.APPEARANCE, { onOpen: () => theme.load() });
     <div class="settings-content">
       <AppearanceSection />
       <p v-if="!shown" class="empty">Your administrator sets the theme.</p>
+      <NotificationsSection />
     </div>
   </section>
 </template>

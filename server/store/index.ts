@@ -10,6 +10,7 @@ import { DocumentStore } from './documents.ts';
 import { EmbeddingStore } from './embeddings.ts';
 import { TurnStore } from './turns.ts';
 import { SearchStore } from './search.ts';
+import { PushStore } from './push.ts';
 import { UserStore } from './users.ts';
 import { ThemeStore } from './themes.ts';
 import { MemoryStore } from './memory.ts';
@@ -73,6 +74,7 @@ export class Store {
   usage: UsageStore;
   search: SearchStore;
   users: UserStore;
+  push: PushStore;
   themes: ThemeStore;
   memories: MemoryStore;
   files: FileStore;
@@ -112,6 +114,7 @@ export class Store {
     this.usage = new UsageStore(db);
     this.search = new SearchStore(db);
     this.users = new UserStore(db);
+    this.push = new PushStore(db);
     this.themes = new ThemeStore(db);
     this.memories = new MemoryStore(db, profileMemoryLimit);
     this.files = new FileStore(db, (id, userId) => this.projects.get(id, userId) !== null, this.embeddings, this.documents, this.messages);
