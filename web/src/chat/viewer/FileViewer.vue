@@ -11,7 +11,7 @@ import type { FilePagesReply, FilePageTextReply } from '../../../../shared/api.t
 import { api } from '../../core/api.ts';
 import { dataUrlBlob, downloadBytes, imageFileName } from '../../core/file_processing_logic.ts';
 import { FEATURE } from '../../../../shared/features.ts';
-import { useAttachments } from '../../stores/attachments.ts';
+import { stagedName, useAttachments } from '../../stores/attachments.ts';
 import { useChat } from '../../stores/chat.ts';
 import { useSession } from '../../stores/session.ts';
 import { useViewer, type ViewItem } from '../../stores/viewer.ts';
@@ -79,12 +79,24 @@ function dismiss() {
   else viewer.close();
 }
 
-function saveEdit(picture: Blob) {
+/** Saved into the box, and shown here in place of the old one, so the next tool works on it. */
+async function saveEdit(picture: Blob) {
+  if (working.value) return;
   const file = new File([picture], editName(), { type: 'image/png' });
   const from = edit.value;
-  const problem = from?.key ? attachments.replace(from.key, file, from.lane) : attachments.stage(file);
-  if (problem) editError.value = problem;
-  else viewer.close();
+  const lane = from?.lane ?? 'compose';
+  const box = () => (lane === 'edit' ? attachments.editing : attachments.pending);
+  const had = new Set(box().map((a) => a.key));
+  const problem = from?.key && had.has(from.key) ? attachments.replace(from.key, file, lane) : attachments.stage(file, lane);
+  const added = box().find((a) => !had.has(a.key));
+  if (problem || !added) { editError.value = problem ?? "Couldn't save the picture."; return; }
+  const opened = item.value;
+  working.value = true;
+  await added.ready;
+  working.value = false;
+  if (viewer.current !== opened) return;
+  if (!added.normalized) { editError.value = added.error || "Couldn't save the picture."; return; }
+  viewer.items.splice(viewer.index, 1, { kind: 'image', name: stagedName(added), src: `data:${added.normalized.mime};base64,${added.normalized.data}`, edit: { key: added.key, lane } });
 }
 
 async function ask(prompt: string, pictures: Blob[]) {

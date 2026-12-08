@@ -71,6 +71,19 @@ function redo() {
   marks.value = next;
 }
 
+// Ctrl/Cmd+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes; a text box keeps its own.
+function onShortcut(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || live.value) return;
+  const key = e.key.toLowerCase();
+  if (key !== 'z' && key !== 'y') return;
+  if ((e.target as Element).matches?.('input:not([type="range"], [type="color"]), textarea')) return;
+  e.preventDefault();
+  if (key === 'y' || e.shiftKey) redo();
+  else undo();
+}
+onMounted(() => window.addEventListener('keydown', onShortcut));
+onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut));
+
 const canvas = ref<HTMLCanvasElement>();
 watch([shown, size], () => {
   const el = canvas.value;
