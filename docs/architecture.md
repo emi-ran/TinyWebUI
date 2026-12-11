@@ -322,7 +322,7 @@ not part of `npm test`; run it before shipping a change to the page.
   reads the same on every page.
 - **One file viewer:** images and files open over the app (`FileViewer`,
   driven by `stores/viewer.ts`), never in a new tab:
-  - an image at full size; one from a chat or a message box also offers
+  - an image scaled down as needed to fit between the header and tools without cropping; one from a chat or a message box also offers
     editing (`ImageEditor`, `core/image_edit.ts`). Markup and Crop draw a new
     picture in the browser and stage it. Remove BG, Erase and Comment send a
     message to the model with the picture (Erase and Comment add a marked copy,
