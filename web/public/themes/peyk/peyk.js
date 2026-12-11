@@ -285,7 +285,7 @@ export function mount() {
     setup(ctx) {
       const small = ctx.w < 720;
       sprites = buildSprites(ctx.pal);
-      const n = Math.min(MAX_STARS, Math.round((ctx.w * ctx.h) / 6500 * (small ? 0.55 : 1)));
+      const n = Math.min(MAX_STARS, Math.round((ctx.w * ctx.h) / 8500 * (small ? 0.4 : 1)));
       if (stars.length !== n) stars = seedStars(n);
       brightStars = stars.filter((s) => s.bright);
       if (!specks.length) specks = seedSpecks(ctx, small);
@@ -314,7 +314,32 @@ export function mount() {
       paintForeground(ctx);
     },
   });
+  // Some mobile browsers resize only the visual viewport. Never persist
+  // keyboard geometry across zoom, a layout resize or a theme change.
+  const viewport = window.visualViewport;
+  const style = document.documentElement.style;
+  function clearViewport() {
+    for (const key of ['height', 'top', 'bottom']) style.removeProperty('--peyk-' + key);
+  }
+  function fitViewport() {
+    if (!viewport || viewport.scale !== 1 || viewport.height >= innerHeight - 1) {
+      clearViewport();
+      return;
+    }
+    const top = Math.max(0, viewport.offsetTop);
+    style.setProperty('--peyk-height', viewport.height + 'px');
+    style.setProperty('--peyk-top', top + 'px');
+    style.setProperty('--peyk-bottom', (top + viewport.height) + 'px');
+  }
+  viewport?.addEventListener('resize', fitViewport);
+  viewport?.addEventListener('scroll', fitViewport);
+  window.addEventListener('resize', fitViewport);
+  fitViewport();
   return () => {
+    viewport?.removeEventListener('resize', fitViewport);
+    viewport?.removeEventListener('scroll', fitViewport);
+    window.removeEventListener('resize', fitViewport);
+    clearViewport();
     unmount();
     setLanded(false);
   };
@@ -387,9 +412,8 @@ export function mount() {
 
     // In the margin beside the transcript, at a fixed height.
     const tr = ctx.anchor('transcript');
-    if (tr && W - tr.right > 60) return { x: tr.right + (W - tr.right) / 2, y: 96 };
-    // No margin (a phone): just above the composer's right end, clear of the
-    // question bubbles that sit against the top right.
+    if (tr && W - tr.right > 60) return { x: tr.right + (W - tr.right) / 2, y: 96, margin: true };
+    // Without a margin, fade the craft out towards the composer.
     if (cr) return { x: cr.right - 26 * k, y: cr.top - 26 * k };
     return { x: W - 26 * k - 4, y: 34 };
   }
@@ -453,6 +477,7 @@ export function mount() {
     const dock = call ? null : dockSpot(ctx);
     const home = call || dock || craftHome(ctx);
     const snap = ctx.reduced || !c.init;
+    const hide = !call && !dock && !home.margin;
 
     // Lifting off the greeting: a small hop up and back, so it leaves rather than slides.
     if (!snap && c.docked && !dock && !call) {
@@ -509,12 +534,12 @@ export function mount() {
       c.q = qTo;
       c.m = mTo;
       c.k = kTo;
-      c.a = call ? 0 : 1;
+      c.a = call || hide ? 0 : 1;
     } else {
       c.q += (qTo - c.q) * ease(call ? 9 : 4, dt);
       c.m += (mTo - c.m) * ease(dock ? 5 : 3, dt);
       c.k += (kTo - c.k) * ease(call ? 6 : 3.5, dt);
-      c.a += ((landed ? 0 : 1) - c.a) * ease(landed ? 7 : 9, dt);
+      c.a += ((landed || hide ? 0 : 1) - c.a) * ease(landed ? 7 : 9, dt);
     }
 
     const drift = craftDrift(ctx, dt);

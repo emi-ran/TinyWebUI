@@ -224,6 +224,11 @@ already there is skipped, so importing the same file twice changes nothing.
 
 ## Page design
 
+The Peyk theme keeps the satellite in the transcript margin and fades it out
+when there is no room. While the message field has focus, the page follows
+the visible keyboard boundary on browsers that only resize the visual viewport.
+Layout-resizing browsers use the normal dynamic viewport height.
+
 The page is a working tool, so it is laid out for finding a setting and
 reading a number, not for looking busy.
 

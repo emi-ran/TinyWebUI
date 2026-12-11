@@ -12,13 +12,13 @@
 :root[data-theme="peyk"] {
   color-scheme: dark;
 
-  --bg: #0d0c14;
-  --panel: #14121d;
-  --raise: #1c1928;
-  --line: #2e293d;
-  --fg: #f2eef0;
-  --muted: #b0a8bd;
-  --faint: #8b8399;
+  --bg: #0d101a;
+  --panel: #141824;
+  --raise: #1d2232;
+  --line: #30384c;
+  --fg: #f1f3fa;
+  --muted: #b6bfd3;
+  --faint: #939eb7;
   --accent: #ff8a5c;
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --tool: #8fd8e8;
@@ -36,17 +36,17 @@
   --peyk-planet: #17121f;
 
   /* The question bubble: violet, a step above the raised surfaces. */
-  --peyk-violet: #2a2343;
-  --peyk-violet-line: #41386a;
+  --peyk-violet: #262b46;
+  --peyk-violet-line: #383f62;
 
   /* How solid the reading surfaces sit over the sky. */
-  --peyk-scrim: 70%;
+  --peyk-scrim: 84%;
 
   /* Local faces only: a theme cannot load fonts. */
   --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Code", SFMono-Regular, Menlo, monospace;
 
-  --r-composer: 28px;
+  --r-composer: 22px;
 
   /* The app's dark-mode figure filter, for a theme that is dark either way. */
   --figure-filter: invert(.9) hue-rotate(180deg);
@@ -64,21 +64,51 @@
    so text never sits directly over a star while the margins stay open. */
 :root[data-theme="peyk"] #log .wrap {
   background: color-mix(in srgb, var(--bg) var(--peyk-scrim), transparent);
-  backdrop-filter: blur(4px);
   border-radius: var(--r-lg);
   padding: .5rem .875rem;
 }
 
 /* The sidebar is a translucent panel; the phone drawer is nearly solid. */
 :root[data-theme="peyk"] #side {
-  background: color-mix(in srgb, var(--panel) 86%, transparent);
-  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--panel) 95%, transparent);
   border-right-color: color-mix(in srgb, var(--line) 80%, transparent);
 }
 @media (max-width: 720px) {
   :root[data-theme="peyk"] #side {
     background: color-mix(in srgb, var(--panel) 97%, transparent);
-    backdrop-filter: blur(10px);
+  }
+}
+
+/* Keep the title legible against the sky. */
+:root[data-theme="peyk"] .chat-head {
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+:root[data-theme="peyk"] #log .md p { line-height: 1.7; }
+
+@media (max-width: 720px) {
+  :root[data-theme="peyk"] { --r-composer: 18px; }
+  :root[data-theme="peyk"] #log { padding-inline: .5rem; }
+  :root[data-theme="peyk"] #log .wrap { padding: .5rem .375rem; }
+  :root[data-theme="peyk"] #hello h2 { font-size: 1.5rem; }
+}
+
+/* A visual-only keyboard can pan the page as well as shorten it. */
+:root[data-theme="peyk"] body:has(#input:focus) {
+  height: min(100dvh, var(--peyk-bottom, 100dvh));
+  padding-top: max(env(safe-area-inset-top), var(--peyk-top, 0px));
+}
+@media (any-pointer: coarse) {
+  :root[data-theme="peyk"] #input {
+    font-size: max(16px, var(--fs-body));
+    max-height: min(13rem, calc(var(--peyk-height, 100dvh) * .3));
+  }
+  :root[data-theme="peyk"] main.empty-chat:has(#input:focus) {
+    container-type: size;
+    padding-bottom: 0;
+  }
+  @container (max-height: 24rem) {
+    :root[data-theme="peyk"] main.empty-chat:has(#input:focus) #hello { display: none; }
   }
 }
 
@@ -115,6 +145,7 @@
 
 /* Links are ice, underlined softly. */
 :root[data-theme="peyk"] .md a {
+  overflow-wrap: anywhere;
   color: var(--peyk-ice);
   text-decoration-color: color-mix(in srgb, var(--peyk-ice) 45%, transparent);
   text-underline-offset: .15em;
@@ -154,8 +185,8 @@
 
 /* The active chat: coral-tinted, with the list's own corners. */
 :root[data-theme="peyk"] .chat-item.active {
-  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--panel));
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 /* ------------------------------------------------------------ controls */
@@ -174,12 +205,12 @@
    border and a soft faint ring. The inner field draws nothing of its own. */
 :root[data-theme="peyk"] .composer {
   border-radius: var(--r-composer);
-  border-color: var(--line);
+  background: var(--raise);
+  border-color: color-mix(in srgb, var(--muted) 28%, var(--panel));
 }
 :root[data-theme="peyk"] .composer:focus-within {
   border-color: color-mix(in srgb, var(--focus) 75%, transparent);
-  box-shadow: 0 6px 24px -12px color-mix(in srgb, var(--fg) 35%, transparent),
-              0 0 0 3px color-mix(in srgb, var(--focus) 12%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 12%, transparent);
 }
 :root[data-theme="peyk"] .composer-input,
 :root[data-theme="peyk"] .composer-input:focus,
