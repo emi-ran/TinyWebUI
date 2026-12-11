@@ -229,6 +229,13 @@ when there is no room. While the message field has focus, the page follows
 the visible keyboard boundary on browsers that only resize the visual viewport.
 Layout-resizing browsers use the normal dynamic viewport height.
 
+On touch devices the composer and question editor use a rich editable surface.
+Image files from paste or beforeinput and local images inserted by the keyboard
+join the same attachment queue. The app never reads the clipboard in the
+background. Android keyboard insertion requires browser IME media support;
+the browser's Paste command may deliver only text. Images withheld by the
+browser or keyboard cannot be staged by the page.
+
 The page is a working tool, so it is laid out for finding a setting and
 reading a number, not for looking busy.
 
@@ -327,7 +334,10 @@ not part of `npm test`; run it before shipping a change to the page.
   reads the same on every page.
 - **One file viewer:** images and files open over the app (`FileViewer`,
   driven by `stores/viewer.ts`), never in a new tab:
-  - an image scaled down as needed to fit between the header and tools without cropping; one from a chat or a message box also offers
+  - an image fitted between the header and tools without cropping. Click for
+    2x zoom, move the mouse to explore and click again to fit. On touchscreens
+    pinch around the midpoint of two fingers (1x to 5x) and drag to pan.
+    An image from a chat or a message box also offers
     editing (`ImageEditor`, `core/image_edit.ts`). Markup and Crop draw a new
     picture in the browser and stage it. Remove BG, Erase and Comment send a
     message to the model with the picture (Erase and Comment add a marked copy,

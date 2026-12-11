@@ -18,6 +18,7 @@ import { useViewer, type ViewItem } from '../../stores/viewer.ts';
 import Icon from '../../ui/Icon.vue';
 import Modal from '../../ui/Modal.vue';
 import Markdown from '../Markdown.vue';
+import ZoomImage from './ZoomImage.vue';
 import ImageEditor, { type EditMode } from './ImageEditor.vue';
 
 const viewer = useViewer();
@@ -322,10 +323,10 @@ function onClick(e: MouseEvent) {
       </div>
       <p v-if="editError" class="edit-error" role="alert">{{ editError }}</p>
       <ImageEditor v-if="editing" :key="`${editing}:${download}`" :src="download" :mode="editing" :working="working" @save="saveEdit" @ask="ask" @cancel="dismiss" />
+      <ZoomImage v-else-if="item.kind === 'image'" :key="viewer.index" :src="item.src" :name="item.name" />
       <!-- Hidden, not removed, behind the text: the PDF keeps its place. -->
-      <div v-show="!showText && !editing" class="viewer-body" :class="`is-${mode}`">
-        <img v-if="mode === 'image' && item.kind === 'image'" :class="{ 'is-figure': item.src.startsWith('data:image/svg+xml') }" :src="item.src" :alt="item.name">
-        <p v-else-if="error || (notPdf && textError)" class="viewer-msg" role="alert">{{ error || textError }}</p>
+      <div v-else v-show="!showText" class="viewer-body" :class="`is-${mode}`">
+        <p v-if="error || (notPdf && textError)" class="viewer-msg" role="alert">{{ error || textError }}</p>
         <p v-else-if="loading || (notPdf && textLoading)" class="viewer-msg">Loading…</p>
         <iframe v-else-if="mode === 'pdf'" :key="viewer.page" :src="viewer.page ? `${pdfUrl}#page=${viewer.page}&navpanes=0&view=FitH` : pdfUrl" :title="displayName" />
         <template v-else>
