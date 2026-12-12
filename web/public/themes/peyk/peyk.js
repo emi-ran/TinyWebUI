@@ -27,6 +27,7 @@ import { createScene } from '../drivers/scene-kit.js';
 // this), so the two are never on screen apart.
 function setLanded(on) {
   const root = document.documentElement.dataset;
+  if (on === (root.peykLanded === 'true')) return;
   if (on) root.peykLanded = 'true';
   else delete root.peykLanded;
 }
@@ -170,38 +171,36 @@ function seedSpecks(ctx, small) {
   }));
 }
 
-function seedOrbits(ctx, small) {
+function sizeOrbits(ctx, small, orbits) {
   const base = Math.min(ctx.w, ctx.h) * (small ? 0.62 : 1);
   const cx = ctx.w * 0.72;
   const cy = ctx.h * 0.3;
-  return [0, 1, 2].map((i) => {
-    const rx = base * (0.28 + i * 0.16);
-    const lean = -0.55 + i * 0.5 + rand(-0.08, 0.08);
-    return {
-      cx, cy, rx,
-      ry: rx * rand(0.28, 0.4),
-      lean,
-      tilt: lean,
+  for (let i = 0; i < 3; i++) {
+    const o = orbits[i] ??= {
+      lean: -0.55 + i * 0.5 + rand(-0.08, 0.08),
+      ratio: rand(0.28, 0.4),
       a: rand(0.1, 0.2),
       speed: rand(0.05, 0.09) * (Math.random() < 0.5 ? -1 : 1),
       ph: rand(0, TAU),
     };
-  });
+    o.cx = cx;
+    o.cy = cy;
+    o.rx = base * (0.28 + i * 0.16);
+    o.ry = o.rx * o.ratio;
+  }
 }
 
 function orbitPoint(o, th) {
   const x = Math.cos(th) * o.rx;
   const y = Math.sin(th) * o.ry;
-  const c = Math.cos(o.tilt);
-  const s = Math.sin(o.tilt);
+  const c = o.cosTilt;
+  const s = o.sinTilt;
   return { x: o.cx + x * c - y * s, y: o.cy + x * s + y * c };
 }
 
-function strokeArc(c, x, y, r, lw, alpha) {
+function strokeRim(c, lw, alpha) {
   c.globalAlpha = alpha;
   c.lineWidth = lw;
-  c.beginPath();
-  c.arc(x, y, r, 0, TAU);
   c.stroke();
 }
 
@@ -215,17 +214,21 @@ function drawGlint(c, sprite, x, y, size, alpha) {
 
 export function mount() {
   let sprites = null;
+  let spritePalette = '';
+  const starPool = [];
   let stars = [];
   let brightStars = [];
   let specks = [];
   let flare = null;
   let flareIn = rand(5, 9);
   let planet = null;
-  let orbits = [];
+  const orbits = [];
   let craftScale = 1;
   let meteor = null;
   let meteorIn = rand(3, 8);
   let glints = [];
+  let clearAll = false;
+  let previousHalo = null;
   let glintIn = 4;
 
   const par = { x: 0, y: 0 };
@@ -279,19 +282,25 @@ export function mount() {
       planet: '#17121f',
     },
 
-    /* Mount, resize and palette change all come through here. Sprites are
-       rebuilt for the current palette; the starfield is kept unless its count
-       has to change, so a resize does not reshuffle the sky. */
+    // Keyboard animation resizes the viewport repeatedly. Preserve the sky's
+    // random positions and orbit phases, including stars that come back.
     setup(ctx) {
       const small = ctx.w < 720;
-      sprites = buildSprites(ctx.pal);
+      const palette = [ctx.pal.star, ctx.pal.ice, ctx.pal.coral].join('|');
+      if (palette !== spritePalette) {
+        sprites = buildSprites(ctx.pal);
+        spritePalette = palette;
+      }
       const n = Math.min(MAX_STARS, Math.round((ctx.w * ctx.h) / 8500 * (small ? 0.4 : 1)));
-      if (stars.length !== n) stars = seedStars(n);
-      brightStars = stars.filter((s) => s.bright);
+      if (stars.length !== n) {
+        if (starPool.length < n) starPool.push(...seedStars(n - starPool.length));
+        stars = starPool.slice(0, n);
+        brightStars = stars.filter((s) => s.bright);
+      }
       if (!specks.length) specks = seedSpecks(ctx, small);
       const R = Math.max(ctx.w * 0.9, 480);
       planet = { cx: ctx.w * 0.5, cy: ctx.h * 0.88 + R, R };
-      orbits = seedOrbits(ctx, small);
+      sizeOrbits(ctx, small, orbits);
       craftScale = small ? 0.72 : 1;
     },
 
@@ -687,9 +696,9 @@ export function mount() {
       bx.arc(planet.cx, planet.cy, planet.R, 0, TAU);
       bx.fill();
       bx.strokeStyle = pal.coral;
-      strokeArc(bx, planet.cx, planet.cy, planet.R, 10, 0.08);
-      strokeArc(bx, planet.cx, planet.cy, planet.R, 3, 0.2);
-      strokeArc(bx, planet.cx, planet.cy, planet.R, 1, 0.8);
+      strokeRim(bx, 10, 0.08);
+      strokeRim(bx, 3, 0.2);
+      strokeRim(bx, 1, 0.8);
     }
 
     // Orbits, each with a satellite and a fading trail. The far half is dimmer.
@@ -697,6 +706,8 @@ export function mount() {
     for (const o of orbits) {
       // Each orbit rocks very slowly about its own tilt.
       o.tilt = o.lean + Math.sin(clock * 0.07 + o.ph) * 0.09;
+      o.cosTilt = Math.cos(o.tilt);
+      o.sinTilt = Math.sin(o.tilt);
       bx.lineWidth = 1;
       bx.globalAlpha = o.a;
       bx.beginPath();
@@ -761,7 +772,19 @@ export function mount() {
     const fg = ctx.layer('fg');
     if (!fg || !sprites) return;
     const pal = ctx.pal;
-    ctx.clear('fg');
+    // Clear the previous drawing, including the last frame of a fade.
+    // Trails and word glints can extend well beyond the halo.
+    if (clearAll) ctx.clear('fg');
+    else if (previousHalo) {
+      const { x, y, r } = previousHalo;
+      fg.clearRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    const visible = craft.init && craft.a >= 0.01;
+    clearAll = glints.length > 0 || (visible && craft.speed > 12);
+    previousHalo = visible && !clearAll
+      ? { x: craft.fx, y: craft.fy, r: Math.ceil(45 * craft.k) + 2 }
+      : null;
+    if (!visible && !glints.length) return;
 
     // A word glint: small, and gone within a second.
     for (const g of glints) {
@@ -805,7 +828,7 @@ export function mount() {
 
     // Soft pre-rendered coral halo behind the whole craft; as the logo it
     // breathes up once a float, the glint the static mark used to have.
-    const halo = R * (90 / CRAFT_R);
+    const halo = 90 * k;
     const q = c.q;
     const ink = c.ink || pal.star;
     fg.globalAlpha = (0.35 - 0.12 * m + 0.4 * c.spark) * A * (1 - q);

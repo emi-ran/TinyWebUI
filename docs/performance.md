@@ -2,6 +2,20 @@
 
 What the page costs a browser. The latest measurement comes first; the one below it is the baseline from the move to Vue 3 + Vite. A change to how the transcript renders or streams is worth measuring again the same way.
 
+## 2026-12-12 · Peyk scene
+
+Measured the built site in headless Chrome on a seeded long chat at widths
+390 and 1280. Eight viewport height changes (700, 600, 500, 420, 500, 600,
+700, 844) created 48 temporary canvases after initial paint on 7fa0d3e and
+zero with the palette cache. Resizing reuses orbit phases and a pool of
+stars so keyboard transitions no longer randomize the scene.
+
+For 36 animation frames scrolling by six CSS pixels each, the phone layout
+issued 36 canvas clears instead of 72. The desktop still issued 72, but
+during a slow hover only the previous halo bounds need clearing on the
+foreground. A trail or word glint still triggers a full foreground clear.
+These counts measure drawing work, not frame rate or physical phone latency.
+
 ## 2026-11-26: study blocks and math
 
 Compared the page before study blocks with the current page on Windows, using headless Chromium 158. Both builds used the same current dependencies and other working-tree changes. The baseline used the `HEAD` versions of the six page files changed for the study renderer; the current build used the working tree. This isolates those page changes but is not a comparison of two complete commits.
