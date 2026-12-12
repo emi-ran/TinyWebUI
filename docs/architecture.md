@@ -307,6 +307,13 @@ So there are two kinds of size rule, and each has its own tool:
 A size container is also the frame for anything fixed inside it, so the phone
 menu sheet renders under `body` (a Vue `Teleport` in `ui/Popover.vue`).
 
+On phones a grouped section picker replaces the settings rail. Narrow
+settings panels put memory actions below the text and show model usage
+as labelled figures instead of squeezing the desktop table.
+
+On touchscreens, the project count and options button stay together at the
+right edge of the sidebar row, including while its menu is open.
+
 Every menu is the one `Popover`. It measures the room it has against the
 window and against any box around it that clips or scrolls (the sidebar's
 list, the transcript), opens on the side with room, caps its height and

@@ -1,0 +1,10 @@
+.gradle/
+**/build/
+local.properties
+google-services.json
+.idea/
+*.iml
+
+*.jks
+*.keystore
+*firebase-adminsdk*.json

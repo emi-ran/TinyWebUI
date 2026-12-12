@@ -5,7 +5,7 @@
  * "Don't ask again" was ticked with "Not now".
  */
 import { ref, watch } from 'vue';
-import { enablePush, pushSupported } from '../core/push.ts';
+import { enablePush, browserPush } from '../core/push.ts';
 import { useChat } from '../stores/chat.ts';
 import Modal from '../ui/Modal.vue';
 
@@ -28,7 +28,7 @@ function due(): boolean {
 }
 
 watch(() => chat.busy, (running) => {
-  if (!running || open.value || chat.temporary || !pushSupported || Notification.permission !== 'default' || !due()) return;
+  if (!running || open.value || chat.temporary || !browserPush || Notification.permission !== 'default' || !due()) return;
   never.value = false;
   error.value = '';
   open.value = true;

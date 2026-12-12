@@ -161,3 +161,31 @@ The fingerprint matches step 2. It covers every setting and MCP server; secret v
 - **Voice input:** the browser allows the microphone only on HTTPS or `localhost`, so a VPS deployment needs TLS in front of TinyWebUI before the mic button appears. TinyWebUI sends no `Permissions-Policy` header, so the microphone stays available to its own origin. The transcription key lives in the secrets file, never in `tinywebui.config.json`.
 
 Same config, same image and same data volume produce the same control-plane state after every restart. Admin decisions live in the data volume's config file, and everything else is in the committed files.
+
+## Android answer notifications
+
+Deploy the matching web and server build together with schema 27. Back up
+the database before migration. Android uses Firebase Cloud Messaging HTTP
+v1 separately from browser Web Push. Enable the Cloud Messaging API in the
+Firebase project that owns the Android app. Give a dedicated sender service
+account only the required FCM send permissions. Supply its credentials in one
+of these ways and recreate the server container after changes.
+
+- In Infisical, set `FIREBASE_SERVICE_ACCOUNT_JSON` to the compact, single-line
+  service account JSON. Preserve JSON escapes in the PEM key. Sync it to the
+  Dokploy Compose environment. Both Compose files pass this variable to the
+  server at runtime. The process reads it at startup and removes it from the
+  environment inherited by local MCP tools. Container administrators can still
+  inspect deployment variables.
+- Alternatively, mount the JSON read-only outside the repository and web root
+  and set `GOOGLE_APPLICATION_CREDENTIALS` to its absolute path in the container.
+
+The inline value takes precedence. Without either setting Android delivery is
+disabled. Keep service account credentials out of clients, logs and build contexts.
+
+Authenticated POST and DELETE requests to `/api/push/android` carry
+`{"token":"<registration token>"}`. Do not log request bodies. Multiuser
+tokens are tied to the session and expire with it. Local and trusted-header
+installations rely on the client's explicit unsubscribe. The sender removes
+unregistered tokens. Notifications contain a generic result and chat ID,
+without answer text. Existing Web Push settings and VAPID keys are separate.

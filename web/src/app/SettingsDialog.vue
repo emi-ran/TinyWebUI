@@ -20,6 +20,14 @@ const panels = usePanels();
 const admin = useAdmin();
 const el = ref<HTMLDialogElement>();
 
+async function chooseSection(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const section = panels.sections.find(s => s.panel === select.value);
+  if (section) await panels.openPanel(section.panel);
+  // Unsaved edits can keep the previous panel open.
+  select.value = panels.open ?? '';
+}
+
 function sync(open: PanelName | null) {
   const dlg = el.value;
   if (!dlg) return;
@@ -48,6 +56,11 @@ function onClick(e: MouseEvent) { if (e.target === el.value) panels.closeAll(); 
       <nav class="settings-rail" aria-label="Settings sections">
         <div class="settings-rail-head">
           <h2 id="settingsDialogTitle">Settings</h2>
+          <select class="settings-picker" aria-label="Settings section" :value="panels.open" @change="chooseSection">
+            <optgroup v-for="g in panels.sectionGroups" :key="g.group" :label="g.title">
+              <option v-for="s in g.items" :key="s.panel" :value="s.panel">{{ s.label }}{{ s.panel === PANEL.ADMIN && admin.waiting ? ` (${admin.waiting})` : '' }}</option>
+            </optgroup>
+          </select>
         </div>
         <div class="settings-rail-items">
           <template v-for="g in panels.sectionGroups" :key="g.group">

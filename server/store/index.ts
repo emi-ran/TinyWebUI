@@ -11,6 +11,7 @@ import { EmbeddingStore } from './embeddings.ts';
 import { TurnStore } from './turns.ts';
 import { SearchStore } from './search.ts';
 import { PushStore } from './push.ts';
+import { AndroidPushStore } from './android_push.ts';
 import { UserStore } from './users.ts';
 import { ThemeStore } from './themes.ts';
 import { MemoryStore } from './memory.ts';
@@ -75,6 +76,7 @@ export class Store {
   search: SearchStore;
   users: UserStore;
   push: PushStore;
+  androidPush: AndroidPushStore;
   themes: ThemeStore;
   memories: MemoryStore;
   files: FileStore;
@@ -115,6 +117,7 @@ export class Store {
     this.search = new SearchStore(db);
     this.users = new UserStore(db);
     this.push = new PushStore(db);
+    this.androidPush = new AndroidPushStore(db);
     this.themes = new ThemeStore(db);
     this.memories = new MemoryStore(db, profileMemoryLimit);
     this.files = new FileStore(db, (id, userId) => this.projects.get(id, userId) !== null, this.embeddings, this.documents, this.messages);

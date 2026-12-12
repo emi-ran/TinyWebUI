@@ -609,9 +609,9 @@ const STATES = [
   { name: 'project use file', run: async (page, shape) => { await mockLibrary(page); await projectPage(page, shape); await page.getByRole('tab', { name: 'Files' }).click(); await page.getByRole('button', { name: 'Actions for reading-notes.txt' }).click(); await page.getByRole('button', { name: 'Use in chat' }).click(); await page.waitForFunction(() => document.querySelector('#input')?.value.includes('layout-ready')); if (!(await page.locator('.hello-folder-name').innerText()).includes('Research')) throw new Error('Project file did not start a chat in its project'); return true; } },
   { name: 'settings storage usage', run: async (page, shape) => {
     await page.route('**/api/storage/usage', route => route.fulfill({ json: { totalBytes: 6000, quotaBytes: 10000, r2Configured: true, byKind: [{ kind: 'pdf', localBytes: 2000, localCount: 2, r2Bytes: 4000, r2Count: 1 }] } }));
-    await openSettings(page, shape); await page.locator('#toggle-storage').click(); await page.locator('.storage-kind').first().waitFor(); await page.locator('.storage-kind').first().scrollIntoViewIfNeeded(); return true;
+    await openSettings(page, shape); await selectSection(page, 'toggle-storage'); await page.locator('.storage-kind').first().waitFor(); await page.locator('.storage-kind').first().scrollIntoViewIfNeeded(); return true;
   } },
-  { name: 'settings documents', run: async (page, shape) => { await openSettings(page, shape); await page.locator('#toggle-documents').click(); await page.getByLabel('Reading model').waitFor(); return true; } },
+  { name: 'settings documents', run: async (page, shape) => { await openSettings(page, shape); await selectSection(page, 'toggle-documents'); await page.getByLabel('Reading model').waitFor(); return true; } },
   { name: 'files', run: async (page, shape) => { await openSidebarItem(page, shape, '#toggle-files'); return true; } },
   {
     name: 'file viewer',
@@ -627,6 +627,12 @@ const STATES = [
   // Every settings section, from the dialog's own rail.
   { name: 'settings', many: true }
 ];
+
+async function selectSection(page, id) {
+  const picker = page.locator('#settingsDialog .settings-picker');
+  if (await picker.isVisible()) await picker.selectOption(id.slice('toggle-'.length));
+  else await page.locator('#' + id).click();
+}
 
 async function openSettings(page, shape) {
   await openSidebarItem(page, shape, '#account');
@@ -727,8 +733,8 @@ async function main() {
               await openSettings(page, shape);
               const items = page.locator('#settingsDialog .settings-rail-items .nav-item');
               for (let i = 0; i < await items.count(); i++) {
-                const name = (await items.nth(i).innerText()).trim().replace(/\s+\d+$/, '');
-                await items.nth(i).click();
+                const name = (await items.nth(i).textContent()).trim().replace(/\s+\d+$/, '');
+                await selectSection(page, await items.nth(i).getAttribute('id'));
                 await check(`settings: ${name}`);
               }
               continue;

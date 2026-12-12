@@ -141,6 +141,20 @@ async function remove(memory?: MemoryView) {
 .memory-leave-active { transition: opacity .18s ease; }
 .memory-leave-to { opacity: 0; }
 @keyframes memory-in { from { opacity: 0; transform: translateY(-.25rem); } }
+@container (max-width: 32rem) {
+  .memory-toolbar { margin: .5rem 0 .875rem; }
+  .adm-filters { width: 100%; gap: .25rem; }
+  .adm-filter { flex: 1 0 auto; justify-content: center; gap: .25rem; padding-inline: .375rem; min-height: 2.5rem; }
+  .memory-entry:not(.editing) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center; gap: .375rem .5rem; padding-block: 1rem .5rem;
+  }
+  .memory-text { display: contents; }
+  .memory-text p { grid-column: 1 / -1; font-size: var(--fs-body); line-height: 1.55; }
+  .memory-text small { margin: 0; overflow-wrap: anywhere; }
+  .memory-actions .icon-btn { width: 2.75rem; height: 2.75rem; }
+  .memory-form textarea { font-size: max(16px, var(--fs-body)); }
+}
 @media (prefers-reduced-motion: reduce) {
   .memory-entry, .memory-leave-active { transition: none; }
   .memory-list, .memory-form { animation: none; }

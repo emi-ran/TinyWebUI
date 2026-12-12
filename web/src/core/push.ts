@@ -6,7 +6,35 @@ import { api } from './api.ts';
 
 const SUBSCRIPTIONS = '/api/push/subscriptions';
 
-export const pushSupported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+type AndroidBridge = { postMessage(action: string): void, onmessage: ((event: MessageEvent<string>) => void) | null };
+const android = typeof window === 'undefined' ? undefined : (window as Window & { peykNotifications?: AndroidBridge }).peykNotifications;
+const ANDROID = '/api/push/android';
+const OPT_IN = 'peyk.android.notifications';
+export const browserPush = typeof window !== 'undefined' && !android && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const pushSupported = !!android || browserPush;
+
+// AndroidX exposes the message port only to the configured HTTPS origin.
+// Serialize replies and keep the registration token out of browser storage.
+let pending: Promise<void> = Promise.resolve();
+function native(action: 'enable' | 'status' | 'token'): Promise<string> {
+  const result = pending.then(() => new Promise<string>((resolve, reject) => {
+    if (!android) return reject(new Error('Android notifications unavailable.'));
+    const timeout = setTimeout(() => {
+      android.onmessage = null;
+      reject(new Error('Android notification request timed out.'));
+    }, 60000);
+    android.onmessage = ({ data }) => {
+      clearTimeout(timeout);
+      android.onmessage = null;
+      if (data === 'unavailable') reject(new Error('Could not register this device with Firebase.'));
+      else if (action !== 'status' && data === 'blocked') reject(new Error('Allow notifications for Peyk in Android settings.'));
+      else resolve(data);
+    };
+    android.postMessage(action);
+  }));
+  pending = result.then(() => {}, () => {});
+  return result;
+}
 
 async function current(): Promise<PushSubscription | null> {
   if (!pushSupported) return null;
@@ -15,10 +43,16 @@ async function current(): Promise<PushSubscription | null> {
 }
 
 export async function pushEnabled(): Promise<boolean> {
-  return pushSupported && Notification.permission === 'granted' && (await current()) !== null;
+  if (android) return localStorage.getItem(OPT_IN) === '1' && await native('status') === 'enabled';
+  return browserPush && Notification.permission === 'granted' && (await current()) !== null;
 }
 
 export async function enablePush(): Promise<void> {
+  if (android) {
+    await api.post(ANDROID, { token: await native('enable') });
+    localStorage.setItem(OPT_IN, '1');
+    return;
+  }
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked for this site in the browser settings.');
   await navigator.serviceWorker.register('/sw.js');
   const { pushManager } = await navigator.serviceWorker.ready;
@@ -36,6 +70,12 @@ export async function enablePush(): Promise<void> {
 }
 
 export async function disablePush(): Promise<void> {
+  if (android) {
+    if (!localStorage.getItem(OPT_IN)) return;
+    await api.delWith(ANDROID, { token: await native('token') });
+    localStorage.removeItem(OPT_IN);
+    return;
+  }
   const subscription = await current();
   if (!subscription) return;
   // The browser's end goes first: that alone stops the notifications.
@@ -46,13 +86,17 @@ export async function disablePush(): Promise<void> {
 /** On start: hands the server this browser's subscription again, in case it lost it. */
 export async function syncPush(): Promise<void> {
   if (!(await pushEnabled())) return;
+  if (android) {
+    await api.post(ANDROID, { token: await native('token') });
+    return;
+  }
   const subscription = await current();
   if (subscription) await api.post(SUBSCRIPTIONS, subscription.toJSON());
 }
 
 /** A tapped notification, with the app already open, names the chat to show. */
 export function onNotificationChat(open: (chatId: string) => void): () => void {
-  if (!pushSupported) return () => {};
+  if (!browserPush) return () => {};
   const listen = (e: MessageEvent) => { if (e.data?.type === 'open-chat') open(String(e.data.chatId)); };
   navigator.serviceWorker.addEventListener('message', listen);
   navigator.serviceWorker.startMessages();

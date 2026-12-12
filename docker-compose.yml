@@ -5,6 +5,8 @@ services:
   tinywebui:
     build: .
     image: tinywebui
+    environment:
+      FIREBASE_SERVICE_ACCOUNT_JSON: "${FIREBASE_SERVICE_ACCOUNT_JSON:-}"
     ports:
       - "127.0.0.1:7777:7777"
     volumes:

@@ -146,6 +146,8 @@ The former password-only `single` mode now fails startup instead of opening with
 
 ## Documentation
 
+[Android app setup and device requirements](android/README.md)
+
 The full reference lives at **[tinysuite.dev/docs/tinywebui](https://tinysuite.dev/docs/tinywebui/)**:
 
 | Topic | Covers |

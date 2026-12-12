@@ -3,6 +3,7 @@ import { Agent } from 'node:https';
 import ipaddr from 'ipaddr.js';
 import * as webpush from 'web-push';
 import { logger } from './log.ts';
+import { fcmConfigured, sendFcm } from './fcm.ts';
 import type { Store } from './store/index.ts';
 import type { ConfigSource } from './config/config.ts';
 import type { ChatRow } from './store/chats.ts';
@@ -30,7 +31,13 @@ export function answerPreview(answer: string): string {
 }
 export async function sendPush(store: Store, source: ConfigSource, chat: ChatRow, answer: string, ok: boolean): Promise<void> {
   const subscriptions = store.push.list(chat.user_id);
-  if (!subscriptions.length) return;
+  const android = fcmConfigured ? store.androidPush.list(chat.user_id) : [];
+  const androidDelivery = Promise.all(android.map(async (device) => {
+    const result = await sendFcm(device.token, chat.id, ok);
+    if (result === 'unregistered') store.androidPush.remove(chat.user_id, device.token);
+    else if (result === 'failed') log.warn('Android push delivery failed');
+  }));
+  if (!subscriptions.length) { await androidDelivery; return; }
   const keys = source.vapidKeys(() => webpush.generateVAPIDKeys());
   const payload: PushPayload = { title: chat.title?.trim() || 'Peyk', body: ok ? answerPreview(answer) : 'The answer failed.', chatId: chat.id };
   await Promise.all(subscriptions.map(async (sub) => {
@@ -54,5 +61,6 @@ export async function sendPush(store: Store, source: ConfigSource, chat: ChatRow
       else log.warn('push delivery failed');
     }
   }));
+  await androidDelivery;
 }
 

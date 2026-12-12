@@ -271,8 +271,8 @@ dialog#libraryDialog::backdrop { background: rgba(0, 0, 0, .62); }
   flex: none; margin-left: auto; min-width: 1.625rem; text-align: center;
   color: var(--faint); font-size: var(--fs-meta); font-variant-numeric: tabular-nums;
 }
-/* New chat here and the menu take the count's place while the row is pointed
-   at, as rename and delete do on a chat; always there on touch. */
+/* The menu replaces the count on hover devices. On touch the count's
+   auto margin keeps both controls at the right edge, even during focus. */
 .folder-actions { flex: none; display: none; align-items: center; gap: 1px; margin-left: auto; margin-right: -.125rem; }
 .folder-action {
   width: 1.625rem; height: 1.625rem; min-height: 0; padding: 0; display: grid; place-items: center;
@@ -283,11 +283,12 @@ dialog#libraryDialog::backdrop { background: rgba(0, 0, 0, .62); }
 button.folder-action:active:not(:disabled) { transform: none; }
 .chat-folder-heading:hover .folder-actions, .chat-folder-heading:focus-within .folder-actions,
 .chat-folder-wrap.menu-open .folder-actions { display: inline-flex; }
-.chat-folder-heading:hover .chat-folder-count, .chat-folder-heading:focus-within .chat-folder-count,
-.chat-folder-wrap.menu-open .chat-folder-count { display: none; }
+@media (hover: hover) {
+  .chat-folder-heading:hover .chat-folder-count, .chat-folder-heading:focus-within .chat-folder-count,
+  .chat-folder-wrap.menu-open .chat-folder-count { display: none; }
+}
 @media (hover: none) {
   .folder-actions { display: inline-flex; margin-left: 0; }
-  .chat-folder-heading .chat-folder-count { display: inline; }
 }
 .chat-folder-wrap { position: relative; }
 .pop-item.pop-danger, .pop-item.pop-danger .ic { color: var(--err); }
@@ -1981,6 +1982,7 @@ dialog#settingsDialog::backdrop { background: rgba(0, 0, 0, .62); }
   background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto;
 }
 .settings-rail-head { display: flex; align-items: center; justify-content: space-between; padding: .25rem .25rem .25rem .5rem; min-height: 2.25rem; }
+.settings-picker { display: none; }
 .settings-rail-head h2 { margin: 0; font-size: var(--fs-body); }
 .settings-rail-items { display: flex; flex-direction: column; gap: 1px; }
 .settings-rail .adm-badge { margin-left: auto; }
@@ -1998,11 +2000,9 @@ dialog#settingsDialog::backdrop { background: rgba(0, 0, 0, .62); }
   dialog#settingsDialog { width: 100vw; height: 100dvh; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   .settings-frame { flex-direction: column; }
   .settings-rail { flex: none; flex-direction: column; gap: .25rem; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
-  .settings-rail-items { flex-direction: row; overflow-x: auto; scrollbar-width: none; margin: 0 -.5rem; padding: 0 .5rem; }
-  .settings-rail-items .nav-item { width: auto; flex: none; white-space: nowrap; }
-  /* One scrolling row: a divider between the groups instead of their titles. */
-  .settings-rail-group { flex: none; align-self: stretch; width: 1px; margin: .375rem .25rem; padding: 0; overflow: hidden; color: transparent; background: var(--line); }
-  .settings-rail-group:first-child { display: none; }
+  .settings-rail-items, #settingsDialog :is(#memory, #statistics) > .panel-head { display: none; }
+  .settings-rail-head { padding: 0 3.25rem 0 .5rem; gap: .75rem; min-height: 2.75rem; }
+  .settings-picker { display: block; flex: 1; min-width: 0; width: 0; min-height: 2.75rem; font-size: max(16px, var(--fs-small)); }
 }
 
 /* ---- Camera: a webcam shot for the composer ---- */

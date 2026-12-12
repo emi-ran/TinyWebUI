@@ -305,7 +305,21 @@ const { isOpen } = usePanel(PANEL.STATISTICS, { onOpen: load });
 
       <section v-if="byModel.length" class="page-section">
         <div class="page-section-h"><h3>By model</h3><span class="meta">all time</span></div>
-        <div class="table-scroll">
+        <div class="model-list">
+          <div v-for="m in byModel" :key="m.model" class="model-summary">
+            <div class="model-heading">
+              <h4><span v-if="byModel.length > 1" class="legend-swatch" :style="{ background: colorFor(m.model) }" />{{ m.model }}</h4>
+              <span class="meta">{{ fmt(m.requests) }} {{ m.requests === 1 ? 'request' : 'requests' }}</span>
+            </div>
+            <dl>
+              <div><dt>Input</dt><dd>{{ fmt(m.in) }}</dd></div>
+              <div><dt>Cached</dt><dd>{{ fmt(m.cached) }}</dd></div>
+              <div><dt>Output</dt><dd>{{ fmt(m.out) }}</dd></div>
+              <div><dt>Cost</dt><dd>{{ money(m.cost) }}{{ m.partial ? '*' : '' }}</dd></div>
+            </dl>
+          </div>
+        </div>
+        <div class="table-scroll model-table">
           <table class="data-table">
             <thead><tr><th>Model</th><th class="num">Requests</th><th class="num">Input</th><th class="num">Cached</th><th class="num">Output</th><th class="num">Cost</th></tr></thead>
             <tbody>
@@ -392,3 +406,20 @@ const { isOpen } = usePanel(PANEL.STATISTICS, { onOpen: load });
     </div>
   </section>
 </template>
+
+<style scoped>
+.model-list { display: none; }
+.model-table .name { min-width: 10rem; }
+@container (max-width: 40rem) {
+  .model-table { display: none; }
+  .model-list { display: block; }
+  .model-summary { padding: .875rem 0; }
+  .model-summary + .model-summary { border-top: 1px solid var(--line); }
+  .model-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .5rem; margin-bottom: .625rem; }
+  .model-summary h4 { margin: 0; font-size: var(--fs-small); overflow-wrap: anywhere; }
+  .model-summary dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem 1rem; margin: 0; }
+  .model-summary dt { font-size: var(--fs-meta); color: var(--muted); }
+  .model-summary dd { margin: 0; font-size: var(--fs-small); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .data-table .bar-col { width: 24%; }
+}
+</style>
