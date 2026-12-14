@@ -17,6 +17,7 @@ import { useChats, type ChatRow, type SearchHit } from '../../stores/chats.ts';
 import { useChat } from '../../stores/chat.ts';
 import { usePanels, PANEL } from '../../stores/panels.ts';
 import { useUi } from '../../stores/ui.ts';
+import { useResearch } from '../../stores/research.ts';
 import { useAdmin } from '../../stores/admin.ts';
 import Icon from '../../ui/Icon.vue';
 import Popover from '../../ui/Popover.vue';
@@ -29,6 +30,7 @@ const chat = useChat();
 const panels = usePanels();
 const ui = useUi();
 const admin = useAdmin();
+const research = useResearch();
 
 const sideEl = ref<HTMLElement>();
 const newEl = ref<HTMLButtonElement>();
@@ -41,7 +43,8 @@ const folderMenu = ref<string | null>(null);
 // Picking a chat or New is a way out of any open panel, unless it holds
 // unsaved edits the person chose to keep.
 const openChat = (id: string) => { if (panels.closeAll()) chat.openChat(id); };
-const newChat = () => { if (panels.closeAll()) chat.newChat(); };
+const newChat = () => { if (panels.closeAll()) { research.toggleEnabled(false); chat.newChat(); } };
+const newResearch = () => { if (panels.closeAll()) { chat.newChat(); research.toggleEnabled(true); } };
 /** A folder is a place to work in, not only to file into: a chat can start there. */
 function newChatIn(folder: string) {
   folderMenu.value = null;
@@ -384,8 +387,10 @@ function rowKey(e: KeyboardEvent, go: () => void) {
                  autocomplete="off" spellcheck="false" @keydown="onSearchKey" @blur="onSearchBlur">
           <button v-if="chats.query" id="chatSearchClear" class="x" type="button" aria-label="Clear search" @click="clearSearch">×</button>
         </div>
-        <button id="new" ref="newEl" class="nav-item" type="button" :class="{ active: onNewChat }"
-                :aria-current="onNewChat ? 'page' : undefined" @click="newChat"><Icon name="new" /><span>New chat</span></button>
+        <button id="new" ref="newEl" class="nav-item" type="button" :class="{ active: onNewChat && !research.enabled }"
+                :aria-current="onNewChat && !research.enabled ? 'page' : undefined" @click="newChat"><Icon name="new" /><span>New chat</span></button>
+        <button v-if="research.available" id="new-research" class="nav-item" type="button" :class="{ active: onNewChat && research.enabled }"
+                :aria-current="onNewChat && research.enabled ? 'page' : undefined" @click="newResearch"><Icon name="research" /><span>Deep Research</span></button>
         <button v-if="showFiles" id="toggle-files" class="nav-item" type="button"
                 :class="{ active: panels.open === PANEL.FILES }" @click="panels.toggle(PANEL.FILES)">
           <Icon name="files" /><span>Space</span>

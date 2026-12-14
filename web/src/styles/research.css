@@ -3,16 +3,6 @@
    and motion scale; no gradients, glow, or glass. */
 
 /* ---- Composer entry & mode chip ---- */
-.res-toggle-btn {
-  display: inline-flex; align-items: center; gap: .375rem;
-  min-height: var(--tap); padding: 0 .625rem;
-  border: 1px solid transparent; border-radius: var(--r-pill);
-  background: transparent; color: var(--muted); font-size: var(--fs-small);
-}
-@media (hover: hover) {
-  .res-toggle-btn:hover { background: var(--accent-soft); color: var(--fg); border-color: transparent; }
-}
-
 .res-chip {
   display: inline-flex; align-items: center; gap: .375rem; flex-wrap: nowrap; min-width: 0;
   min-height: var(--tap); padding: .1875rem .25rem .1875rem .625rem;
@@ -34,6 +24,10 @@
   background: transparent; color: var(--muted); font-size: var(--fs-meta); font-weight: 500;
 }
 .res-mode-switch button.active { background: var(--accent); color: #fff; }
+.hello-research-icon { display: block; margin: 0 auto .875rem; color: var(--accent); }
+#hello p.hello-research-text { max-width: 24rem; margin: 0 auto; }
+#hello .res-mode-switch { margin-top: 1rem; }
+#hello .res-mode-switch button { min-height: 2.25rem; padding: 0 1.125rem; font-size: var(--fs-small); }
 .res-chip-remove {
   display: grid; place-items: center; flex: none;
   width: 1.75rem; height: 1.75rem; min-height: 0; padding: 0;
@@ -391,7 +385,6 @@
 
 /* ---- Container responsiveness (named widths from page-sizes.test.js) ---- */
 @container (max-width: 480px) {
-  .res-toggle-btn span { display: none; }
   .res-chip-label span { display: none; }
   .res-card { padding: .875rem; }
   .res-pane-body { padding: .875rem .875rem 1.5rem; }
@@ -401,7 +394,6 @@
 
 /* ---- Touch targets 40px+ on phone / coarse pointers ---- */
 @media (pointer: coarse), (max-width: 640px) {
-  .res-toggle-btn,
   .res-chip,
   .res-card-actions button,
   .res-bar-btn,

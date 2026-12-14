@@ -363,6 +363,7 @@ export const useResearch = defineStore('research', () => {
         if (row && chat.chatId === newChatId) chat.model.chat.title = row.title;
       });
     }
+    enabled.value = false; // later messages in this chat are not a second research
     upsertRun(run);
   }
 
@@ -579,6 +580,7 @@ export const useResearch = defineStore('research', () => {
     watch(() => chat.chatId, (id) => {
       if (id && id === adoptedChatId) { adoptedChatId = null; return; }
       adoptedChatId = null;
+      if (id) enabled.value = false;
       void loadForChat(id);
     }, { immediate: true });
     watch(available, (ok) => {
