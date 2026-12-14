@@ -352,7 +352,7 @@ export function mount() {
   // click itself comes first.
   const root = document.documentElement;
   const OWN_CLICK = 'a,button,input,textarea,select,label,summary,dialog,[role="button"],[role="menu"],[role="dialog"],[contenteditable="true"]';
-  const onCraft = (e) => craft.init && craft.a > 0.5 && !craft.inCall && !root.dataset.live
+  const onCraft = (e) => craft.init && craft.a > 0.5 && !craft.inCall && root.dataset.live !== 'true'
     && e.target instanceof Element && !e.target.closest(OWN_CLICK)
     && Math.hypot(e.clientX - craft.fx, e.clientY - craft.fy) < Math.max(24, CRAFT_R * craft.k + 8);
   const onClick = (e) => { if (onCraft(e) && !String(getSelection())) openOrbit(); };
