@@ -11,11 +11,14 @@ import TaskCard from './composer/TaskCard.vue';
 import Composer from './composer/Composer.vue';
 import LiveVisual from './live/LiveVisual.vue';
 import { useLive } from '../stores/live.ts';
+import { useResearch } from '../stores/research.ts';
 import Icon from '../ui/Icon.vue';
 
 const chat = useChat();
 const live = useLive();
 const chats = useChats();
+const research = useResearch();
+const blank = computed(() => live.blank && !research.hasContent && !research.error);
 // The same title bar as Files and MCP, so the transcript has an edge to scroll under.
 // A chat that has no name of its own yet goes by the app's.
 const title = computed(() => (!chat.model.chat.title || chat.model.chat.title === 'New chat' ? APP_NAME : chat.model.chat.title));
@@ -83,7 +86,7 @@ function onTitleKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div v-if="!live.blank" class="panel-head chat-head" :class="{ tools: chat.chatId || chat.temporary }">
+  <div v-if="!blank" class="panel-head chat-head" :class="{ tools: chat.chatId || chat.temporary }">
     <h2>
       <input v-if="editing" ref="field" v-model="draft" class="chat-head-input" maxlength="120" aria-label="Chat title"
              @keydown="onTitleKey" @blur="commitTitle">
@@ -105,7 +108,7 @@ function onTitleKey(e: KeyboardEvent) {
   <Transcript />
   <ChatDocs />
   <Outline />
-  <EmptyState v-if="live.blank" />
+  <EmptyState v-if="blank" />
   <footer>
     <div class="live-slot" :class="{ open: live.active }">
     <Transition name="live-visual">

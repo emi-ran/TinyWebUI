@@ -11,6 +11,7 @@
  */
 import type { CacheMode, CacheTtl, ReasoningReplay, RoleModelSettingKey, RoleSettingKey, ThinkingChoice, ThinkingSend, ToolApproval } from './settings.ts';
 import type { FileKind, FileSource, FileStatus, FileAccess, MemoryMode, PageStatus, ReadMode } from './files.ts';
+import type { ResearchSearchProvider } from './research.ts';
 
 export interface TtsStatusReply { available: boolean; ready: boolean; reason: string }
 export interface TtsPrepareReply { chunks: string[] }
@@ -173,6 +174,11 @@ export interface ConfigReply {
   liveVoice?: string;
   liveInstructions?: string;
   liveBaseUrl?: string;
+  researchSearchProvider?: ResearchSearchProvider;
+  hasTinyfishApiKey?: boolean;
+  tinyfishKeyHint?: string | null;
+  hasTavilyApiKey?: boolean;
+  tavilyKeyHint?: string | null;
   hasLiveApiKey?: boolean;
   liveKeyHint?: string | null;
   r2Endpoint?: string; r2Bucket?: string; r2ThresholdMb?: number; storageQuotaMb?: number;
@@ -338,6 +344,7 @@ export interface InviteCreatedReply { invite: InviteView, token: string, path: s
 
 /** What a role grants, spelled out, and how many people hold it. */
 export interface RoleView {
+  research?: import('./research.ts').ResearchPolicy;
   name: string;
   builtin: boolean;
   /** The admin role: always everything, only its settings change. */
@@ -548,3 +555,25 @@ export interface PushPublicKeyReply { publicKey: string }
 export interface PushSubscriptionRequest { endpoint: string; keys: { p256dh: string; auth: string } }
 export interface PushUnsubscribeRequest { endpoint: string }
 export interface PushPayload { title: string; body: string; chatId: string }
+
+/** GET /api/auth/me: signed-in identity, features, and capability flags. */
+export interface AuthMeReply {
+  authMode: string;
+  needsSetup: boolean;
+  canRequest: boolean;
+  logoutUrl: string;
+  isAdmin: boolean;
+  customize: string[];
+  instructions: string;
+  features: string[];
+  models: string[] | '*';
+  model: string | null;
+  modelLabel: string | null;
+  modelImages: boolean;
+  modelTools: boolean;
+  thinking: { default: ThinkingChoice; choices: ThinkingChoice[] } | null;
+  researchAllowDeep: boolean;
+  user: { id: string; email: string | null; name: string | null; role: string; status: string } | null;
+  hasPassword: boolean;
+  passwordMin: number;
+}

@@ -72,6 +72,23 @@ CREATE TABLE IF NOT EXISTS chats (
   tags_json    TEXT NOT NULL DEFAULT '[]'
 );
 
+-- The complete versioned ledger is checkpointed atomically with its replay cursor.
+CREATE TABLE IF NOT EXISTS research_runs (
+  id TEXT PRIMARY KEY,
+  chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  active INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  ledger_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS research_chat ON research_runs(user_id, chat_id, updated_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS research_active ON research_runs(COALESCE(user_id, '')) WHERE active = 1;
+-- Deleting a chat must not refund a provider call.
+CREATE TABLE IF NOT EXISTS research_daily (
+  owner TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, used INTEGER NOT NULL,
+  PRIMARY KEY(owner, day, kind)
+);
+
 -- Requests made on a chat's behalf that are not turns of it (an LLM
 -- checkpoint summary): billed, so counted in usage, never shown as messages.
 CREATE TABLE IF NOT EXISTS aux_usage (
@@ -385,7 +402,7 @@ const SUPERSEDE_CLEANUP = `
  * database. Stored in SQLite's user_version, so deployments can see where a
  * file stands and run migrations deliberately (`tinywebui migrate`).
  */
-export const SCHEMA_VERSION = 27;
+export const SCHEMA_VERSION = 28;
 
 /**
  * Adds a column if it isn't already there. `CREATE TABLE IF NOT EXISTS` is a

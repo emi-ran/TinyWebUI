@@ -7,6 +7,7 @@
  */
 import { newId } from '../../core/id.ts';
 import * as SETTING from '../../../../shared/settings.ts';
+import { RESEARCH_SEARCH_PROVIDERS } from '../../../../shared/research.ts';
 import { LEVEL_NAMES } from '../../chat/composer/levels.ts';
 import type { ConfigReply, ConnectorView, ModelEntryView } from '../../../../shared/api.ts';
 
@@ -33,6 +34,7 @@ export const IMAGE_QUALITIES = options(SETTING.IMAGE_QUALITIES, { auto: 'Automat
 export const IMAGE_BACKGROUNDS = options(SETTING.IMAGE_BACKGROUNDS, { auto: 'Automatic', transparent: 'Transparent', opaque: 'Opaque' });
 export const IMAGE_DETAILS = options(SETTING.IMAGE_DETAILS, { auto: 'Automatic', low: 'Low', high: 'High' });
 export const IMAGE_FORMATS = options(SETTING.IMAGE_FORMATS, { png: 'PNG', jpeg: 'JPEG', webp: 'WebP' });
+export const RESEARCH_PROVIDERS = options(RESEARCH_SEARCH_PROVIDERS, { tinyfish: 'TinyFish (default)', tavily: 'Tavily' });
 // How the level reaches the provider; 'auto' guesses from the endpoint (thinkingStyle in harness/provider.ts).
 export const SENDS = options(SETTING.THINKING_SENDS, {
   auto: 'Auto: guess from the endpoint',
@@ -124,6 +126,9 @@ export function fromConfig(cfg: ConfigReply): Draft {
     speechModel: str(cfg.speechModel), speechBaseUrl: str(cfg.speechBaseUrl), speechApiKey: '', clearSpeechApiKey: 'false',
     liveModel: str(cfg.liveModel), liveVoice: str(cfg.liveVoice), liveInstructions: str(cfg.liveInstructions),
     liveBaseUrl: str(cfg.liveBaseUrl), liveApiKey: '', clearLiveApiKey: 'false',
+    researchSearchProvider: str(cfg.researchSearchProvider, 'tinyfish'),
+    tinyfishApiKey: '', clearTinyfishApiKey: 'false',
+    tavilyApiKey: '', clearTavilyApiKey: 'false',
     clearTranscriptionApiKey: 'false',
     r2Endpoint: str(cfg.r2Endpoint), r2Bucket: str(cfg.r2Bucket),
     r2AccessKeyId: '', clearR2AccessKeyId: 'false', r2SecretAccessKey: '', clearR2SecretAccessKey: 'false',
@@ -276,6 +281,9 @@ export function buildPatch(d: Draft, { admin, lockedKeys }: { admin: boolean, lo
       ...(f.clearSpeechApiKey === 'true' ? { speechApiKey: null } : f.speechApiKey ? { speechApiKey: f.speechApiKey } : {}),
       liveBaseUrl: (f.liveBaseUrl || '').trim(),
       ...(f.clearLiveApiKey === 'true' ? { liveApiKey: null } : f.liveApiKey ? { liveApiKey: f.liveApiKey } : {}),
+      researchSearchProvider: f.researchSearchProvider || 'tinyfish',
+      ...(f.clearTinyfishApiKey === 'true' ? { tinyfishApiKey: null } : f.tinyfishApiKey ? { tinyfishApiKey: f.tinyfishApiKey } : {}),
+      ...(f.clearTavilyApiKey === 'true' ? { tavilyApiKey: null } : f.tavilyApiKey ? { tavilyApiKey: f.tavilyApiKey } : {}),
       ...(f.clearTranscriptionApiKey === 'true' ? { transcriptionApiKey: null } : f.transcriptionApiKey ? { transcriptionApiKey: f.transcriptionApiKey } : {}),
       r2Endpoint: (f.r2Endpoint || '').trim(), r2Bucket: (f.r2Bucket || '').trim(),
       ...(f.clearR2AccessKeyId === 'true' ? { r2AccessKeyId: null } : f.r2AccessKeyId ? { r2AccessKeyId: f.r2AccessKeyId } : {}),

@@ -17,10 +17,11 @@ import Sidebar from '../chat/sidebar/Sidebar.vue';
 import ChatView from '../chat/ChatView.vue';
 import SettingsDialog from './SettingsDialog.vue';
 import NotificationPrompt from './NotificationPrompt.vue';
-import { FileViewer, LAZY, warmUp } from './lazy.ts';
+import { FileViewer, LAZY, ResearchPanel, warmUp } from './lazy.ts';
 import { useViewer } from '../stores/viewer.ts';
 import { useLive } from '../stores/live.ts';
 import { useReadAloud } from '../stores/read_aloud.ts';
+import { useResearch } from '../stores/research.ts';
 import { onNotificationChat, syncPush } from '../core/push.ts';
 
 const session = useSession();
@@ -28,6 +29,7 @@ const config = useConfig();
 const chat = useChat();
 const live = useLive();
 const readAloud = useReadAloud();
+const research = useResearch();
 const panels = usePanels();
 const ui = useUi();
 const viewer = useViewer();
@@ -55,6 +57,7 @@ function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   // A dialog over the page takes Escape for itself; the source pane stays.
   if (viewer.docked && !document.querySelector('dialog[open]')) { viewer.close(); return; }
+  if (research.docked && research.activeRun && !document.querySelector('dialog[open]')) { research.closePanel(); return; }
   if (ui.narrow && ui.drawerOpen) { ui.closeDrawer(); return; }
   panels.escape();
 }
@@ -63,6 +66,7 @@ onMounted(() => {
   ui.init();
   chat.init();
   live.init();
+  research.init();
   chat.start();
   useChats().load();
   stopNotifications = onNotificationChat((id) => { if (panels.closeAll()) chat.openChat(id); });
@@ -80,7 +84,9 @@ onMounted(() => {
   if (main) {
     roomObserver = new ResizeObserver(() => {
       const pane = document.querySelector('.source-pane');
-      if (viewer.docked && pane && main.getBoundingClientRect().width + pane.getBoundingClientRect().width < 864) viewer.docked = false;
+      const total = main.getBoundingClientRect().width + (pane?.getBoundingClientRect().width ?? 0);
+      if (viewer.docked && pane && total < 864) viewer.docked = false;
+      if (research.activeRun) research.docked = !ui.narrow && total >= 864;
     });
     roomObserver.observe(main);
   }
@@ -91,10 +97,10 @@ onBeforeUnmount(() => { stopNotifications?.(); readAloud.stop();document.removeE
 </script>
 
 <template>
-  <div id="shell" :class="{ 'side-collapsed': ui.collapsed && !ui.narrow, 'has-source': viewer.docked && viewer.current }">
+  <div id="shell" :class="{ 'side-collapsed': ui.collapsed && !ui.narrow, 'has-source': (viewer.docked && viewer.current) || (!ui.narrow && research.docked && research.activeRun) }">
     <div id="side-backdrop" :class="{ open: ui.narrow && ui.drawerOpen }" @click="ui.closeDrawer()" />
     <Sidebar />
-    <main :class="{ 'empty-chat': live.blank }" :inert="ui.narrow && ui.drawerOpen">
+    <main :class="{ 'empty-chat': live.blank && !research.hasContent && !research.error }" :inert="ui.narrow && ui.drawerOpen">
       <!-- The way back to the sidebar, and so out of every panel: on a phone it
            opens the drawer; on a desktop it shows only while the sidebar is
            collapsed, since the open sidebar carries its own toggle. -->
@@ -108,6 +114,7 @@ onBeforeUnmount(() => { stopNotifications?.(); readAloud.stop();document.removeE
       <ChatView />
     </main>
     <Transition name="source-pane"><FileViewer v-if="viewer.current" /></Transition>
+    <Transition name="source-pane"><ResearchPanel v-if="research.activeRun" /></Transition>
     <SettingsDialog />
     <NotificationPrompt />
   </div>

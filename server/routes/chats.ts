@@ -37,7 +37,7 @@ function refusedFeature(auth: Auth, { images, documentIds }: { images?: unknown;
   return null;
 }
 
-export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs, saveConfig, store, toolsFor, library, fileProcessing }: Pick<RouteDeps, 'config' | 'instructionsFor' | 'modelFor' | 'retrieval' | 'runs' | 'saveConfig' | 'store' | 'toolsFor' | 'library' | 'fileProcessing'>): Route[] {
+export function chatRoutes({ config, instructionsFor, modelFor, research, retrieval, runs, saveConfig, store, toolsFor, library, fileProcessing }: Pick<RouteDeps, 'config' | 'instructionsFor' | 'modelFor' | 'research' | 'retrieval' | 'runs' | 'saveConfig' | 'store' | 'toolsFor' | 'library' | 'fileProcessing'>): Route[] {
   const noChat = (res: ServerResponse) => json(res, 404, { error: 'no such chat' });
   const BUSY = 'that chat is still working; stop it first';
 
@@ -176,6 +176,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
       if (url.searchParams.get('deleteFiles') === 'true') {
         if (!auth.features.has(FEATURE.ATTACHMENTS)) return json(res, 403, { error: 'feature_disabled', feature: FEATURE.ATTACHMENTS });
         if (runs.isRunning(id)) return json(res, 409, { error: BUSY });
+        await research.abortForChat(id);
         const fileIds = store.deleteChatWithFiles(id, auth.userId);
         if (!fileIds) return noChat(res);
         if (fileIds.length) {
@@ -183,6 +184,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, retrieval, runs,
           await library.sweep().catch(() => fileLog.warn('chat file cleanup failed; unreferenced blobs will be retried'));
         }
       } else {
+        await research.abortForChat(id);
         store.chats.delete(id, auth.userId);
       }
       await deleteWork(library, id).catch(() => fileLog.warn('chat workspace cleanup failed'));

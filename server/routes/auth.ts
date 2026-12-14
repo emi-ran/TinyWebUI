@@ -8,6 +8,7 @@ import { audit } from '../audit.ts';
 import { OWNER_ID } from '../access/auth_gate.ts';
 import { normalizeEmail, validEmail } from '../access/email.ts';
 import { FEATURE } from '../../shared/features.ts';
+import type { AuthMeReply } from '../../shared/api.ts';
 import type { Route, RouteDeps } from './types.ts';
 
 // Failed logins per client address: 5 misses locks that address out for 15 minutes.
@@ -48,6 +49,8 @@ export function authRoutes({ config, modelFor, multiUser, source, store, version
       // Waiting or turned away: who they are, and nothing about the app.
       const signedIn = auth.userId !== undefined && (!auth.user || auth.user.status === 'approved');
       const model = signedIn ? modelFor(auth.user?.id, auth.role) : null;
+      const researchPolicy = signedIn ? resolveAccess(cfg).roles[auth.role ?? 'admin']?.research ?? {} : {};
+      const researchAllowDeep = signedIn && auth.features.has(FEATURE.DEEP_RESEARCH) && researchPolicy.allowDeep !== false;
       return json(res, 200, {
         authMode: cfg.authMode,
         needsSetup: cfg.authMode === 'multiuser' && store.users.localCount() === 0,
@@ -67,6 +70,7 @@ export function authRoutes({ config, modelFor, multiUser, source, store, version
         modelTools: signedIn ? usesTools(findEntry(cfg, model)) : false,
         // The levels this model lets a person pick, and its default; null when it leaves thinking to the provider.
         thinking: signedIn ? thinkingView(findEntry(cfg, model)?.thinking) : null,
+        researchAllowDeep,
         user: auth.user
           ? { id: auth.user.id, email: auth.user.email, name: auth.user.name ?? null, role: auth.user.role, status: auth.user.status }
           : null,
@@ -74,7 +78,7 @@ export function authRoutes({ config, modelFor, multiUser, source, store, version
         hasPassword: signedIn && cfg.authMode === 'multiuser' && Boolean(auth.user?.password_hash),
         // The one password rule, so every form can say it before the server has to.
         passwordMin: MIN_PASSWORD_LENGTH
-      });
+      } satisfies AuthMeReply);
     } },
 
     { method: 'POST', path: /^\/api\/auth\/login$/, feature: null, handle: async ({ req, res }) => {

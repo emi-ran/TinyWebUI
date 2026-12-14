@@ -15,6 +15,7 @@ import { TOOL_APPROVALS } from '../settings/draft.ts';
 import { CUSTOMIZE_INFO, FEATURE_GROUPS, FEATURE_INFO, ROLE_SETTING_INFO, plural, roleLabel } from './admin_words.ts';
 
 import type { AdminPolicyReply, ConfigReply, RoleView } from '../../../../shared/api.ts';
+import { RESEARCH_LIMITS, type ResearchPolicy } from '../../../../shared/research.ts';
 
 const props = defineProps<{ role: RoleView, policy: AdminPolicyReply }>();
 const emit = defineEmits<{ saved: [roles: RoleView[], message: string], deleted: [roles: RoleView[]], cancel: [] }>();
@@ -56,6 +57,31 @@ const BOUNDS: Record<(typeof NUMBER_KEYS)[number], { min: number, max?: number, 
 };
 const asText = (v: unknown) => (v === undefined || v === null ? '' : String(v));
 const settings = ref(Object.fromEntries(ROLE_SETTINGS.map((k) => [k, asText(props.role.settings?.[k])])) as Record<RoleSettingKey, string>);
+
+const researchPolicy = ref({
+  model: asText(props.role.research?.model),
+  readerModel: asText(props.role.research?.readerModel),
+  allowDeep: props.role.research?.allowDeep !== false,
+  daily: asText(props.role.research?.daily),
+  timeSeconds: props.role.research?.timeMs ? String(Math.round(props.role.research.timeMs / 1000)) : '',
+  searches: asText(props.role.research?.searches),
+  pages: asText(props.role.research?.pages),
+  tokens: asText(props.role.research?.tokens)
+});
+
+function researchBody(): ResearchPolicy | null {
+  const r = researchPolicy.value;
+  const out: ResearchPolicy = {};
+  if (r.model.trim()) out.model = r.model.trim();
+  if (r.readerModel.trim()) out.readerModel = r.readerModel.trim();
+  if (!r.allowDeep) out.allowDeep = false;
+  if (String(r.daily).trim() !== '') out.daily = Number(r.daily);
+  if (String(r.timeSeconds).trim() !== '') out.timeMs = Math.round(Number(r.timeSeconds) * 1000);
+  if (String(r.searches).trim() !== '') out.searches = Number(r.searches);
+  if (String(r.pages).trim() !== '') out.pages = Number(r.pages);
+  if (String(r.tokens).trim() !== '') out.tokens = Number(r.tokens);
+  return Object.keys(out).length ? out : null;
+}
 
 type ModelFields = Record<RoleModelSettingKey, string>;
 const blankModel = (): ModelFields => Object.fromEntries(ROLE_MODEL_SETTINGS.map((k) => [k, ''])) as ModelFields;
@@ -123,8 +149,8 @@ async function save() {
   // Features this editor does not offer (admin, set in the files) are kept as they were.
   const kept = props.role.features.filter((f) => !FEATURE_INFO[f] && !others.value.includes(f));
   const body: Record<string, unknown> = props.role.fixed
-    ? { settings: settingsBody() }
-    : { features: [...[...features.value].filter((f) => FEATURE_INFO[f] || others.value.includes(f)), ...kept], customize: [...customize.value], settings: settingsBody() };
+    ? { settings: settingsBody(), research: researchBody() }
+    : { features: [...[...features.value].filter((f) => FEATURE_INFO[f] || others.value.includes(f)), ...kept], customize: [...customize.value], settings: settingsBody(), research: researchBody() };
   if (props.policy.models.length) {
     body.modelSettings = modelSettingsBody();
     if (!props.role.fixed) body.models = anyModel.value ? '*' : [...models.value];
@@ -263,6 +289,63 @@ async function remove() {
         </div>
         <div v-if="filledCount(pickedModel)" class="span-2">
           <button type="button" class="adm-quiet" :disabled="locked" @click="clearModel">Clear {{ pickedModel }}'s settings</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="set-group">
+      <header><h3>Deep Research</h3><p>Models and ceilings for this role. Blank uses mode defaults; numeric limits only lower ceilings, except daily quota.</p></header>
+      <div class="set-grid">
+        <div>
+          <label :for="fid('res-deep')">Allow deep mode</label>
+          <span class="set-switch">
+            <input :id="fid('res-deep')" v-model="researchPolicy.allowDeep" type="checkbox" role="switch" :disabled="locked">
+            <span class="switch-track" />
+          </span>
+          <small>Off restricts this role to Standard mode.</small>
+        </div>
+        <div>
+          <label :for="fid('res-model')">Research model</label>
+          <select v-if="policy.models.length" :id="fid('res-model')" v-model="researchPolicy.model" :disabled="locked">
+            <option value="">Default model</option>
+            <option v-for="m in modelChoices" :key="m" :value="m">{{ m }}</option>
+          </select>
+          <input v-else :id="fid('res-model')" v-model="researchPolicy.model" spellcheck="false" :disabled="locked">
+          <small>Used for planning, writing, and checking.</small>
+        </div>
+        <div>
+          <label :for="fid('res-reader')">Reader model</label>
+          <select v-if="policy.models.length" :id="fid('res-reader')" v-model="researchPolicy.readerModel" :disabled="locked">
+            <option value="">Same as research model</option>
+            <option v-for="m in modelChoices" :key="m" :value="m">{{ m }}</option>
+          </select>
+          <input v-else :id="fid('res-reader')" v-model="researchPolicy.readerModel" spellcheck="false" :disabled="locked">
+          <small>Used to read web pages and extract passages.</small>
+        </div>
+        <div>
+          <label :for="fid('res-daily')">Daily limit</label>
+          <input :id="fid('res-daily')" v-model="researchPolicy.daily" type="number" min="0" step="1" :disabled="locked">
+          <small>Starts and follow-ups per UTC day. Blank: {{ RESEARCH_LIMITS.standard.daily }}.</small>
+        </div>
+        <div>
+          <label :for="fid('res-time')">Max time (seconds)</label>
+          <input :id="fid('res-time')" v-model="researchPolicy.timeSeconds" type="number" min="30" step="30" :disabled="locked">
+          <small>Blank: {{ RESEARCH_LIMITS.standard.timeMs / 1000 }}s standard / {{ RESEARCH_LIMITS.deep.timeMs / 1000 }}s deep.</small>
+        </div>
+        <div>
+          <label :for="fid('res-searches')">Max searches</label>
+          <input :id="fid('res-searches')" v-model="researchPolicy.searches" type="number" min="1" step="1" :disabled="locked">
+          <small>Blank: {{ RESEARCH_LIMITS.standard.searches }} standard / {{ RESEARCH_LIMITS.deep.searches }} deep.</small>
+        </div>
+        <div>
+          <label :for="fid('res-pages')">Max pages</label>
+          <input :id="fid('res-pages')" v-model="researchPolicy.pages" type="number" min="1" step="1" :disabled="locked">
+          <small>Blank: {{ RESEARCH_LIMITS.standard.pages }} standard / {{ RESEARCH_LIMITS.deep.pages }} deep.</small>
+        </div>
+        <div>
+          <label :for="fid('res-tokens')">Max tokens</label>
+          <input :id="fid('res-tokens')" v-model="researchPolicy.tokens" type="number" min="1000" step="1000" :disabled="locked">
+          <small>Blank: {{ RESEARCH_LIMITS.standard.tokens }} standard / {{ RESEARCH_LIMITS.deep.tokens }} deep.</small>
         </div>
       </div>
     </section>

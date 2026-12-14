@@ -27,6 +27,8 @@ import { overrideFor } from './config/approval.ts';
 import { Retrieval } from './retrieval/retrieval.ts';
 import { createRemoteEmbedder, type Embedder } from './retrieval/embedding.ts';
 import type { ChatRow } from './store/chats.ts';
+import { createResearch, type Research } from './research/index.ts';
+import { researchRoutes } from './routes/research.ts';
 import { createRuns, type Runs } from './chat/runs.ts';
 import { createScheduler, type Scheduler } from './automations/scheduler.ts';
 import type { UserRole } from './store/users.ts';
@@ -70,6 +72,7 @@ const log = logger('server');
 
 /** What every part of the server shares; see `app` in start(). */
 export interface App {
+  research: Research;
   liveCalls: LiveCalls;
   notifyPush(chat: ChatRow, result: string, ok: boolean): Promise<void>;
   version: string;
@@ -126,6 +129,7 @@ function routeTable(app: App): Route[] {
   // uses; config and hub change at runtime, so they are read through
   // accessors rather than captured.
   const deps: RouteDeps = {
+    research: app.research,
     liveCalls: app.liveCalls,
     store: app.store, library: app.library, fileProcessing: app.fileProcessing, runs: app.runs, scheduler: app.scheduler, retrieval: app.retrieval,
     source: app.source, restoreValidation: app.restoreValidation, version: app.version,
@@ -139,7 +143,7 @@ function routeTable(app: App): Route[] {
   return [
     ...pushRoutes(deps), ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...fileRoutes(deps), ...filePageRoutes(deps), ...libraryRoutes(deps),
     ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...ttsRoutes(() => app.cfg), ...liveRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
-    ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps)
+    ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps), ...researchRoutes(deps)
   ];
 }
 
@@ -148,7 +152,7 @@ export const API_ROUTES = routeTable({} as App).map((r) => [r.method, r.path, r.
 
 // Fields a non-admin never sees: credentials, and where the deployment's
 // trust boundary sits.
-const ADMIN_ONLY_FIELDS = /^(commandTool|commandMemoryMb|liveBaseUrl|liveApiKey|liveKeyHint|hasLiveApiKey|r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|speechBaseUrl|speechApiKey|hasSpeechApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
+const ADMIN_ONLY_FIELDS = /^(researchSearchProvider|tinyfishApiKey|hasTinyfishApiKey|tinyfishKeyHint|tavilyApiKey|hasTavilyApiKey|tavilyKeyHint|commandTool|commandMemoryMb|liveBaseUrl|liveApiKey|liveKeyHint|hasLiveApiKey|r2|hasR2|storageQuotaMb|fileMaxMb|pdfMaxPages|pdfAutoReadPages|keepOriginalImages|documentModel|hasDocumentModel|apiKey|keyHint|connectors|authPassword|sessionSecret|google|baseUrl|imageBaseUrl|imageApiKey|imageKeyHint|hasImageApiKey|transcriptionBaseUrl|transcriptionApiKey|transcriptionKeyHint|hasTranscriptionApiKey|speechBaseUrl|speechApiKey|hasSpeechApiKey|embeddingBaseUrl|embeddingApiKey|embeddingKeyHint|hasEmbeddingApiKey|trusted|adminEmails|models$)/;
 
 const LOOPBACK_BINDS = ['127.0.0.1', '::1', 'localhost'];
 
@@ -399,6 +403,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
   } satisfies Partial<App> as App;
   app.runs = createRuns(app);
   app.liveCalls = createLiveCalls();
+  app.research = createResearch({ store, config: () => app.cfg, modelFor: (owner, role) => app.modelFor(owner, role) });
   app.scheduler = createScheduler(app);
   const { retrieval, runs, scheduler } = app;
   let backfillTimer: NodeJS.Timeout | undefined;
@@ -621,7 +626,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     const before = fingerprint(app.cfg, serversOf(mcpText));
     const after = fingerprint(next, servers);
     const mcpChanged = text !== mcpText;
-    if (before === after && !mcpChanged && next.embeddingApiKey === app.cfg.embeddingApiKey) return true;
+    if (before === after && !mcpChanged && next.embeddingApiKey === app.cfg.embeddingApiKey && next.tavilyApiKey === app.cfg.tavilyApiKey) return true;
     app.cfg = next;
     updateRetrieval(next);
     if (next.authMode === 'trusted-header') applyAccessPolicy(store, next);
@@ -676,6 +681,7 @@ export async function start({ port = 7777, host = '127.0.0.1', ...sourceOpts }: 
     const closed = new Promise((resolve) => server.close(resolve));
     server.closeIdleConnections();
     scheduler.stop();
+    await app.research.close();
     await app.liveCalls.close();
     await app.fileProcessing.close();
     clearInterval(fileSweepTimer);

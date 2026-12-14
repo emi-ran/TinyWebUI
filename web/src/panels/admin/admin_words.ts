@@ -24,6 +24,7 @@ export const when = (ts: number | null | undefined) => (ts ? new Date(ts).toLoca
 // admin feature is not among them: it belongs to the admin role alone.
 export const FEATURE_INFO: Record<string, [string, string]> = {
   [FEATURE.CHAT]: ['Chat', 'Talk to the models'],
+  [FEATURE.DEEP_RESEARCH]: ['Deep Research', 'Run multi-step web and academic research with cited reports'],
   [FEATURE.ATTACHMENTS]: ['Attach files', 'Add documents to a chat'],
   [FEATURE.IMAGES]: ['Images', 'Send pictures to models that can see'],
   [FEATURE.TRANSCRIPTION]: ['Voice transcription', 'Transcribe voice messages and audio attachments'],
@@ -42,7 +43,7 @@ export const FEATURE_INFO: Record<string, [string, string]> = {
   [FEATURE.OVERSIGHT]: ['Oversight', "Read other people's chats; every look is audited"]
 };
 export const FEATURE_GROUPS: [string, string[]][] = [
-  ['In a chat', [FEATURE.CHAT, FEATURE.ATTACHMENTS, FEATURE.IMAGES, FEATURE.TRANSCRIPTION, FEATURE.SEARCH, FEATURE.FOLDERS, FEATURE.MODEL_PICKER, FEATURE.TOOLS]],
+  ['In a chat', [FEATURE.CHAT, FEATURE.DEEP_RESEARCH, FEATURE.ATTACHMENTS, FEATURE.IMAGES, FEATURE.TRANSCRIPTION, FEATURE.SEARCH, FEATURE.FOLDERS, FEATURE.MODEL_PICKER, FEATURE.TOOLS]],
   ['Their own space', [FEATURE.AUTOMATIONS, FEATURE.STATISTICS, FEATURE.MEMORY, FEATURE.INTEGRATIONS]],
   ['Running the place', [FEATURE.SETTINGS, FEATURE.MCP, FEATURE.OVERSIGHT]]
 ];

@@ -59,12 +59,13 @@ export function adminRoutes({ config, multiUser, refreshConfig, runs, source, st
 
   /** Writes what a role grants into the file: a new role, or the fields sent for an existing one. */
   const saveRole = (name: string, body: Record<string, unknown>, auth: AdminContext['auth'], res: AdminContext['res'], created: boolean) => {
-    const { features, models, customize, settings, modelSettings } = body;
+    const { features, models, customize, settings, modelSettings, research } = body;
     const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
     if (features !== undefined && !strings(features)) return json(res, 400, { error: 'features must be a list' });
     if (models !== undefined && models !== '*' && !strings(models)) return json(res, 400, { error: "models must be '*' or a list" });
     if (customize !== undefined && !strings(customize)) return json(res, 400, { error: 'customize must be a list' });
     const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+    if (research !== undefined && !isObject(research)) return json(res, 400, { error: 'research must be an object' });
     if (settings !== undefined && !isObject(settings)) return json(res, 400, { error: 'settings must be an object' });
     if (modelSettings !== undefined && !(isObject(modelSettings) && Object.values(modelSettings).every(isObject))) {
       return json(res, 400, { error: 'modelSettings must be an object of model id to settings' });
@@ -88,6 +89,7 @@ export function adminRoutes({ config, multiUser, refreshConfig, runs, source, st
         // Names only so far: validateConfig rejects any that is not a feature before anything is written.
         ...(features !== undefined ? { features: features as Feature[] } : {}),
         ...(models !== undefined ? { models } : {}),
+        ...(research !== undefined ? { research } : {}),
         ...(customize !== undefined ? { customize } : {}),
         ...(kept && Object.keys(kept).length ? { settings: kept } : {}),
         ...(keptPerModel && Object.keys(keptPerModel).length ? { modelSettings: keptPerModel } : {})
@@ -106,7 +108,7 @@ export function adminRoutes({ config, multiUser, refreshConfig, runs, source, st
     return Object.entries(roles).map(([name, spec]) => ({
       name, builtin: BUILTIN_ROLES.includes(name), fixed: name === 'admin',
       features: spec.features === '*' ? FEATURES : spec.features,
-      models: spec.models, customize: spec.customize, settings: spec.settings, modelSettings: spec.modelSettings, users: counts[name] || 0
+      models: spec.models, customize: spec.customize, settings: spec.settings, modelSettings: spec.modelSettings, research: spec.research, users: counts[name] || 0
     }));
   };
 

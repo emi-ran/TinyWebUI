@@ -1,3 +1,4 @@
+import type { ResearchPolicy } from '../../shared/research.ts';
 import { createHash } from 'node:crypto';
 import { FEATURE } from '../../shared/features.ts';
 import { ROLE_MODEL_SETTINGS, ROLE_SETTINGS, TOOL_APPROVALS, type RoleModelSettingKey, type ToolApproval } from '../../shared/settings.ts';
@@ -50,6 +51,7 @@ export interface RoleSettings {
 /** What a role sets for one model, over its own settings. The keys are ROLE_MODEL_SETTINGS. */
 export type RoleModelSettings = Pick<RoleSettings, RoleModelSettingKey>;
 export interface RoleSpec {
+  research?: ResearchPolicy;
   features?: Feature[] | '*'; models?: string[] | '*'; customize?: string[]; settings?: RoleSettings;
   /** Per model id (a catalog id), what this role's chats on that model run with. */
   modelSettings?: Record<string, RoleModelSettings>;
@@ -93,10 +95,10 @@ export const FILE_ONLY = new Set([
  * sees (the default theme): in a multi-user deployment only an admin may send
  * these, whatever features a role has.
  */
-export const SECRET_PATCH_KEYS = new Set(['liveBaseUrl', 'liveApiKey', 'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb', 'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey', 'baseUrl', 'apiKey', 'imageBaseUrl', 'imageApiKey', 'transcriptionBaseUrl', 'transcriptionApiKey', 'speechBaseUrl', 'speechApiKey', 'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled', 'profileMemoryLimit', 'models', 'connectors', 'theme']);
+export const SECRET_PATCH_KEYS = new Set(['researchSearchProvider', 'tinyfishApiKey', 'tavilyApiKey', 'liveBaseUrl', 'liveApiKey', 'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb', 'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey', 'baseUrl', 'apiKey', 'imageBaseUrl', 'imageApiKey', 'transcriptionBaseUrl', 'transcriptionApiKey', 'speechBaseUrl', 'speechApiKey', 'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled', 'profileMemoryLimit', 'models', 'connectors', 'theme']);
 
 // Never logged, never fingerprinted as values, never sent to a browser.
-export const SECRET_KEYS = new Set(['liveApiKey', 'r2AccessKeyId', 'r2SecretAccessKey', 'documentModelApiKey', 'apiKey', 'imageApiKey', 'transcriptionApiKey', 'speechApiKey', 'embeddingApiKey', 'authPassword', 'sessionSecret', 'googleClientSecret']);
+export const SECRET_KEYS = new Set(['tinyfishApiKey', 'tavilyApiKey', 'liveApiKey', 'r2AccessKeyId', 'r2SecretAccessKey', 'documentModelApiKey', 'apiKey', 'imageApiKey', 'transcriptionApiKey', 'speechApiKey', 'embeddingApiKey', 'authPassword', 'sessionSecret', 'googleClientSecret']);
 
 /**
  * Merges the file's and the code's `access` blocks. Code wins per field;
@@ -122,7 +124,7 @@ export function resolveAccess(cfg: PolicyConfig) {
   const declared = a.roles && typeof a.roles === 'object' ? a.roles : {};
   // A custom role starts with nothing: what it may do is what it lists.
   for (const r of new Set([...BUILTIN_ROLES, ...Object.keys(declared)])) {
-    roles[r] = { features: [], models: '*', customize, settings: {}, modelSettings: {}, ...DEFAULT_ROLES[r], ...(declared[r] || {}) };
+    roles[r] = { features: [], models: '*', customize, settings: {}, modelSettings: {}, research: {}, ...DEFAULT_ROLES[r], ...(declared[r] || {}) };
   }
   return {
     bootstrapAdmins: Array.isArray(a.bootstrapAdmins) ? a.bootstrapAdmins.map(String) : [],
@@ -277,7 +279,20 @@ export function validateConfig(cfg: Record<string, any>, { env = process.env } =
       if (!ROLE_NAME.test(role)) { errors.push(`access.roles.${role}: a role name is lowercase letters, digits and dashes, starting with a letter (at most 32)`); continue; }
       if (!spec || typeof spec !== 'object') { errors.push(`access.roles.${role} must be an object`); continue; }
       for (const k of Object.keys(spec)) {
-        if (!['features', 'models', 'customize', 'settings', 'modelSettings'].includes(k)) errors.push(`access.roles.${role}.${k} is not a known setting`);
+        if (!['features', 'models', 'customize', 'settings', 'modelSettings', 'research'].includes(k)) errors.push(`access.roles.${role}.${k} is not a known setting`);
+      }
+      if (spec.research !== undefined) {
+        const at = 'access.roles.' + role + '.research';
+        if (!spec.research || typeof spec.research !== 'object' || Array.isArray(spec.research)) errors.push(at + ' must be an object');
+        else for (const [key, value] of Object.entries(spec.research)) {
+          if (key === 'model' || key === 'readerModel') {
+            if (typeof value !== 'string' || !value.trim() || (Array.isArray(spec.models) && !spec.models.includes(value)))
+              errors.push(at + '.' + key + ' must name an allowed model');
+          } else if (key === 'allowDeep') {
+            if (typeof value !== 'boolean') errors.push(at + '.allowDeep must be boolean');
+          } else if (!['daily', 'timeMs', 'searches', 'pages', 'tokens'].includes(key)
+              || typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) errors.push(at + '.' + key + ' is unknown or not a positive integer');
+        }
       }
       if (spec.settings !== undefined) errors.push(...roleSettingsProblems(`access.roles.${role}.settings`, spec.settings, spec.models));
       if (spec.modelSettings !== undefined) errors.push(...roleModelSettingsProblems(role, spec.modelSettings, spec.models));

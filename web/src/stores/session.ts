@@ -16,6 +16,7 @@ export type Me = {
   authMode?: string, needsSetup?: boolean, canRequest?: boolean, passwordMin?: number,
   logoutUrl?: string | null, customize?: string[], hasPassword?: boolean, instructions?: string | null,
   isAdmin?: boolean, model?: string, modelLabel?: string, modelImages?: boolean, modelTools?: boolean,
+  researchAllowDeep?: boolean,
   thinking?: { choices: string[], default: string } | null
 };
 
@@ -32,6 +33,8 @@ export const useSession = defineStore('session', () => {
   const personal = computed(() => ['multiuser', 'trusted-header'].includes(me.value.authMode || ''));
   /** False only when an admin switched images off for the current model. */
   const modelAcceptsImages = computed(() => me.value.modelImages !== false);
+  /** False when the role restricts Deep Research to Standard mode. */
+  const researchAllowDeep = computed(() => me.value.researchAllowDeep !== false);
   // Settings also opens for someone whose admin lets them customise their own
   // experience, and for anyone with a password of their own to change.
   const settingsVisible = computed(() => can(FEATURE.SETTINGS) || Boolean(me.value.customize?.length) || Boolean(me.value.hasPassword));
@@ -72,5 +75,5 @@ export const useSession = defineStore('session', () => {
     else location.reload();
   }
 
-  return { me, can, personal, modelAcceptsImages, settingsVisible, canLogout, thinkingPick, setThinkingPick, loadAccess, logout };
+  return { me, can, personal, modelAcceptsImages, researchAllowDeep, settingsVisible, canLogout, thinkingPick, setThinkingPick, loadAccess, logout };
 });

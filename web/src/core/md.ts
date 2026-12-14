@@ -68,6 +68,8 @@ const marked = new Marked({
     html({ text }: Tokens.HTML | Tokens.Tag) { return esc(text); },
     link({ href, tokens }: Tokens.Link) {
       const inner = this.parser.parseInline(tokens);
+      const rcite = /^rcite:([1-9]\d*)$/.exec(href);
+      if (rcite) return `<button type="button" class="rcite" data-rcite="${rcite[1]}" title="View citation ${rcite[1]}" aria-label="View citation ${rcite[1]}">[${rcite[1]}]</button>`;
       const cite = parseCitation(href);
       if (cite) return `<button type="button" class="citation" data-cite-kind="${cite.kind}" data-cite-id="${cite.id}" data-cite-page="${cite.page}" title="Open source, page ${cite.page}" aria-label="Open source, page ${cite.page}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>${inner}</button>`;
       return SAFE_HREF.test(href) ? anchor(href, inner) : inner;

@@ -17,10 +17,17 @@ import { parseStudyBlocks, type StudyBlock as StudyPart } from '../core/study.ts
 import StudyBlock from './StudyBlock.vue';
 
 const props = defineProps<{ text: string, streaming?: boolean, identity?: string, sentResults?: string[], queuedResults?: string[], interactive?: boolean, sendResult?: (text: string) => Promise<boolean> }>();
+const emit = defineEmits<{ researchCite: [index: number, button: HTMLButtonElement] }>();
 const cache = new Map<string, string>();
 const viewer = useViewer();
 const root = ref<HTMLElement>();
 function openCitation(event: MouseEvent) {
+  const rcite = (event.target as Element).closest<HTMLButtonElement>('button.rcite');
+  if (rcite && root.value?.contains(rcite)) {
+    const idx = Number(rcite.dataset.rcite);
+    if (Number.isInteger(idx) && idx > 0) emit('researchCite', idx, rcite);
+    return;
+  }
   const button = (event.target as Element).closest<HTMLButtonElement>('button.citation');
   if (!button || !root.value?.contains(button)) return;
   const cite = parseCitation(`cite:${button.dataset.citeKind}/${button.dataset.citeId}#page=${button.dataset.citePage}`);

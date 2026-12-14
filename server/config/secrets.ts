@@ -22,6 +22,8 @@ export interface Secrets {
   imageApiKey?: string;
   transcriptionApiKey?: string;
   speechApiKey?: string;
+  tinyfishApiKey?: string;
+  tavilyApiKey?: string;
   liveApiKey?: string;
   r2AccessKeyId?: string;
   r2SecretAccessKey?: string;

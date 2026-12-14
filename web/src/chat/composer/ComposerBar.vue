@@ -12,6 +12,7 @@ import { useConfig } from '../../stores/config.ts';
 import { useChat } from '../../stores/chat.ts';
 import { useAttachments, isLongPaste, DOC_ACCEPT, type Lane } from '../../stores/attachments.ts';
 import { usePanels, PANEL } from '../../stores/panels.ts';
+import { useResearch } from '../../stores/research.ts';
 import Icon from '../../ui/Icon.vue';
 import Popover from '../../ui/Popover.vue';
 import ToolsMenu from './ToolsMenu.vue';
@@ -26,6 +27,7 @@ const config = useConfig();
 const chat = useChat();
 const attachments = useAttachments();
 const panels = usePanels();
+const research = useResearch();
 
 const docInput = ref<HTMLInputElement>();
 const imageInput = ref<HTMLInputElement>();
@@ -119,6 +121,29 @@ defineExpose({ stageAll, onPaste });
             aria-label="Attach files and tools" aria-haspopup="menu" :aria-expanded="menu === 'tools'" @click="toggleMenu('tools')">
       <Icon name="plus" />
     </button>
+    <template v-if="main && !live && session.can(FEATURE.DEEP_RESEARCH)">
+      <div v-if="research.enabled" class="res-chip" role="group" aria-label="Deep Research mode">
+        <span class="res-chip-label"><Icon name="research" size=".95rem" /><span>Deep Research</span></span>
+        <div v-if="research.allowDeep" class="res-mode-switch" role="group" aria-label="Research depth">
+          <button type="button" :class="{ active: research.mode === 'standard' }" :aria-pressed="research.mode === 'standard'" @click="research.setMode('standard')">Standard</button>
+          <button type="button" :class="{ active: research.mode === 'deep' }" :aria-pressed="research.mode === 'deep'" @click="research.setMode('deep')">Deep</button>
+        </div>
+        <button type="button" class="res-chip-remove" aria-label="Turn off Deep Research" title="Turn off Deep Research" @click="research.toggleEnabled(false)">
+          <Icon name="x" size=".85rem" />
+        </button>
+      </div>
+      <template v-else>
+        <div v-if="research.followUpRunId && !research.editingRunId" class="res-chip is-followup" role="group" aria-label="Research follow-up">
+          <span class="res-chip-label"><Icon name="research" size=".95rem" /><span>Research follow-up</span></span>
+          <button type="button" class="res-chip-remove" aria-label="Return to normal chat" title="Return to normal chat" @click="research.cancelFollowUp()">
+            <Icon name="x" size=".85rem" />
+          </button>
+        </div>
+        <button type="button" class="res-toggle-btn" :aria-pressed="false" title="Start a new Deep Research" @click="research.toggleEnabled(true)">
+          <Icon name="research" size=".95rem" /><span>Deep Research</span>
+        </button>
+      </template>
+    </template>
     <span class="grow" />
     <!-- The chip still says which model answers when it cannot switch; it just stops being a menu. -->
     <button v-if="!live" :id="main ? 'modelBtn' : undefined" ref="modelBtn" type="button" class="model-chip composer-model" :class="{ static: !picker }" :disabled="!picker"

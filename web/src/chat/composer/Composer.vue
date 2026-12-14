@@ -12,6 +12,7 @@ import { useLive } from '../../stores/live.ts';
 import { useSession } from '../../stores/session.ts';
 import { useConfig } from '../../stores/config.ts';
 import { useAttachments } from '../../stores/attachments.ts';
+import { useResearch } from '../../stores/research.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import Icon from '../../ui/Icon.vue';
 import QueueBar from './QueueBar.vue';
@@ -28,22 +29,50 @@ const live = useLive();
 const session = useSession();
 const config = useConfig();
 const attachments = useAttachments();
+const research = useResearch();
 
 const input = ref<InstanceType<typeof MessageInput>>();
 const bar = ref<InstanceType<typeof ComposerBar>>();
 const voice = ref<InstanceType<typeof VoiceRecorder>>();
 
+const researchIntercept = computed(() => !live.active && (Boolean(research.editingRunId) || Boolean(research.followUpRunId) || research.enabled));
+const placeholder = computed(() => {
+  if (live.active) return 'Type…';
+  if (research.editingRunId) return 'Describe changes to the research plan…';
+  if (research.followUpRunId) return 'Ask a follow-up question…';
+  if (research.enabled) return 'What would you like to research…';
+  return chat.busy ? 'Add a message to this turn…' : 'Ask anything…';
+});
 const stop = computed(() => !voice.value?.active && chat.busy && !chat.draft.trim());
-const canStartLive = computed(() => !live.active && !voice.value?.active && !chat.busy && !chat.loading && !chat.draft.trim() && !attachments.pending.length && session.can(FEATURE.LIVE_VOICE) && Boolean(config.cfg?.liveModel?.trim()));
-const sendLabel = computed(() => chat.preparing ? 'Preparing attachments' : canStartLive.value ? 'Start voice conversation' : voice.value?.active ? 'Transcribe and send recording' : stop.value ? 'Stop' : chat.busy ? 'Queue message (Alt+Enter: hold for later)' : 'Send');
+const canStartLive = computed(() => !live.active && !voice.value?.active && !chat.busy && !chat.loading && !chat.draft.trim() && !attachments.pending.length && !researchIntercept.value && session.can(FEATURE.LIVE_VOICE) && Boolean(config.cfg?.liveModel?.trim()));
+const sendLabel = computed(() => (chat.preparing || research.submitting) ? 'Preparing' : canStartLive.value ? 'Start voice conversation' : voice.value?.active ? 'Transcribe and send recording' : stop.value ? 'Stop' : chat.busy ? 'Queue message (Alt+Enter: hold for later)' : 'Send');
 // A second tap on the same spot must not immediately stop the turn just sent.
 let stopAfter = 0;
+watch(() => attachments.pending.length, (n) => {
+  if (n > 0 && research.followUpRunId) research.leaveFollowUp(true);
+});
+
+function submitResearch(): boolean {
+  const text = visibleDraft.value.trim();
+  if (!text) return false;
+  if (research.editingRunId) { chat.draft = ''; void research.submitEdit(text); return true; }
+  if (research.followUpRunId) {
+    if (attachments.pending.length > 0) { research.leaveFollowUp(true); return false; }
+    chat.draft = '';
+    void research.submitFollowUp(text);
+    return true;
+  }
+  if (research.enabled && !chat.busy) { chat.draft = ''; void research.submitQuestion(text); return true; }
+  return false;
+}
 function submit() {
-  if (chat.preparing || (stop.value && performance.now() < stopAfter)) return;
+  if (chat.preparing || research.submitting || (stop.value && performance.now() < stopAfter)) return;
   if (!stop.value && !canStartLive.value && !live.active) stopAfter = performance.now() + 350;
   if (live.active) { void live.sendText(); return; }
   if (canStartLive.value) { void live.start(); return; }
-  if (voice.value?.active) voice.value.submit(); else void chat.send();
+  if (voice.value?.active) { voice.value.submit(); return; }
+  if (submitResearch()) return;
+  void chat.send();
 }
 
 const TOUCH = matchMedia('(pointer: coarse)');
@@ -70,7 +99,9 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault();
   if (live.active) { void live.sendText(); return; }
   if (e.altKey && chat.busy) chat.holdInput();
-  else if (!chat.preparing) void chat.send();
+  else if (!chat.preparing && !research.submitting) {
+    if (!submitResearch()) void chat.send();
+  }
 }
 
 // AppShell resolves the initial chat in its own mounted hook, after this child.
@@ -92,19 +123,26 @@ onMounted(async () => {
 <template>
   <form id="form" class="composer" @click.self="input?.focus()" @submit.prevent="submit" @dragover.prevent @dragenter.prevent @drop.prevent="bar?.stageAll($event.dataTransfer?.files)">
     <QueueBar />
+    <div v-if="research.editingRunId" class="res-composer-mode">
+      <Icon name="research" size=".95rem" />
+      <span>Editing research plan</span>
+      <button type="button" class="icon-btn" aria-label="Cancel" @click="research.cancelEdit()">
+        <Icon name="x" size=".9rem" />
+      </button>
+    </div>
     <AttachmentTray />
     <MessageInput id="input" ref="input" v-model="visibleDraft" class="composer-input" rows="1" aria-label="Message"
-              :placeholder="live.active ? 'Type…' : chat.busy ? 'Add a message to this turn…' : 'Ask anything…'" @keydown="onKey" @paste="bar?.onPaste($event)" @files="bar?.stageAll($event)" />
-    <ComposerBar ref="bar" :centred="live.blank" :live="live.active">
+              :placeholder="placeholder" @keydown="onKey" @paste="bar?.onPaste($event)" @files="bar?.stageAll($event)" />
+    <ComposerBar ref="bar" :centred="live.blank && !research.hasContent && !research.error" :live="live.active">
       <VoiceRecorder v-if="!live.active" ref="voice" />
       <template v-if="live.active">
         <button v-if="chat.draft.trim()" class="primary composer-send" type="submit" aria-label="Send" @mousedown="keepKeyboard"><Icon name="send" /></button>
         <button class="icon-btn live-mute" type="button" :aria-label="live.muted ? 'Unmute microphone' : 'Mute microphone'" :aria-pressed="live.muted" @click="live.toggleMute"><Icon name="mic" /></button>
         <button class="primary composer-send live-start" type="button" aria-label="End voice conversation" @click="live.end()"><Icon name="x" /></button>
       </template>
-      <button v-else id="send" class="primary composer-send" type="submit" :class="{ stop, 'live-start': canStartLive }" :aria-label="sendLabel" :aria-busy="chat.preparing" :disabled="chat.preparing || voice?.state === 'starting' || voice?.state === 'transcribing'" @mousedown="keepKeyboard"
+      <button v-else id="send" class="primary composer-send" type="submit" :class="{ stop, 'live-start': canStartLive }" :aria-label="sendLabel" :aria-busy="chat.preparing || research.submitting" :disabled="chat.preparing || research.submitting || voice?.state === 'starting' || voice?.state === 'transcribing'" @mousedown="keepKeyboard"
               :title="chat.busy && !stop && !voice?.active ? 'Enter: next step · Alt+Enter: hold for later' : ''">
-        <span v-if="chat.preparing" class="send-spinner" aria-hidden="true" />
+        <span v-if="chat.preparing || research.submitting" class="send-spinner" aria-hidden="true" />
         <Icon v-else :name="canStartLive ? 'waveform' : stop ? 'stop' : 'send'" />
       </button>
     </ComposerBar>

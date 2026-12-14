@@ -6,6 +6,7 @@ import { ChatStore } from './chats.ts';
 import { MessageStore } from './messages.ts';
 import { AutomationStore } from './automations.ts';
 import { UsageStore } from './usage.ts';
+import { ResearchStore } from './research.ts';
 import { DocumentStore } from './documents.ts';
 import { EmbeddingStore } from './embeddings.ts';
 import { TurnStore } from './turns.ts';
@@ -73,6 +74,7 @@ export class Store {
   chats: ChatStore;
   turns: TurnStore;
   usage: UsageStore;
+  research: ResearchStore;
   search: SearchStore;
   users: UserStore;
   push: PushStore;
@@ -114,6 +116,7 @@ export class Store {
     this.chats = new ChatStore(db, { messages: this.messages, automations: this.automations, documents: this.documents, embeddings: this.embeddings });
     this.turns = new TurnStore(db, { chats: this.chats });
     this.usage = new UsageStore(db);
+    this.research = new ResearchStore(db);
     this.search = new SearchStore(db);
     this.users = new UserStore(db);
     this.push = new PushStore(db);
@@ -157,6 +160,7 @@ export class Store {
     this.db.exec('BEGIN');
     try {
       this.chats.claimUnowned(userId);
+      this.research.claimUnowned(userId);
       this.documents.claimUnowned(userId);
       this.messages.claimUnownedArtifacts(userId);
       this.automations.claimUnowned(userId);

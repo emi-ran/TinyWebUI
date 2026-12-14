@@ -10,9 +10,12 @@ import HistoryDialog from './HistoryDialog.vue';
 import { questionSeqs } from '../../model/turn_model.ts';
 import Icon from '../../ui/Icon.vue';
 import { useLive } from '../../stores/live.ts';
+import { useResearch } from '../../stores/research.ts';
+import ResearchTranscript from '../research/ResearchTranscript.vue';
 
 const chat = useChat();
 const live = useLive();
+const research = useResearch();
 const log = ref<HTMLElement>();
 const wrap = ref<HTMLElement>();
 const { pinned, pin } = useStickToBottom(log, wrap);
@@ -63,10 +66,11 @@ defineExpose({ log });
           <div v-if="line.role === 'user'" class="body">{{ line.text.trim() }}</div>
           <div v-else class="msg assistant answer" :class="{ streaming: !line.done }"><Markdown :text="line.text" :streaming="!line.done" /></div>
         </div>
+        <ResearchTranscript />
       </div>
     </div>
     <Transition name="fade">
-      <button v-if="!pinned && !live.blank" type="button" class="jump-latest" @click="pin">
+      <button v-if="!pinned && (!live.blank || research.hasContent)" type="button" class="jump-latest" @click="pin">
         <Icon name="arrowDown" size="1rem" /><span>{{ chat.busy ? 'Jump to latest' : 'Back to bottom' }}</span>
       </button>
     </Transition>

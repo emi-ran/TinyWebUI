@@ -19,6 +19,7 @@ const LOADERS: Record<PanelName, Loader> = {
   [PANEL.MODELS]: () => import('../panels/models/ModelsPanel.vue'),
   [PANEL.MODEL_DEFAULTS]: () => import('../panels/settings/ModelDefaultsPanel.vue'),
   [PANEL.CHAT]: () => import('../panels/settings/ChatBehaviourPanel.vue'),
+  [PANEL.RESEARCH]: () => import('../panels/settings/ResearchPanel.vue'),
   [PANEL.EMBEDDINGS]: () => import('../panels/settings/EmbeddingsPanel.vue'),
   [PANEL.STORAGE]: () => import('../panels/settings/StoragePanel.vue'),
   [PANEL.DOCUMENTS]: () => import('../panels/settings/DocumentsPanel.vue'),
@@ -34,6 +35,9 @@ export const LAZY = Object.fromEntries(
 
 const loadViewer: Loader = () => import('../chat/viewer/FileViewer.vue');
 export const FileViewer = defineAsyncComponent(loadViewer);
+
+const loadResearchPanel: Loader = () => import('../chat/research/ResearchPanel.vue');
+export const ResearchPanel = defineAsyncComponent(loadResearchPanel);
 
 /** Fetches the pages this person can open, once nothing else is going on. */
 export function warmUp(names: PanelName[]) {

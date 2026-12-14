@@ -116,7 +116,12 @@ const ICONS: Record<string, Glyph> = {
   redo: { line: [p('m15 5 4.500 4.500L15 14'), p('M19.500 9.500H10a5.500 5.500 0 0 0 0 11h3')] },
   // A task's state: to do, under way, done.
   todo: { line: [circle(12, 12, 7)] },
-  doing: { solid: [p('M12 5a7 7 0 0 1 0 14Z')], line: [circle(12, 12, 7)] }
+  doing: { solid: [p('M12 5a7 7 0 0 1 0 14Z')], line: [circle(12, 12, 7)] },
+  // Deep Research: a soft globe with meridians cut out, plus external link and outline icons.
+  research: { solid: [circle(12, 12, 9)], cut: [p('M3.5 12h17'), p('M12 3.2c2.6 2.4 4 5.5 4 8.8s-1.4 6.4-4 8.8c-2.6-2.4-4-5.5-4-8.8s1.4-6.4 4-8.8Z')] },
+  external: { line: [p('M14 4.5h5.5V10'), p('M19.5 4.5 11 13'), p('M17 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h4.5')] },
+  alert: { solid: [circle(12, 12, 9)], cut: [p('M12 7.5v5'), hole(circle(12, 16, 1.2))] },
+  toc: { line: [p('M4.5 6.5h15M4.5 12h11M4.5 17.5h13')] }
 };
 
 const props = defineProps<{ name: keyof typeof ICONS | string, size?: string }>();

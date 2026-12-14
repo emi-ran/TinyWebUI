@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { createConfigSource, DEFAULTS, WRITABLE, configProblems, type ConfigOptions, type McpServers } from './config/config.ts';
 import { REASONING_REPLAY, LEGACY_TAGS, THINKING_CHOICES, THINKING_SEND } from './config/models.ts';
 import { COMMAND_MEMORY_MAX_MB, CACHE_MODES, CACHE_TTLS, TOOL_APPROVALS, IMAGE_SIZES, IMAGE_QUALITIES, IMAGE_BACKGROUNDS, IMAGE_DETAILS, IMAGE_FORMATS } from '../shared/settings.ts';
+import { RESEARCH_SEARCH_PROVIDERS } from '../shared/research.ts';
 import {
   validateConfig, fingerprint, featuresFor, modelsFor, resolveAccess, keyClass, passwordProblem,
   FEATURES, BUILTIN_ROLES, ROLE_NAME, roleNames, STATUSES, FILE_ONLY, SECRET_KEYS, CUSTOMIZABLE
@@ -461,11 +462,18 @@ export function configSchema() {
   properties.imageBackground = { enum: IMAGE_BACKGROUNDS, 'x-change': 'editable (UI writes it back here)' };
   properties.imageDetail = { enum: IMAGE_DETAILS, 'x-change': 'editable (UI writes it back here)' };
   properties.imageFormat = { enum: IMAGE_FORMATS, 'x-change': 'editable (UI writes it back here)' };
+  properties.researchSearchProvider = { enum: RESEARCH_SEARCH_PROVIDERS, 'x-change': 'editable (UI writes it back here)' };
   properties.trustedProxyCidrs = { type: 'array', items: { type: 'string' }, 'x-change': 'file-only' };
   const featureList = { oneOf: [{ const: '*' }, { type: 'array', items: { enum: FEATURES }, uniqueItems: true }] };
   const role = {
     type: 'object', additionalProperties: false,
     properties: {
+      research: {
+        type: 'object', additionalProperties: false, properties: {
+          model: { type: 'string' }, readerModel: { type: 'string' }, allowDeep: { type: 'boolean' },
+          ...Object.fromEntries(['daily', 'timeMs', 'searches', 'pages', 'tokens'].map(k => [k, { type: 'integer', minimum: 1 }]))
+        }
+      },
       features: featureList, models: { oneOf: [{ const: '*' }, { type: 'array', items: { type: 'string' } }] },
       customize: { type: 'array', items: { enum: CUSTOMIZABLE }, uniqueItems: true, description: 'What this role may personalise; defaults to access.customize.' },
       settings: {

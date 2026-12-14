@@ -6,6 +6,7 @@ import { modelProblems, connectorProblems, labelFor, flattenCatalog, nestCatalog
 import { logger } from '../log.ts';
 import type { CacheMode, ExtraBody, ReasoningReplay, ThinkingLevel, ThinkingSend } from '../harness/types.ts';
 import { COMMAND_MEMORY_MAX_MB, CACHE_MODES, CACHE_TTLS, TOOL_APPROVALS, IMAGE_SIZES, IMAGE_QUALITIES, IMAGE_BACKGROUNDS, IMAGE_DETAILS, IMAGE_FORMATS, type CacheTtl, type ToolApproval } from '../../shared/settings.ts';
+import { RESEARCH_SEARCH_PROVIDERS, type ResearchSearchProvider } from '../../shared/research.ts';
 import { applySecrets, extractSecrets, mergeSecrets, refProblems, takeSecrets, type Secrets } from './secrets.ts';
 import { serversIdentityProblems, type IdentitySpec } from '../access/mcp_identity.ts';
 import { serveProblems, type ServeSpec } from '../mcp_serve.ts';
@@ -51,6 +52,9 @@ export interface Config {
   liveModel: string;
   liveBaseUrl: string;
   liveApiKey: string;
+  researchSearchProvider: ResearchSearchProvider;
+  tinyfishApiKey: string;
+  tavilyApiKey: string;
   liveVoice: string;
   liveInstructions: string;
   r2Endpoint: string;
@@ -222,6 +226,9 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   liveModel: '',
   liveBaseUrl: '',
   liveApiKey: '',
+  researchSearchProvider: 'tinyfish',
+  tinyfishApiKey: '',
+  tavilyApiKey: '',
   liveVoice: 'cove',
   liveInstructions: '',
   r2Endpoint: '', r2Bucket: '', r2AccessKeyId: '', r2SecretAccessKey: '',
@@ -682,6 +689,7 @@ const ENUMS: Record<string, readonly unknown[]> = {
   imageBackground: IMAGE_BACKGROUNDS,
   imageDetail: IMAGE_DETAILS,
   imageFormat: IMAGE_FORMATS,
+  researchSearchProvider: RESEARCH_SEARCH_PROVIDERS,
 };
 const kind = (v: unknown) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
 
@@ -769,7 +777,7 @@ export const WRITABLE = new Set([
   'imageModel', 'imageBaseUrl', 'imageApiKey', 'imageSize', 'imageQuality', 'imageBackground', 'imageDetail', 'imageFormat',
   'transcriptionModel', 'transcriptionLanguage', 'transcriptionBaseUrl', 'transcriptionApiKey',
   'speechModel', 'speechBaseUrl', 'speechApiKey',
-  'liveModel', 'liveBaseUrl', 'liveApiKey', 'liveVoice', 'liveInstructions',
+  'researchSearchProvider', 'tinyfishApiKey', 'tavilyApiKey', 'liveModel', 'liveBaseUrl', 'liveApiKey', 'liveVoice', 'liveInstructions',
   'r2Endpoint', 'r2Bucket', 'r2AccessKeyId', 'r2SecretAccessKey', 'r2ThresholdMb', 'storageQuotaMb',
   'fileMaxMb', 'pdfMaxPages', 'pdfAutoReadPages', 'keepOriginalImages', 'documentModel', 'documentModelBaseUrl', 'documentModelApiKey',
   'embeddingBaseUrl', 'embeddingApiKey', 'embeddingModel', 'embeddingDimensions', 'embeddingSearch', 'embeddingMemory', 'memoryEnabled', 'profileMemoryLimit',
@@ -798,6 +806,8 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
   if ('imageApiKey' in out) out.imageApiKey = Boolean(out.imageApiKey);
   if ('transcriptionApiKey' in out) out.transcriptionApiKey = Boolean(out.transcriptionApiKey);
   if ('speechApiKey' in out) out.speechApiKey = Boolean(out.speechApiKey);
+  if ('tinyfishApiKey' in out) out.tinyfishApiKey = Boolean(out.tinyfishApiKey);
+  if ('tavilyApiKey' in out) out.tavilyApiKey = Boolean(out.tavilyApiKey);
   if ('liveApiKey' in out) out.liveApiKey = Boolean(out.liveApiKey);
   for (const key of ['r2AccessKeyId', 'r2SecretAccessKey', 'documentModelApiKey']) if (key in out) out[key] = Boolean(out[key]);
   if ('embeddingApiKey' in out) out.embeddingApiKey = Boolean(out.embeddingApiKey);
@@ -808,7 +818,7 @@ export function redactSecrets(patch: Record<string, any>): Record<string, any> {
 }
 
 export function publicConfig(cfg: Config) {
-  const { apiKey, imageApiKey, transcriptionApiKey, speechApiKey, liveApiKey, embeddingApiKey, r2AccessKeyId, r2SecretAccessKey, documentModelApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
+  const { apiKey, imageApiKey, transcriptionApiKey, speechApiKey, liveApiKey, tinyfishApiKey, tavilyApiKey, embeddingApiKey, r2AccessKeyId, r2SecretAccessKey, documentModelApiKey, authPassword, sessionSecret, googleClientSecret, connectors, ...rest } = cfg;
   return {
     ...rest,
     connectors: (Array.isArray(connectors) ? connectors : []).map(({ apiKey: key, ...c }) => ({ ...c, hasApiKey: Boolean(key), keyHint: keyHint(key) })),
@@ -820,6 +830,10 @@ export function publicConfig(cfg: Config) {
     hasTranscriptionApiKey: Boolean(transcriptionApiKey),
     hasSpeechApiKey: Boolean(speechApiKey),
     transcriptionKeyHint: keyHint(transcriptionApiKey),
+    hasTinyfishApiKey: Boolean(tinyfishApiKey),
+    tinyfishKeyHint: keyHint(tinyfishApiKey),
+    hasTavilyApiKey: Boolean(tavilyApiKey),
+    tavilyKeyHint: keyHint(tavilyApiKey),
     hasLiveApiKey: Boolean(liveApiKey),
     liveKeyHint: keyHint(liveApiKey),
     hasR2AccessKeyId: Boolean(r2AccessKeyId), r2AccessKeyIdHint: keyHint(r2AccessKeyId),

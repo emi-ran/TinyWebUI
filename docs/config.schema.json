@@ -67,6 +67,21 @@
       "type": "string",
       "x-change": "editable (UI writes it back here)"
     },
+    "researchSearchProvider": {
+      "enum": [
+        "tinyfish",
+        "tavily"
+      ],
+      "x-change": "editable (UI writes it back here)"
+    },
+    "tinyfishApiKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
+    "tavilyApiKey": {
+      "type": "string",
+      "x-change": "editable (UI writes it back here)"
+    },
     "liveVoice": {
       "type": "string",
       "x-change": "editable (UI writes it back here)"
@@ -814,6 +829,41 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "research": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "readerModel": {
+                      "type": "string"
+                    },
+                    "allowDeep": {
+                      "type": "boolean"
+                    },
+                    "daily": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "timeMs": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "searches": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pages": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                },
                 "features": {
                   "oneOf": [
                     {
@@ -824,6 +874,7 @@
                       "items": {
                         "enum": [
                           "chat",
+                          "deep-research",
                           "attachments",
                           "images",
                           "transcription",
@@ -953,6 +1004,41 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
+                "research": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "model": {
+                      "type": "string"
+                    },
+                    "readerModel": {
+                      "type": "string"
+                    },
+                    "allowDeep": {
+                      "type": "boolean"
+                    },
+                    "daily": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "timeMs": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "searches": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pages": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "tokens": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                },
                 "features": {
                   "oneOf": [
                     {
@@ -963,6 +1049,7 @@
                       "items": {
                         "enum": [
                           "chat",
+                          "deep-research",
                           "attachments",
                           "images",
                           "transcription",
@@ -1096,6 +1183,41 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "research": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "readerModel": {
+                    "type": "string"
+                  },
+                  "allowDeep": {
+                    "type": "boolean"
+                  },
+                  "daily": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "timeMs": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "searches": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "pages": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "tokens": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
               "features": {
                 "oneOf": [
                   {
@@ -1106,6 +1228,7 @@
                     "items": {
                       "enum": [
                         "chat",
+                        "deep-research",
                         "attachments",
                         "images",
                         "transcription",

@@ -35,7 +35,7 @@ Part of [TinySuite](https://tinysuite.dev), with native per-user memory availabl
 
 TinyWebUI is the chat interface of [TinySuite](https://tinysuite.dev), a set of small, local-first tools for AI agents. Bring an endpoint (OpenRouter, OpenAI, Groq, Ollama, vLLM, LM Studio, or anything else that speaks the OpenAI API), pick a model and a system prompt, and start working. Chats and tool output live in SQLite; library files live on disk or in configured Cloudflare R2 storage. There is no hosted backend, and `npx tinywebui` needs no build step: the page ships prebuilt.
 
-Connect MCP servers explicitly to add tools; none is bundled, and web search needs a server you run yourself. Native memory is available separately and is off by default.
+Connect MCP servers explicitly to add tools; none is bundled, and web search in normal chat needs a server you run yourself (Deep Research has its own, see below). Native memory is available separately and is off by default.
 
 ## Highlights
 
@@ -46,6 +46,7 @@ Connect MCP servers explicitly to add tools; none is bundled, and web search nee
 - **Page citations.** When a source has page numbers, answers can link to the cited page in a side pane or the full viewer on a narrow screen.
 - **Search and memory.** Keyword search over documents and past chats, with optional remote embeddings for hybrid search; native, per-user memory can be enabled separately.
 - **Long chats that stay affordable.** Cache-friendly prefixes, one-time compaction of large tool results, and per-round token statistics.
+- **Deep Research.** Proposes a plan you can edit, searches the web and OpenAlex with up to two researchers, and writes a report whose citations open the exact source passage. An independent checker reviews it, and runs have time, search, page and token limits. It needs a TinyFish (default) or Tavily API key in the workspace settings; search queries go to that provider. Reports are not yet part of chat search or export, and an ordinary message sent after leaving follow-up mode does not see the report.
 - **Automations.** Cron-scheduled prompts that run in a chat of your choice.
 - **Private by default.** The first account becomes the administrator; later local accounts come from a single-use invitation, or, with `access.allowRequests: true` (off by default), ask from the sign-in page and wait for an admin to approve them. Sign-in has a "Remember me" box: it keeps the session for `sessionTtlDays` (30 by default) across browser restarts; without it the cookie ends with the browser. Teams can alternatively put SSO in front.
 - **Managed from files.** Version-controlled config that hot-reloads, refuses typos and has a fingerprint you can check against a running instance.

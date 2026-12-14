@@ -6,6 +6,7 @@
  */
 export const FEATURE = Object.freeze({
   CHAT: 'chat',
+  DEEP_RESEARCH: 'deep-research',
   ATTACHMENTS: 'attachments',
   IMAGES: 'images',
   TRANSCRIPTION: 'transcription',

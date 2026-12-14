@@ -333,6 +333,10 @@ export function modelProblems(cfg: Record<string, any>): string[] {
     for (const m of spec.models) if (!ids.has(m)) out.push(`access.roles.${role}.models: "${m}" is not a models catalog id`);
   }
   for (const [role, spec] of Object.entries<any>(cfg.access?.roles || {})) {
+    for (const key of ['model', 'readerModel']) {
+      const id = spec?.research?.[key];
+      if (typeof id === 'string' && !ids.has(id)) out.push(`access.roles.${role}.research.${key}: "${id}" is not a models catalog id`);
+    }
     const m = spec?.settings?.model;
     if (typeof m === 'string' && m && !ids.has(m)) out.push(`access.roles.${role}.settings.model: "${m}" is not a models catalog id`);
     for (const m of Object.keys(spec?.modelSettings && typeof spec.modelSettings === 'object' ? spec.modelSettings : {})) {
