@@ -2,7 +2,7 @@ import { FEATURE } from '../../shared/features.ts';
 import { RESEARCH_LIMITS, type ResearchMode, type ResearchLimits } from '../../shared/research.ts';
 import { featuresFor, modelsFor, resolveAccess, roleSettingsFor } from '../access/policy.ts';
 import type { Config } from '../config/config.ts';
-import { effectiveConfig, findEntry, isClosed } from '../config/models.ts';
+import { effectiveConfig, enabledEntries, findEntry, isClosed, type ModelEntry } from '../config/models.ts';
 import type { Usage } from '../harness/types.ts';
 import { HttpError } from '../http.ts';
 import type { Store } from '../store/index.ts';
@@ -21,7 +21,15 @@ export interface ModelRequest {
 }
 export type ResearchModel = (req: ModelRequest) => Promise<{ data: unknown; usage?: Usage }>;
 
-export function settings(deps: ResearchDeps, owner: Owner, mode: ResearchMode) {
+/** Catalog models this person may name for a research; empty without a catalog. */
+export function choosable(deps: ResearchDeps, owner: Owner): { id: string; name: string }[] {
+  const cfg = deps.config();
+  const allowed = modelsFor(cfg, owner ? deps.store.users.get(owner)?.role ?? null : null);
+  return enabledEntries(cfg).filter((e: ModelEntry) => allowed === '*' || allowed.includes(e.id))
+    .map((e: ModelEntry) => ({ id: e.id, name: e.label || e.model || e.id }));
+}
+
+export function settings(deps: ResearchDeps, owner: Owner, mode: ResearchMode, picked?: { main: string; reader?: string }) {
   const cfg = deps.config();
   const user = owner ? deps.store.users.get(owner) : null;
   const role = user?.role ?? null;
@@ -36,7 +44,8 @@ export function settings(deps: ResearchDeps, owner: Owner, mode: ResearchMode) {
   // The soft target must come before the hard ceiling when a role lowers the ceiling.
   limits.targetMs = Math.min(limits.targetMs, Math.floor(limits.timeMs * 0.75));
   const allowed = modelsFor(cfg, role);
-  const main = policy.model ?? deps.modelFor(owner, role);
+  // A role's research model is the administrator's limit and wins over the person's choice.
+  const main = policy.model ?? picked?.main ?? deps.modelFor(owner, role);
   function resolve(key: string): Config {
     const id = findEntry(cfg, key)?.id ?? key;
     if (!id || (isClosed(cfg) && !findEntry(cfg, key)) || (allowed !== '*' && !allowed.includes(id)))
@@ -46,7 +55,7 @@ export function settings(deps: ResearchDeps, owner: Owner, mode: ResearchMode) {
   const searchProvider = cfg.researchSearchProvider || 'tinyfish';
   const apiKey = searchProvider === 'tinyfish' ? cfg.tinyfishApiKey : cfg.tavilyApiKey;
   const fallbackApiKey = searchProvider === 'tinyfish' ? cfg.tinyfishApiKey : '';
-  return { limits, main: resolve(main), reader: resolve(policy.readerModel ?? main), searchProvider, apiKey, fallbackApiKey };
+  return { limits, main: resolve(main), reader: resolve(policy.readerModel ?? picked?.reader ?? main), searchProvider, apiKey, fallbackApiKey };
 }
 
 export function restrict(limits: ResearchLimits, current: ResearchLimits): void {

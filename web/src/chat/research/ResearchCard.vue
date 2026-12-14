@@ -115,6 +115,7 @@ function doStop() {
 
         <div class="res-plan-limits">
           <span>{{ t('About {target}', { target: formatMinutes(run.limits.targetMs) }) }}</span>
+          <span v-if="run.models?.asked">{{ run.models.asked }}</span>
           <span>{{ t('Up to {count} searches', { count: run.limits.searches }) }}</span>
           <span>{{ t('Up to {count} pages', { count: run.limits.pages }) }}</span>
         </div>

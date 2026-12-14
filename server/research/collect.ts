@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PlanDraft, ResearchRun, ResearchSource, ResearchTask } from '../../shared/research.ts';
 import type { ScholarHit, PageContent } from './web/index.ts';
 import { BudgetExceeded, type Job, type ResearchPool } from './job.ts';
-import { clean, object, strings } from './model.ts';
+import { choosable, clean, object, strings } from './model.ts';
 
 export function draft(value: unknown): PlanDraft | null {
   const row = object(value);
@@ -12,14 +12,31 @@ export function draft(value: unknown): PlanDraft | null {
   return questions.length && sourceTypes.length ? { questions, sourceTypes, ...(counterQuery ? { counterQuery } : {}) } : null;
 }
 
+/** Apply models the person named in words; anything outside their list is ignored. */
+function pickModels(job: Job, value: unknown, available: { id: string; name: string }[]) {
+  const asked = object(value);
+  const find = (raw: unknown) => {
+    const key = clean(raw, 200).toLowerCase();
+    return key ? available.find(m => m.id.toLowerCase() === key || m.name.toLowerCase() === key) : undefined;
+  };
+  const main = find(asked.main), reader = find(asked.reader);
+  if (!main && !reader) return;
+  const { run } = job;
+  run.models = { ...run.models!, ...(main ? { main: main.id } : {}), ...(reader ? { reader: reader.id } : {}) };
+  const name = (id: string) => available.find(m => m.id === id)?.name ?? id;
+  run.models.asked = [...new Set([run.models.main, run.models.reader ?? run.models.main].map(name))].join(' + ');
+}
+
 export async function plan(job: Job) {
   const { run } = job;
   job.phase('plan', 'planning');
-  const answer = await job.ask('plan', 'Plan this research. Apply the requested edit if present. Return {"questions":["' + (run.mode === 'deep' ? '5-8' : '2-5') + ' focused search questions in the question language"],"counterQuery":"one search query in the question language looking for contradictory evidence, limitations, or exceptions","sourceTypes":["preferred source types ordered by relevance"]}. Prefer primary, official or peer reviewed sources. Include academic studies when useful.',
-    { question: run.question, previous: run.plans.at(-1), edit: run.instruction });
+  const available = choosable(job.deps, job.owner);
+  const answer = await job.ask('plan', 'Plan this research. Apply the requested edit if present. Return {"questions":["' + (run.mode === 'deep' ? '5-8' : '2-5') + ' focused search questions in the question language"],"counterQuery":"one search query in the question language looking for contradictory evidence, limitations, or exceptions","sourceTypes":["preferred source types ordered by relevance"]}. Prefer primary, official or peer reviewed sources. Include academic studies when useful. Only if the question or the edit explicitly asks for particular models to do the research, also return "models":{"main":"id","reader":"id"} with ids from availableModels (main plans and writes, reader reads pages; one model for everything means both). Otherwise omit "models".',
+    { question: run.question, previous: run.plans.at(-1), edit: run.instruction, availableModels: available });
   const next = draft(answer);
   if (!next) throw new Error('Invalid plan');
   run.plans.push({ ...next, version: run.plans.length + 1, createdAt: Date.now() });
+  pickModels(job, answer.models, available);
   delete run.instruction;
 }
 

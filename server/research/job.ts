@@ -115,7 +115,7 @@ export class Job {
   guard() {
     this.signal.throwIfAborted();
     this.tick();
-    const cfg = settings(this.deps, this.owner, this.run.mode);
+    const cfg = settings(this.deps, this.owner, this.run.mode, this.run.models);
     restrict(this.run.limits, cfg.limits);
     if (this.timeLeft() <= 0) throw new BudgetExceeded('time');
     if (!this.deps.store.chats.get(this.run.chatId, this.owner)) throw new Error('Chat deleted');

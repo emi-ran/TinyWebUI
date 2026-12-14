@@ -59,6 +59,8 @@ export interface ResearchRun extends ResearchSummary {
   /** Pending work survives restarts. Follow-ups get a new budget and retain all earlier evidence. */
   followUp?: string; gap?: string; taskOffset: number; emptyRounds: number; correctionAttempted?: boolean;
   phase: 'plan' | 'review' | 'search' | 'write'; instruction?: string;
+  /** Pinned when the question is sent; `asked` names the models the person requested in words. */
+  models?: { main: string; reader?: string; asked?: string };
 }
 export interface ResearchReply { run: ResearchRun; chat?: { id: string; title: string } }
 export interface ResearchCreate { chatId?: string; question: string; mode?: ResearchMode }

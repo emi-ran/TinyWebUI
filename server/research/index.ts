@@ -54,7 +54,7 @@ export function createResearch(deps: ResearchDeps) {
 
   function launch(run: ResearchRun, owner: Owner, charge?: 'plan' | 'start') {
     if (closing) throw new HttpError(503, 'server_closing');
-    const { limits } = settings(deps, owner, run.mode);
+    const { limits } = settings(deps, owner, run.mode, run.models);
     restrict(run.limits, limits);
     delete run.error;
     run.updatedAt = Date.now();
@@ -87,6 +87,9 @@ export function createResearch(deps: ResearchDeps) {
     return run;
   }
 
+  /** The model showing in the person's composer right now. */
+  const selected = (owner: Owner) => deps.modelFor(owner, owner ? store.users.get(owner)?.role ?? null : null);
+
   function create(owner: Owner, { chatId = '', question, mode = 'standard' }: ResearchCreate) {
     const { limits } = settings(deps, owner, mode);
     let created: { id: string; title: string } | undefined;
@@ -101,7 +104,7 @@ export function createResearch(deps: ResearchDeps) {
     const now = Date.now();
     try {
       const run = launch({ id: randomUUID(), chatId: targetChatId, question, mode, limits,
-        status: 'planning', phase: 'plan', createdAt: now, updatedAt: now, counters: counters(), plans: [],
+        status: 'planning', phase: 'plan', models: { main: selected(owner) }, createdAt: now, updatedAt: now, counters: counters(), plans: [],
         tasks: [], sources: [], evidence: [], reports: [], events: [], emptyRounds: 0, taskOffset: 0 }, owner, 'plan');
       if (!created) store.chats.touch(targetChatId);
       return created ? { run, chat: created } : { run };
@@ -145,7 +148,8 @@ export function createResearch(deps: ResearchDeps) {
     run.taskOffset = run.tasks.length;
     run.emptyRounds = 0;
     run.counters = counters();
-    run.limits = settings(deps, owner, run.mode).limits;
+    run.models = { main: selected(owner) };
+    run.limits = settings(deps, owner, run.mode, run.models).limits;
     delete run.correctionAttempted;
     delete run.limit;
     return launch(run, owner, 'start');

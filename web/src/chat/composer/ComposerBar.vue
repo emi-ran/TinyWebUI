@@ -29,8 +29,6 @@ const chat = useChat();
 const attachments = useAttachments();
 const panels = usePanels();
 const research = useResearch();
-// Research runs on the role's research model, so the chat model picker would mislead.
-const researching = computed(() => research.enabled || Boolean(research.followUpRunId) || Boolean(research.editingRunId));
 
 const docInput = ref<HTMLInputElement>();
 const imageInput = ref<HTMLInputElement>();
@@ -132,7 +130,7 @@ defineExpose({ stageAll, onPaste });
     </div>
     <span class="grow" />
     <!-- The chip still says which model answers when it cannot switch; it just stops being a menu. -->
-    <button v-if="!live && !(main && researching)" :id="main ? 'modelBtn' : undefined" ref="modelBtn" type="button" class="model-chip composer-model" :class="{ static: !picker }" :disabled="!picker"
+    <button v-if="!live" :id="main ? 'modelBtn' : undefined" ref="modelBtn" type="button" class="model-chip composer-model" :class="{ static: !picker }" :disabled="!picker"
             aria-haspopup="menu" :aria-expanded="menu === 'model'" :title="t('Switch model')" @click="toggleMenu('model')">
       <span :id="main ? 'status' : undefined" class="composer-status" :role="main ? 'status' : undefined" :aria-live="main ? 'polite' : undefined">{{ config.status }}</span>
       <span v-if="thinkTag" class="think-tag" :class="{ off: thinkTag === 'off' }" :title="t('Thinking: {level}', { level: levelName(thinkTag) })">
