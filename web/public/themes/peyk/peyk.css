@@ -348,3 +348,101 @@
     transition: none;
   }
 }
+
+/* The game behind a tap on the craft (orbit.js). */
+:root[data-theme="peyk"][data-peyk-craft] body {
+  cursor: pointer;
+}
+:root[data-theme="peyk"] .peyk-craft-button {
+  position: fixed;
+  z-index: 20;
+  width: 2.5rem;
+  height: 2.5rem;
+  translate: -50% -50%;
+  padding: .4rem;
+  border: 1px solid rgba(244, 241, 255, .16);
+  border-radius: 50%;
+  background: var(--peyk-planet, #17121f);
+  cursor: pointer;
+}
+:root[data-theme="peyk"] .peyk-craft-button[hidden] {
+  display: none;
+}
+:root[data-theme="peyk"] .peyk-craft-button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:root[data-theme="peyk"] .peyk-game {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid rgba(244, 241, 255, .14);
+  border-radius: 1rem;
+  background: #100c18;
+  color: #f4f1ff;
+}
+:root[data-theme="peyk"] .peyk-game::backdrop {
+  background: rgba(8, 6, 14, .7);
+}
+:root[data-theme="peyk"] .peyk-game[open] {
+  animation: peyk-game-in .2s ease-out;
+}
+@keyframes peyk-game-in {
+  from { opacity: 0; scale: .96; }
+}
+:root[data-theme="peyk"] .peyk-game canvas {
+  display: block;
+  border-radius: inherit;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+:root[data-theme="peyk"] .peyk-game canvas:focus {
+  outline: none;
+}
+:root[data-theme="peyk"] .peyk-game-close,
+:root[data-theme="peyk"] .peyk-game-ready {
+  position: absolute;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+:root[data-theme="peyk"] .peyk-game-close {
+  top: .4rem;
+  right: .4rem;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #f4f1ff;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+:root[data-theme="peyk"] .peyk-game-ready {
+  left: 50%;
+  bottom: .75rem;
+  translate: -50% 0;
+  padding: .45rem 1rem;
+  border-radius: 999px;
+  background: #ff8a5c;
+  color: #17121f;
+  font-weight: 600;
+  white-space: nowrap;
+}
+:root[data-theme="peyk"] .peyk-game-ready[hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="peyk"] .peyk-game[open] {
+    animation: none;
+  }
+}

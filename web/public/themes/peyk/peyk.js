@@ -22,6 +22,7 @@
    ========================================================================== */
 
 import { createScene } from '../drivers/scene-kit.js';
+import { closeOrbit, openOrbit } from './orbit.js';
 
 // The call's picture stays hidden until the craft has arrived (peyk.css reads
 // this), so the two are never on screen apart.
@@ -232,6 +233,7 @@ export function mount() {
   let glintIn = 4;
 
   const par = { x: 0, y: 0 };
+  let peek = null;              // the stand-in craft for screens with no margin
   const craft = {
     init: false,
     q: 0,                       // how far it has taken on the call picture's drawing
@@ -344,7 +346,45 @@ export function mount() {
   viewport?.addEventListener('scroll', fitViewport);
   window.addEventListener('resize', fitViewport);
   fitViewport();
+
+  // A tap on the craft opens the game. It is painted behind the page, so the
+  // hit is worked out from where it was last drawn; anything that answers a
+  // click itself comes first.
+  const root = document.documentElement;
+  const OWN_CLICK = 'a,button,input,textarea,select,label,summary,dialog,[role="button"],[role="menu"],[role="dialog"],[contenteditable="true"]';
+  const onCraft = (e) => craft.init && craft.a > 0.5 && !craft.inCall && !root.dataset.live
+    && e.target instanceof Element && !e.target.closest(OWN_CLICK)
+    && Math.hypot(e.clientX - craft.fx, e.clientY - craft.fy) < Math.max(24, CRAFT_R * craft.k + 8);
+  const onClick = (e) => { if (onCraft(e) && !String(getSelection())) openOrbit(); };
+  const onHover = (e) => {
+    const over = e.pointerType === 'mouse' && onCraft(e);
+    if (over !== (root.dataset.peykCraft === 'true')) {
+      if (over) root.dataset.peykCraft = 'true';
+      else delete root.dataset.peykCraft;
+    }
+  };
+  addEventListener('click', onClick);
+  addEventListener('pointermove', onHover, { passive: true });
+
+  // Without a margin beside the transcript (a phone) the craft is not on screen
+  // while a reply is written, so a small one waits over the composer instead.
+  peek = document.createElement('button');
+  peek.type = 'button';
+  peek.className = 'peyk-craft-button';
+  peek.hidden = true;
+  peek.setAttribute('aria-label', root.lang === 'tr' ? 'Yörünge' : 'Orbit');
+  peek.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="8.5" fill="#d85a30"/>'
+    + '<path d="M54 32A22 22 0 1 1 32 10" fill="none" stroke="#ff8a5c" stroke-width="7" stroke-linecap="round"/>'
+    + '<circle cx="47.6" cy="16.4" r="7.5" fill="#8fd8e8"/></svg>';
+  peek.addEventListener('click', openOrbit);
+  document.body.append(peek);
+
   return () => {
+    removeEventListener('click', onClick);
+    removeEventListener('pointermove', onHover);
+    delete root.dataset.peykCraft;
+    peek.remove();
+    closeOrbit();
     viewport?.removeEventListener('resize', fitViewport);
     viewport?.removeEventListener('scroll', fitViewport);
     window.removeEventListener('resize', fitViewport);
@@ -487,6 +527,13 @@ export function mount() {
     const home = call || dock || craftHome(ctx);
     const snap = ctx.reduced || !c.init;
     const hide = !call && !dock && !home.margin;
+    if (peek) {
+      peek.hidden = !(hide && ctx.mode === 'busy');
+      if (!peek.hidden) {
+        peek.style.left = home.x + 'px';
+        peek.style.top = home.y + 'px';
+      }
+    }
 
     // Lifting off the greeting: a small hop up and back, so it leaves rather than slides.
     if (!snap && c.docked && !dock && !call) {
