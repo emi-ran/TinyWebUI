@@ -599,7 +599,8 @@ main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height:
 .automation-pill.is-running, .automation-pill.is-queued { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 40%, transparent); background:var(--accent-soft); }
 
 .automation-switch, .set-switch { position:relative; display:inline-flex; flex:0 0 auto; margin:.125rem 0 0; cursor:pointer; }
-.automation-switch input, .set-switch input { position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
+/* z-index: the track is positioned and comes later, so it would take the click. */
+.automation-switch input, .set-switch input { position:absolute; z-index:1; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
 .automation-switch .switch-track, .set-switch .switch-track {
   /* Off is a mid grey, not the divider colour: a switch that is off must still read as a control. */
   width:2.25rem; height:1.25rem; border-radius:var(--r-pill); background:color-mix(in srgb, var(--faint) 60%, var(--line)); position:relative; transition:background var(--t-fast, .14s), box-shadow var(--t-fast, .14s);
