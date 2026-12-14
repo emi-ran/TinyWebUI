@@ -9,6 +9,8 @@ import type { ProjectInfo, ProjectsReply, SearchHitView } from '../../../shared/
 
 export type ChatRow = {
   id: string, title: string, folder?: string | null, updated_at: number, running?: boolean, unread?: boolean,
+  /** The chat holds a Deep Research run; the sidebar marks it. */
+  research?: boolean,
   /** A fork: the chat it was branched from; the sidebar lists it under that one. */
   parent_id?: string | null,
   /** When it was pinned; null when it is not. Pinned chats sit above the folders. */

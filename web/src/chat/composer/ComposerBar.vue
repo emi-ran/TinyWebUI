@@ -22,7 +22,11 @@ import CameraDialog from './CameraDialog.vue';
 import { levelName } from './levels.ts';
 import { t } from '../../i18n/i18n.ts';
 
-const props = withDefaults(defineProps<{ lane?: Lane, centred?: boolean, live?: boolean }>(), { lane: 'compose', centred: false, live: false });
+const props = withDefaults(defineProps<{
+  lane?: Lane, centred?: boolean, live?: boolean,
+  /** Not the open chat's composer (a project page): nothing about that chat shows on it. */
+  detached?: boolean
+}>(), { lane: 'compose', centred: false, live: false, detached: false });
 const session = useSession();
 const config = useConfig();
 const chat = useChat();
@@ -122,7 +126,7 @@ defineExpose({ stageAll, onPaste });
             :aria-label="t('Attach files and tools')" aria-haspopup="menu" :aria-expanded="menu === 'tools'" @click="toggleMenu('tools')">
       <Icon name="plus" />
     </button>
-    <div v-if="main && !live && research.followUpRunId && !research.editingRunId" class="res-chip is-followup" role="group" :aria-label="t('Research follow-up')">
+    <div v-if="main && !detached && !live && research.followUpRunId && !research.editingRunId" class="res-chip is-followup" role="group" :aria-label="t('Research follow-up')">
       <span class="res-chip-label"><Icon name="research" size=".95rem" /><span>{{ t('Research follow-up') }}</span></span>
       <button type="button" class="res-chip-remove" :aria-label="t('Return to normal chat')" :title="t('Return to normal chat')" @click="research.cancelFollowUp()">
         <Icon name="x" size=".85rem" />

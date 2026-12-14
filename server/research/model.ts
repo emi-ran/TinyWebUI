@@ -15,7 +15,7 @@ export interface ResearchDeps {
   model?: ResearchModel;
   web?: Pick<typeof import('./web/index.ts'), 'searchWeb' | 'searchScholar' | 'readPage'>;
 }
-export type Stage = 'plan' | 'read' | 'review' | 'write' | 'check';
+export type Stage = 'plan' | 'search' | 'read' | 'review' | 'write' | 'check';
 export interface ModelRequest {
   stage: Stage; model: string; system: string; input: string; maxTokens: number; signal: AbortSignal;
 }
@@ -53,8 +53,9 @@ export function settings(deps: ResearchDeps, owner: Owner, mode: ResearchMode, p
     return effectiveConfig(cfg, id, roleSettingsFor(cfg, role, id));
   }
   const searchProvider = cfg.researchSearchProvider || 'tinyfish';
-  const apiKey = searchProvider === 'tinyfish' ? cfg.tinyfishApiKey : cfg.tavilyApiKey;
-  const fallbackApiKey = searchProvider === 'tinyfish' ? cfg.tinyfishApiKey : '';
+  // 'model' searches with the model's own hosted tool; a TinyFish key, when there is one, backs it up.
+  const apiKey = searchProvider === 'tinyfish' ? cfg.tinyfishApiKey : searchProvider === 'tavily' ? cfg.tavilyApiKey : '';
+  const fallbackApiKey = searchProvider === 'tavily' ? '' : cfg.tinyfishApiKey;
   return { limits, main: resolve(main), reader: resolve(policy.readerModel ?? picked?.reader ?? main), searchProvider, apiKey, fallbackApiKey };
 }
 
@@ -126,7 +127,7 @@ function pause(ms: number, signal: AbortSignal) {
 export function provider(cfg: Config): ResearchModel {
   const endpoint = cfg.baseUrl.replace(/\/+$/, '') + '/chat/completions';
   let jsonMode = true;
-  return async ({ model, system, input, maxTokens, signal }) => {
+  return async ({ stage, model, system, input, maxTokens, signal }) => {
     let retriedTransient = false;
     for (;;) {
       const response = await fetch(endpoint, {
@@ -134,14 +135,15 @@ export function provider(cfg: Config): ResearchModel {
         headers: { 'content-type': 'application/json', ...(cfg.apiKey ? { authorization: 'Bearer ' + cfg.apiKey } : {}) },
         body: JSON.stringify({
           model, max_tokens: maxTokens, stream: false,
-          ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+          // The hosted search tool cannot be combined with JSON mode.
+          ...(stage === 'search' ? { tools: [{ type: 'web_search' }] } : jsonMode ? { response_format: { type: 'json_object' } } : {}),
           ...(cfg.extraBody?.provider ? { provider: cfg.extraBody.provider } : {}),
           messages: [{ role: 'system', content: system }, { role: 'user', content: input }]
         })
       });
       if (!response.ok) {
         await response.body?.cancel();
-        if (jsonMode && (response.status === 400 || response.status === 422)) {
+        if (stage !== 'search' && jsonMode && (response.status === 400 || response.status === 422)) {
           jsonMode = false;
           continue;
         }

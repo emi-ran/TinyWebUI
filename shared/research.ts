@@ -1,5 +1,5 @@
 /** Deep Research v1. Times are Unix ms, durations in ms. All ids are scoped to the signed-in owner. */
-export const RESEARCH_SEARCH_PROVIDERS = Object.freeze(['tinyfish', 'tavily'] as const);
+export const RESEARCH_SEARCH_PROVIDERS = Object.freeze(['tinyfish', 'tavily', 'model'] as const);
 export type ResearchSearchProvider = typeof RESEARCH_SEARCH_PROVIDERS[number];
 export type ResearchMode = 'standard' | 'deep';
 export interface ResearchLimits {

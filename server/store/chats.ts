@@ -33,7 +33,10 @@ export interface ChatRow {
   temporary: number;
 }
 
-export type ChatListing = Pick<ChatRow, 'id' | 'title' | 'updated_at' | 'epoch' | 'boundary_seq' | 'folder' | 'unread_at' | 'parent_id' | 'fork_seq' | 'pinned_at'>;
+export type ChatListing = Pick<ChatRow, 'id' | 'title' | 'updated_at' | 'epoch' | 'boundary_seq' | 'folder' | 'unread_at' | 'parent_id' | 'fork_seq' | 'pinned_at'> & {
+  /** 1 when a Deep Research run lives in this chat. */
+  research: number;
+};
 export type ChatPatch = Partial<Pick<ChatRow, 'title' | 'epoch' | 'boundary_seq' | 'window_seq' | 'checkpoint_json'>>;
 export interface FolderRow { id: string; name: string; user_id: string | null; prompt: string; memory_mode: 'shared' | 'isolated'; created_at: number }
 
@@ -225,7 +228,8 @@ export class ChatStore {
     const s = scope(userId);
     return this.db.prepare(
       // Pinned first, so an old pinned chat is never cut off by the limit.
-      `SELECT id, title, updated_at, epoch, boundary_seq, folder, unread_at, parent_id, fork_seq, pinned_at FROM chats
+      `SELECT id, title, updated_at, epoch, boundary_seq, folder, unread_at, parent_id, fork_seq, pinned_at,
+         id IN (SELECT chat_id FROM research_runs) AS research FROM chats
        WHERE temporary = 0 AND ${s.sql} ORDER BY pinned_at IS NULL, updated_at DESC LIMIT ?`
     ).all(...s.params, limit) as unknown as ChatListing[];
   }

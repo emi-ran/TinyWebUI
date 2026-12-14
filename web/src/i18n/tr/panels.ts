@@ -831,6 +831,7 @@ export default {
   'Web search': 'Web araması',
   'Choose which search provider Deep Research uses and configure its API key.': 'Derin Araştırma için hangi arama sağlayıcısının kullanılacağını seç ve API anahtarını yapılandır.',
   'Search provider': 'Arama sağlayıcısı',
+  'Model’s own search (no key)': 'Modelin kendi araması (anahtar gerekmez)',
   'TinyFish is the default provider.': 'TinyFish varsayılan sağlayıcıdır.',
   'TinyFish API key': 'TinyFish API anahtarı',
   'Remove TinyFish API key': 'TinyFish API anahtarını kaldır',

@@ -137,7 +137,7 @@ export function chatRoutes({ config, instructionsFor, modelFor, research, retrie
     // server, so a chat can be working while nothing is watching it. `unread`:
     // an automation finished a run there that its owner has not opened yet.
     { method: 'GET', path: /^\/api\/chats$/, feature: F, handle: ({ res, auth }) => json(res, 200, {
-      chats: store.chats.list(200, auth.userId).map(({ unread_at, ...c }) => ({ ...c, running: runs.isRunning(c.id), unread: unread_at != null }))
+      chats: store.chats.list(200, auth.userId).map(({ unread_at, research, ...c }) => ({ ...c, running: runs.isRunning(c.id), unread: unread_at != null, research: research === 1 }))
     }) },
 
     // Separate from GET /api/chats/:id, which reads a chat without meaning

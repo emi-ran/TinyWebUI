@@ -2026,6 +2026,7 @@ dialog#cameraDialog::backdrop { background: rgba(0, 0, 0, .62); }
 .chat-item.fork { padding-left: calc(.625rem + var(--depth, 1) * .875rem); }
 .chat-item .fork-mark { flex: none; color: var(--faint); }
 .chat-item.active .fork-mark { color: var(--muted); }
+.chat-item .research-mark { display: flex; flex: none; color: var(--accent); }
 
 /* ---- A question edited in place: the composer, small, inside the bubble ---- */
 .msg.user.editing { width: min(85%, var(--measure)); }

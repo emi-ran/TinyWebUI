@@ -364,6 +364,7 @@ export const useResearch = defineStore('research', () => {
         if (row && chat.chatId === newChatId) chat.model.chat.title = row.title;
       });
     }
+    for (const row of chats.chats) if (row.id === run.chatId) row.research = true;
     enabled.value = false; // later messages in this chat are not a second research
     upsertRun(run);
   }

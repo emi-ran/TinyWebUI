@@ -138,6 +138,14 @@ async function read(job: Job, task: ResearchTask, hit: ScholarHit, url: string) 
   }
 }
 
+/** The model's own hosted search finds the pages; they are still read and quoted here. */
+async function modelSearch(job: Job, query: string): Promise<ScholarHit[]> {
+  const answer = await job.ask('search', 'Search the web with your web search tool for the query. Return {"results":[{"url":"page address exactly as the search returned it","title":"page title"}]} with up to 6 pages from different sites. List only pages the search returned.',
+    { question: job.run.followUp ?? job.run.question, query });
+  return (Array.isArray(answer.results) ? answer.results.slice(0, 6) : []).map(object)
+    .map(row => ({ url: clean(row.url, 2000), title: clean(row.title, 300), snippet: '' })).filter(hit => hit.url);
+}
+
 async function research(job: Job, task: ResearchTask, seen: Set<string>) {
   const { run } = job;
   const cfg = job.guard();
@@ -149,8 +157,18 @@ async function research(job: Job, task: ResearchTask, seen: Set<string>) {
   const opts = { maxResults: 6, signal: job.signal };
   const web = job.deps.web ?? await import('./web/index.ts');
   job.guard();
-  const hits: ScholarHit[] = task.provider === 'scholar' ? await job.wait(web.searchScholar(task.query, opts))
-    : await job.wait(web.searchWeb(task.query, { ...opts, apiKey: cfg.apiKey, provider: cfg.searchProvider }));
+  let hits: ScholarHit[] = [];
+  if (task.provider === 'scholar') hits = await job.wait(web.searchScholar(task.query, opts));
+  else if (cfg.searchProvider !== 'model')
+    hits = await job.wait(web.searchWeb(task.query, { ...opts, apiKey: cfg.apiKey, provider: cfg.searchProvider }));
+  else {
+    try { hits = await modelSearch(job, task.query); }
+    catch (err) {
+      if (job.signal.aborted || err instanceof BudgetExceeded || !cfg.fallbackApiKey) throw err;
+    }
+    if (!hits.length && cfg.fallbackApiKey)
+      hits = await job.wait(web.searchWeb(task.query, { ...opts, apiKey: cfg.fallbackApiKey, provider: 'tinyfish' }));
+  }
   const preferences = run.plans.at(-1)!.sourceTypes.join(' ');
   // Video and social feeds carry no readable text worth quoting.
   const unreadable = /(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|pinterest\.com)$/;
@@ -211,8 +229,9 @@ export async function collect(job: Job, pool: ResearchPool) {
   job.phase('search', 'researching');
   const { apiKey, searchProvider } = job.guard();
   if (run.tasks.length === run.taskOffset) {
-    if (!apiKey) job.event('warning', searchProvider + '_not_configured');
-    tasksFor(run, Boolean(apiKey));
+    const searchable = searchProvider === 'model' || Boolean(apiKey);
+    if (!searchable) job.event('warning', searchProvider + '_not_configured');
+    tasksFor(run, searchable);
   }
   const seen = new Set(run.sources.map(s => s.url));
   for (;;) {

@@ -35,7 +35,7 @@ export const IMAGE_QUALITIES = options(SETTING.IMAGE_QUALITIES, { auto: t('Autom
 export const IMAGE_BACKGROUNDS = options(SETTING.IMAGE_BACKGROUNDS, { auto: t('Automatic'), transparent: t('Transparent'), opaque: t('Opaque') });
 export const IMAGE_DETAILS = options(SETTING.IMAGE_DETAILS, { auto: t('Automatic'), low: t('Low'), high: t('High') });
 export const IMAGE_FORMATS = options(SETTING.IMAGE_FORMATS, { png: 'PNG', jpeg: 'JPEG', webp: 'WebP' });
-export const RESEARCH_PROVIDERS = options(RESEARCH_SEARCH_PROVIDERS, { tinyfish: t('TinyFish (default)'), tavily: 'Tavily' });
+export const RESEARCH_PROVIDERS = options(RESEARCH_SEARCH_PROVIDERS, { tinyfish: t('TinyFish (default)'), tavily: 'Tavily', model: t('Model’s own search (no key)') });
 // How the level reaches the provider; 'auto' guesses from the endpoint (thinkingStyle in harness/provider.ts).
 export const SENDS = options(SETTING.THINKING_SENDS, {
   auto: t('Auto: guess from the endpoint'),

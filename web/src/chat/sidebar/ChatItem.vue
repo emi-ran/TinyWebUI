@@ -122,6 +122,7 @@ async function remove() {
          :style="depth ? { '--depth': Math.min(depth, 4) } : undefined" :tabindex="editing ? -1 : 0" role="button" :aria-current="active ? 'true' : undefined"
          @click="!editing && emit('open')" @keydown="onKey">
       <Icon v-if="depth" class="fork-mark" name="fork" size=".8rem" aria-hidden="true" />
+      <span v-if="chat.research && !editing" class="research-mark" role="img" :title="t('Deep Research')" :aria-label="t('Deep Research')"><Icon name="research" size=".9rem" /></span>
       <input v-if="editing" ref="field" v-model="draft" class="chat-rename" maxlength="120" :aria-label="t('Rename “{title}”', { title: chat.title })"
              @click.stop @keydown="onFieldKey" @blur="commit">
       <span v-else class="t" :title="depth ? t('Fork: {title}', { title: chat.title }) : undefined">{{ chat.title === 'New chat' ? t('New chat') : chat.title }}</span>
