@@ -7,6 +7,7 @@
  * field with a problem is never hidden behind a closed header.
  */
 import { ref, useId, watch } from 'vue';
+import { t } from '../../i18n/i18n.ts';
 import Icon from '../../ui/Icon.vue';
 
 const props = defineProps<{ title: string, description?: string, summary?: string, invalid?: boolean }>();
@@ -28,7 +29,7 @@ watch([open, body], () => { if (body.value) body.value.inert = !open.value; }, {
         <span v-if="description" class="scard-desc">{{ description }}</span>
       </span>
       <span v-if="summary" class="scard-summary">{{ summary }}</span>
-      <span v-else class="scard-off">Off</span>
+      <span v-else class="scard-off">{{ t('Off') }}</span>
       <Icon class="scard-chev" name="chevronDown" size="1rem" />
     </button>
     <div :id="bodyId" class="scard-slot" role="group" :aria-label="title">

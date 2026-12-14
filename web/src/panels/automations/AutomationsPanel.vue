@@ -3,6 +3,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import Icon from '../../ui/Icon.vue';
 import { api } from '../../core/api.ts';
+import { t } from '../../i18n/i18n.ts';
 import { useChat } from '../../stores/chat.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
@@ -33,7 +34,7 @@ async function load() {
     error.value = '';
     if (openForm.value && openForm.value !== 'new' && !next.automations.some((a) => a.id === openForm.value)) openForm.value = null;
   } catch (err) {
-    if (mine === request) error.value = `Couldn't load automations (${err.message}).`;
+    if (mine === request) error.value = t("Couldn't load automations ({error}).", { error: err.message });
   }
 }
 
@@ -70,24 +71,24 @@ onBeforeUnmount(() => clearInterval(timer));
 </script>
 
 <template>
-  <section id="automations" :class="{ open: isOpen }" aria-label="Automations">
-    <div class="panel-head"><h2>Automations</h2></div>
+  <section id="automations" :class="{ open: isOpen }" :aria-label="t('Automations')">
+    <div class="panel-head"><h2>{{ t('Automations') }}</h2></div>
     <div class="automation-content">
       <div v-if="snapshot.automations.length && openForm !== 'new'" class="page-toolbar">
-        <span class="page-toolbar-note">{{ snapshot.automations.length }} automation{{ snapshot.automations.length === 1 ? '' : 's' }}</span>
+        <span class="page-toolbar-note">{{ snapshot.automations.length === 1 ? t('1 automation') : t('{n} automations', { n: snapshot.automations.length }) }}</span>
         <span class="grow" />
-        <button class="primary" type="button" @click="openForm = 'new'">New automation</button>
+        <button class="primary" type="button" @click="openForm = 'new'">{{ t('New automation') }}</button>
       </div>
       <section v-if="openForm === 'new'" class="automation-card">
-        <h3>New automation</h3>
+        <h3>{{ t('New automation') }}</h3>
         <AutomationForm :existing="null" :chats="snapshot.chats" @done="formDone" @cancel="openForm = null" />
       </section>
       <div class="automation-list">
         <div v-if="error" class="automation-empty">{{ error }}</div>
         <div v-else-if="!snapshot.automations.length && openForm !== 'new'" class="automation-empty">
-          <p>No automations yet</p>
-          <p class="muted">Run a prompt on a schedule and have the result posted into a chat.</p>
-          <button class="primary automation-empty-action" type="button" @click="openForm = 'new'">New automation</button>
+          <p>{{ t('No automations yet') }}</p>
+          <p class="muted">{{ t('Run a prompt on a schedule and have the result posted into a chat.') }}</p>
+          <button class="primary automation-empty-action" type="button" @click="openForm = 'new'">{{ t('New automation') }}</button>
         </div>
         <article v-for="a in snapshot.automations" :key="a.id" class="automation-card" :class="{ 'is-paused': !a.enabled }">
           <div class="automation-card-head">
@@ -95,27 +96,27 @@ onBeforeUnmount(() => clearInterval(timer));
               <h3>{{ a.name }}</h3>
               <p class="automation-schedule-line" :title="`cron: ${a.cron}`">{{ describeCron(a.cron) }} · {{ a.timezone }}</p>
             </div>
-            <label class="automation-switch" :title="a.enabled ? 'Enabled: click to pause' : 'Paused: click to enable'">
-              <input type="checkbox" :checked="a.enabled" :disabled="busy.has(a.id)" :aria-label="`${a.name} enabled`"
+            <label class="automation-switch" :title="a.enabled ? t('Enabled: click to pause') : t('Paused: click to enable')">
+              <input type="checkbox" :checked="a.enabled" :disabled="busy.has(a.id)" :aria-label="t('{name} enabled', { name: a.name })"
                      @change="setEnabled(a, ($event.target as HTMLInputElement).checked)">
               <span class="switch-track" />
             </label>
           </div>
           <div class="automation-facts">
             <span :title="a.nextRunAt ? absolute(a.nextRunAt) : undefined">
-              {{ a.enabled ? (a.nextRunAt ? `Next ${relative(a.nextRunAt)}` : 'Not scheduled') : 'Paused' }}
+              {{ a.enabled ? (a.nextRunAt ? t('Next {time}', { time: relative(a.nextRunAt) ?? '' }) : t('Not scheduled')) : t('Paused') }}
             </span>
-            <span class="automation-last">Last run <StatusPill :status="a.lastStatus" />
+            <span class="automation-last">{{ t('Last run') }} <StatusPill :status="a.lastStatus" />
               <span v-if="a.lastRunAt" :title="absolute(a.lastRunAt)">{{ relative(a.lastRunAt) }}</span></span>
-            <button type="button" class="link with-icon" title="Open the chat this automation posts to" @click="goTo(a.chatId)"><Icon name="chat" />{{ a.chatTitle || 'chat' }}</button>
+            <button type="button" class="link with-icon" :title="t('Open the chat this automation posts to')" @click="goTo(a.chatId)"><Icon name="chat" />{{ a.chatTitle || t('chat') }}</button>
           </div>
           <AutomationForm v-if="openForm === a.id" :existing="a" :chats="snapshot.chats" @done="formDone" @cancel="openForm = null" />
           <template v-else>
             <p class="automation-preview" :class="{ expanded: expanded.has(a.id) }"
-               :title="expanded.has(a.id) ? 'Click to collapse' : 'Click to show the full instructions'" @click="togglePreview(a.id)">{{ a.prompt }}</p>
+               :title="expanded.has(a.id) ? t('Click to collapse') : t('Click to show the full instructions')" @click="togglePreview(a.id)">{{ a.prompt }}</p>
             <div class="automation-actions">
-              <button type="button" :disabled="busy.has(a.id)" @click="runNow(a)">{{ busy.has(a.id) ? 'Starting…' : 'Run now' }}</button>
-              <button type="button" @click="openForm = a.id">Edit</button>
+              <button type="button" :disabled="busy.has(a.id)" @click="runNow(a)">{{ busy.has(a.id) ? t('Starting…') : t('Run now') }}</button>
+              <button type="button" @click="openForm = a.id">{{ t('Edit') }}</button>
               <span class="grow" />
               <RunHistory :automation-id="a.id" @open-chat="goTo(a.chatId)" />
             </div>

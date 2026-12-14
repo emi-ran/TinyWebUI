@@ -23,6 +23,7 @@ import Icon from '../../ui/Icon.vue';
 import Popover from '../../ui/Popover.vue';
 import ChatItem from './ChatItem.vue';
 import FolderDialog, { type FolderDialogMode } from './FolderDialog.vue';
+import { locale, t } from '../../i18n/i18n.ts';
 
 const session = useSession();
 const chats = useChats();
@@ -67,7 +68,7 @@ const accountBtn = ref<HTMLButtonElement>();
 const accountOpen = ref(false);
 const accountPop = ref<InstanceType<typeof Popover>>();
 const user = computed(() => session.me.user);
-const accountName = computed(() => user.value?.name || user.value?.email || 'Settings');
+const accountName = computed(() => user.value?.name || user.value?.email || t('Settings'));
 const initial = computed(() => (user.value?.name || user.value?.email || '?').trim().charAt(0).toUpperCase());
 const hasSettings = computed(() => panels.sections.length > 0);
 // With nothing but settings behind it, the button opens them straight away.
@@ -104,13 +105,13 @@ function onDocKey(e: KeyboardEvent) {
 function bucketOf(updatedAt: number, now: number) {
   const startOfDay = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const days = Math.round((startOfDay(now) - startOfDay(updatedAt)) / 86400000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days <= 7) return 'Previous 7 days';
-  if (days <= 30) return 'Previous 30 days';
+  if (days <= 0) return t('Today');
+  if (days === 1) return t('Yesterday');
+  if (days <= 7) return t('Previous 7 days');
+  if (days <= 30) return t('Previous 30 days');
   const d = new Date(updatedAt);
   const sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return d.toLocaleDateString('en-US', sameYear ? { month: 'long' } : { month: 'long', year: 'numeric' });
+  return d.toLocaleDateString(locale, sameYear ? { month: 'long' } : { month: 'long', year: 'numeric' });
 }
 
 type Row = { kind: 'heading', key: string, label: string } | { kind: 'chat', key: string, chat: ChatRow, depth: number };
@@ -177,7 +178,7 @@ const groups = computed<Group[]>(() => {
     if (!byFolder.has(folder)) byFolder.set(folder, []);
     byFolder.get(folder)!.push(c); // set on the line above
   }
-  const names = [...byFolder.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)));
+  const names = [...byFolder.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b, locale)));
   const now = Date.now();
   return names.map((folder) => {
     const list = byFolder.get(folder) || [];
@@ -238,7 +239,7 @@ function toggleFolder(folder: string, e: Event) {
 
 /* ---------- search ---------- */
 
-const SEARCH_ROLE_LABEL: Record<string, string> = { user: 'You', assistant: 'Assistant', tool: 'Tool result' };
+const SEARCH_ROLE_LABEL: Record<string, string> = { user: t('You'), assistant: t('Assistant'), tool: t('Tool result') };
 // A short chat's title is its first message, so the hit in that message would
 // repeat the title as a second line, reading as the same chat twice. Then the
 // title alone shows, with the match marked in it.
@@ -362,19 +363,19 @@ function rowKey(e: KeyboardEvent, go: () => void) {
 </script>
 
 <template>
-  <aside id="side" ref="sideEl" aria-label="Chat history" :class="{ open: ui.narrow && ui.drawerOpen }"
+  <aside id="side" ref="sideEl" :aria-label="t('Chat history')" :class="{ open: ui.narrow && ui.drawerOpen }"
          :inert="ui.narrow && !ui.drawerOpen" :aria-hidden="ui.narrow && !ui.drawerOpen ? 'true' : undefined">
     <div class="brand">
-      <button class="brand-home" type="button" title="New chat" :aria-label="`${APP_NAME}, start a new chat`" @click="newChat">
+      <button class="brand-home" type="button" :title="t('New chat')" :aria-label="t('{app}, start a new chat', { app: APP_NAME })" @click="newChat">
         <img class="logo" src="/favicon.svg" alt="" aria-hidden="true">
         <span class="brand-name">{{ APP_NAME }}</span>
       </button>
       <button v-if="session.can(FEATURE.SEARCH)" id="side-search" ref="searchBtn" class="icon-btn" type="button"
-              :class="{ active: showSearch }" aria-label="Search chats" title="Search chats (Ctrl+K)" @mousedown.prevent @click="showSearch ? closeSearch() : openSearch()">
+              :class="{ active: showSearch }" :aria-label="t('Search chats')" :title="t('Search chats (Ctrl+K)')" @mousedown.prevent @click="showSearch ? closeSearch() : openSearch()">
         <Icon name="search" />
       </button>
       <!-- On a desktop the toggle lives here while the sidebar is open; collapsed, it waits in the page's corner. -->
-      <button v-if="!ui.narrow" id="side-collapse" class="icon-btn" type="button" aria-label="Collapse sidebar" title="Collapse sidebar"
+      <button v-if="!ui.narrow" id="side-collapse" class="icon-btn" type="button" :aria-label="t('Collapse sidebar')" :title="t('Collapse sidebar')"
               aria-controls="side" aria-expanded="true" @click="collapse">
         <Icon name="sidebar" />
       </button>
@@ -383,17 +384,17 @@ function rowKey(e: KeyboardEvent, go: () => void) {
       <nav class="nav">
         <div v-if="showSearch" class="search-row nav-item">
           <Icon name="search" />
-          <input id="chatSearch" ref="searchEl" v-model="q" type="search" placeholder="Search chats" aria-label="Search chats"
+          <input id="chatSearch" ref="searchEl" v-model="q" type="search" :placeholder="t('Search chats')" :aria-label="t('Search chats')"
                  autocomplete="off" spellcheck="false" @keydown="onSearchKey" @blur="onSearchBlur">
-          <button v-if="chats.query" id="chatSearchClear" class="x" type="button" aria-label="Clear search" @click="clearSearch">×</button>
+          <button v-if="chats.query" id="chatSearchClear" class="x" type="button" :aria-label="t('Clear search')" @click="clearSearch">×</button>
         </div>
         <button id="new" ref="newEl" class="nav-item" type="button" :class="{ active: onNewChat && !research.enabled }"
-                :aria-current="onNewChat && !research.enabled ? 'page' : undefined" @click="newChat"><Icon name="new" /><span>New chat</span></button>
+                :aria-current="onNewChat && !research.enabled ? 'page' : undefined" @click="newChat"><Icon name="new" /><span>{{ t('New chat') }}</span></button>
         <button v-if="research.available" id="new-research" class="nav-item" type="button" :class="{ active: onNewChat && research.enabled }"
                 :aria-current="onNewChat && research.enabled ? 'page' : undefined" @click="newResearch"><Icon name="research" /><span>Deep Research</span></button>
         <button v-if="showFiles" id="toggle-files" class="nav-item" type="button"
                 :class="{ active: panels.open === PANEL.FILES }" @click="panels.toggle(PANEL.FILES)">
-          <Icon name="files" /><span>Space</span>
+          <Icon name="files" /><span>{{ t('Space') }}</span>
         </button>
         <button v-if="showMcp" id="toggle-mcp" class="nav-item" type="button"
                 :class="{ active: panels.open === PANEL.MCP }" @click="panels.toggle(PANEL.MCP)">
@@ -403,10 +404,10 @@ function rowKey(e: KeyboardEvent, go: () => void) {
       <div id="chats">
         <template v-if="searching">
           <div class="side-label" role="status">
-            <span>{{ chats.pending ? 'Searching…' : 'Search results' }}</span>
+            <span>{{ chats.pending ? t('Searching…') : t('Search results') }}</span>
             <span v-if="chats.pending" class="side-spinner" aria-hidden="true" />
           </div>
-          <div v-if="!chats.pending && !chats.results?.length" class="empty">No matches for “{{ chats.query }}”</div>
+          <div v-if="!chats.pending && !chats.results?.length" class="empty">{{ t('No matches for “{query}”', { query: chats.query }) }}</div>
           <div v-for="(r, i) in chats.results" :key="`${r.chatId}:${i}`" class="chat-item search-hit" :class="{ stale: chats.pending }" tabindex="0" role="button"
                @click="openChat(r.chatId)" @keydown="rowKey($event, () => openChat(r.chatId))">
             <div class="t">
@@ -414,7 +415,7 @@ function rowKey(e: KeyboardEvent, go: () => void) {
                 <!-- markSnippet escapes everything but its own <mark>. -->
                 <span v-if="titleIsSnippet(r)" class="hit-name" v-html="markSnippet(stripStudySnippet(r.snippet).trim())" />
                 <span v-else class="hit-name">{{ r.chatTitle }}</span>
-                <span v-if="r.matches > 1" class="hit-count" :title="`${r.matches} messages in this chat match`">{{ r.matches }} matches</span>
+                <span v-if="r.matches > 1" class="hit-count" :title="t('{count} messages in this chat match', { count: r.matches })">{{ t('{count} matches', { count: r.matches }) }}</span>
               </div>
               <div v-if="!repeatsTitle(r)" class="hit-snippet">
                 <span class="hit-who">{{ SEARCH_ROLE_LABEL[r.role] || r.role }}:</span> <span v-html="markSnippet(stripStudySnippet(r.snippet))" />
@@ -425,26 +426,26 @@ function rowKey(e: KeyboardEvent, go: () => void) {
         <template v-else>
           <!-- Pinned, then folders (short lists you go back to), then everything else by day, each heading in the one style. -->
           <template v-if="pinned.length">
-            <div class="side-label"><span>Pinned</span></div>
+            <div class="side-label"><span>{{ t('Pinned') }}</span></div>
             <ChatItem v-for="c in pinned" :key="`pin:${c.id}`" :chat="c" :active="c.id === currentId" @open="openChat(c.id)" />
           </template>
           <template v-if="folderGroups.length || canFolder">
             <div class="side-label">
-              <span>Projects</span>
-              <button v-if="canFolder" id="newFolder" class="icon-btn" type="button" aria-label="New project" title="New project"
+              <span>{{ t('Projects') }}</span>
+              <button v-if="canFolder" id="newFolder" class="icon-btn" type="button" :aria-label="t('New project')" :title="t('New project')"
                       @click="openFolderDialog(null, 'new')"><Icon name="folderPlus" /></button>
             </div>
             <div v-for="g in folderGroups" :key="g.folder" class="chat-folder-wrap" :class="{ 'menu-open': folderMenu === g.folder }">
             <!-- The menu sits outside <details>: a closed one renders nothing but its summary. -->
             <!-- Anchored to the heading's height, not the folder: open, the folder runs on under its chats. -->
             <div v-if="folderMenu === g.folder" class="row-anchor">
-            <Popover side="right" class="row-menu folder-menu" :aria-label="`Folder “${g.folder}”`">
-              <button type="button" class="pop-item" role="menuitem" @click="projectHome(g.folder)"><Icon name="folder" /><span class="pop-name">Project home</span></button>
-              <button type="button" class="pop-item" role="menuitem" @click="newChatIn(g.folder)"><Icon name="new" /><span class="pop-name">New chat here</span></button>
-              <button type="button" class="pop-item" role="menuitem" @click="openFolderDialog(g.folder, 'chats')"><Icon name="folderOpen" /><span class="pop-name">Add or take out chats</span></button>
-              <button type="button" class="pop-item" role="menuitem" @click="openFolderDialog(g.folder, 'edit')"><Icon name="edit" /><span class="pop-name">Name and instructions</span></button>
+            <Popover side="right" class="row-menu folder-menu" :aria-label="t('Folder “{folder}”', { folder: g.folder })">
+              <button type="button" class="pop-item" role="menuitem" @click="projectHome(g.folder)"><Icon name="folder" /><span class="pop-name">{{ t('Project home') }}</span></button>
+              <button type="button" class="pop-item" role="menuitem" @click="newChatIn(g.folder)"><Icon name="new" /><span class="pop-name">{{ t('New chat here') }}</span></button>
+              <button type="button" class="pop-item" role="menuitem" @click="openFolderDialog(g.folder, 'chats')"><Icon name="folderOpen" /><span class="pop-name">{{ t('Add or take out chats') }}</span></button>
+              <button type="button" class="pop-item" role="menuitem" @click="openFolderDialog(g.folder, 'edit')"><Icon name="edit" /><span class="pop-name">{{ t('Name and instructions') }}</span></button>
               <hr class="pop-sep">
-              <button type="button" class="pop-item pop-danger" role="menuitem" @click="openFolderDialog(g.folder, 'delete')"><Icon name="trash" /><span class="pop-name">Delete project</span></button>
+              <button type="button" class="pop-item pop-danger" role="menuitem" @click="openFolderDialog(g.folder, 'delete')"><Icon name="trash" /><span class="pop-name">{{ t('Delete project') }}</span></button>
             </Popover>
             </div>
             <details class="chat-folder" :open="chats.expanded.has(g.folder)" @toggle="toggleFolder(g.folder, $event)">
@@ -453,11 +454,11 @@ function rowKey(e: KeyboardEvent, go: () => void) {
                        @dblclick.prevent="projectHome(g.folder)">
                 <Icon class="folder-icon" :name="chats.expanded.has(g.folder) ? 'folderOpen' : 'folder'" />
                 <span class="chat-folder-name">{{ g.folder }}</span>
-                <span v-if="chats.prompts[g.folder]" class="folder-mark" title="Has its own instructions"><Icon name="instructions" size=".75rem" /></span>
-                <span class="chat-folder-count" :aria-label="`${g.count} chats`">{{ g.count }}</span>
+                <span v-if="chats.prompts[g.folder]" class="folder-mark" :title="t('Has its own instructions')"><Icon name="instructions" size=".75rem" /></span>
+                <span class="chat-folder-count" :aria-label="g.count === 1 ? t('{count} chat', { count: g.count }) : t('{count} chats', { count: g.count })">{{ g.count }}</span>
                 <span class="folder-actions">
-                  <button class="folder-action folder-options" type="button" title="Project options"
-                          :aria-label="`Options for project “${g.folder}”`" aria-haspopup="menu" :aria-expanded="folderMenu === g.folder"
+                  <button class="folder-action folder-options" type="button" :title="t('Project options')"
+                          :aria-label="t('Options for project “{folder}”', { folder: g.folder })" aria-haspopup="menu" :aria-expanded="folderMenu === g.folder"
                           @click.prevent.stop="folderMenu = folderMenu === g.folder ? null : g.folder" @dblclick.stop @keydown.stop><Icon name="more" /></button>
                 </span>
               </summary>
@@ -467,9 +468,9 @@ function rowKey(e: KeyboardEvent, go: () => void) {
                             @open="openChat(row.chat.id)" />
                 </template>
                 <div v-if="!g.count" class="folder-empty">
-                  <span>Empty.</span>
-                  <button type="button" class="link" @click="newChatIn(g.folder)">Start a chat</button>
-                  <template v-if="canFolder && chats.chats.length"> or <button type="button" class="link" @click="openFolderDialog(g.folder, 'chats')">bring some in</button></template>
+                  <span>{{ t('Empty.') }}</span>
+                  <button type="button" class="link" @click="newChatIn(g.folder)">{{ t('Start a chat') }}</button>
+                  <template v-if="canFolder && chats.chats.length"> {{ t('or') }} <button type="button" class="link" @click="openFolderDialog(g.folder, 'chats')">{{ t('bring some in') }}</button></template>
                 </div>
               </div>
             </details>
@@ -477,9 +478,9 @@ function rowKey(e: KeyboardEvent, go: () => void) {
           </template>
           <!-- With no folders yet, New folder rides on the first heading there is. -->
           <div v-if="!looseRows.length && !folderGroups.length" class="side-label">
-            <span>Chats</span>
+            <span>{{ t('Chats') }}</span>
           </div>
-          <div v-if="empty" class="empty">No saved chats yet</div>
+          <div v-if="empty" class="empty">{{ t('No saved chats yet') }}</div>
           <template v-for="(row, i) in looseRows" :key="row.key">
             <div v-if="row.kind === 'heading'" class="side-label">
               <span>{{ row.label }}</span>
@@ -493,36 +494,36 @@ function rowKey(e: KeyboardEvent, go: () => void) {
     </div>
     <!-- Quiet on purpose: a row like Space and MCP, not a banner. -->
     <div v-if="canInstall" class="install-offer">
-      <button type="button" class="nav-item install-go" @click="installApp()"><Icon name="arrowDown" /><span>Install app</span></button>
-      <button type="button" class="icon-btn install-no" aria-label="Hide this" title="Hide this" @click="dismissInstall()"><Icon name="x" /></button>
+      <button type="button" class="nav-item install-go" @click="installApp()"><Icon name="arrowDown" /><span>{{ t('Install app') }}</span></button>
+      <button type="button" class="icon-btn install-no" :aria-label="t('Hide this')" :title="t('Hide this')" @click="dismissInstall()"><Icon name="x" /></button>
     </div>
     <div v-if="showAccount" ref="accountEl" class="side-foot">
-      <Popover v-if="accountOpen" ref="accountPop" side="left" class="account-menu" aria-label="Account">
+      <Popover v-if="accountOpen" ref="accountPop" side="left" class="account-menu" :aria-label="t('Account')">
         <!-- The button already names you; only an email it does not show is worth a line here. -->
         <div v-if="user?.name && user.email" class="account-who">
           <span class="account-who-sub">{{ user.email }}</span>
         </div>
         <button v-if="hasSettings" id="openSettings" type="button" class="pop-item" role="menuitem" @click="openSettings">
-          <Icon name="settings" /><span class="pop-name">Settings</span>
-          <span v-if="admin.waiting" class="adm-badge" :title="`${admin.waiting} waiting for approval`">{{ admin.waiting }}</span>
+          <Icon name="settings" /><span class="pop-name">{{ t('Settings') }}</span>
+          <span v-if="admin.waiting" class="adm-badge" :title="t('{count} waiting for approval', { count: admin.waiting })">{{ admin.waiting }}</span>
         </button>
         <hr v-if="hasSettings" class="pop-sep">
         <button id="logout" type="button" class="pop-item" role="menuitem" @click="session.logout()">
-          <Icon name="logout" /><span class="pop-name">Log out</span>
+          <Icon name="logout" /><span class="pop-name">{{ t('Log out') }}</span>
         </button>
       </Popover>
       <button id="account" ref="accountBtn" class="nav-item account-btn" type="button"
               :class="{ active: accountOpen || (!hasMenu && panels.sections.some((s) => s.panel === panels.open)) }"
               :aria-haspopup="hasMenu ? 'menu' : undefined" :aria-expanded="hasMenu ? accountOpen : undefined"
-              :aria-label="hasMenu ? `Account: ${accountName}` : 'Settings'" @click="onAccount">
+              :aria-label="hasMenu ? t('Account: {name}', { name: accountName }) : t('Settings')" @click="onAccount">
         <span v-if="user" class="account-avatar" aria-hidden="true">{{ initial }}</span>
         <Icon v-else name="settings" />
         <span class="account-name">{{ accountName }}</span>
-        <span v-if="admin.waiting" class="adm-badge" :title="`${admin.waiting} waiting for approval`">{{ admin.waiting }}</span>
+        <span v-if="admin.waiting" class="adm-badge" :title="t('{count} waiting for approval', { count: admin.waiting })">{{ admin.waiting }}</span>
       </button>
     </div>
-    <div id="side-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize chat history"
-         title="Drag to resize, double-click to reset" @pointerdown="startResize" @dblclick="resetSideWidth" @keydown="resizeKey" />
+    <div id="side-resize" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="t('Resize chat history')"
+         :title="t('Drag to resize, double-click to reset')" @pointerdown="startResize" @dblclick="resetSideWidth" @keydown="resizeKey" />
     <Transition name="folder-dialog"><FolderDialog v-if="folderDialog" :folder="folderDialog.folder" :mode="folderDialog.mode" @close="folderDialog = undefined" /></Transition>
   </aside>
 </template>

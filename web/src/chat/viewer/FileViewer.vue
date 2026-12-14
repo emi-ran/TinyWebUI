@@ -20,6 +20,7 @@ import Modal from '../../ui/Modal.vue';
 import Markdown from '../Markdown.vue';
 import ZoomImage from './ZoomImage.vue';
 import ImageEditor, { type EditMode } from './ImageEditor.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const viewer = useViewer();
 let lastItem: ViewItem = { kind: 'text', name: '', text: '' };
@@ -67,11 +68,11 @@ const edit = computed(() => (item.value.kind === 'image' && session.can(FEATURE.
 // The model's tools send a message, which the box of a question being rewritten cannot.
 const canAsk = computed(() => !!edit.value && edit.value.lane !== 'edit');
 const TOOLS: { mode: EditMode | 'cutout', icon: string, label: string, asks?: boolean }[] = [
-  { mode: 'markup', icon: 'pen', label: 'Markup' },
-  { mode: 'crop', icon: 'crop', label: 'Crop' },
-  { mode: 'cutout', icon: 'cutout', label: 'Remove BG', asks: true },
-  { mode: 'erase', icon: 'eraser', label: 'Erase', asks: true },
-  { mode: 'comment', icon: 'comment', label: 'Comment', asks: true }
+  { mode: 'markup', icon: 'pen', label: t('Markup') },
+  { mode: 'crop', icon: 'crop', label: t('Crop') },
+  { mode: 'cutout', icon: 'cutout', label: t('Remove BG'), asks: true },
+  { mode: 'erase', icon: 'eraser', label: t('Erase'), asks: true },
+  { mode: 'comment', icon: 'comment', label: t('Comment'), asks: true }
 ];
 const editName = () => `${displayName.value.replace(/\.[^.]+$/, '') || 'image'}.png`;
 /** Esc, the backdrop and a phone's back button leave the tool first, then the viewer. */
@@ -90,20 +91,20 @@ async function saveEdit(picture: Blob) {
   const had = new Set(box().map((a) => a.key));
   const problem = from?.key && had.has(from.key) ? attachments.replace(from.key, file, lane) : attachments.stage(file, lane);
   const added = box().find((a) => !had.has(a.key));
-  if (problem || !added) { editError.value = problem ?? "Couldn't save the picture."; return; }
+  if (problem || !added) { editError.value = problem ?? t("Couldn't save the picture."); return; }
   const opened = item.value;
   working.value = true;
   await added.ready;
   working.value = false;
   if (viewer.current !== opened) return;
-  if (!added.normalized) { editError.value = added.error || "Couldn't save the picture."; return; }
+  if (!added.normalized) { editError.value = added.error || t("Couldn't save the picture."); return; }
   viewer.items.splice(viewer.index, 1, { kind: 'image', name: stagedName(added), src: `data:${added.normalized.mime};base64,${added.normalized.data}`, edit: { key: added.key, lane } });
 }
 
 async function ask(prompt: string, pictures: Blob[]) {
   if (working.value) return;
-  if (chat.busy) { editError.value = 'Wait for the reply to finish, then send.'; return; }
-  if (!session.modelAcceptsImages) { editError.value = 'The current model does not take images.'; return; }
+  if (chat.busy) { editError.value = t('Wait for the reply to finish, then send.'); return; }
+  if (!session.modelAcceptsImages) { editError.value = t('The current model does not take images.'); return; }
   working.value = true;
   const from = edit.value;
   const opened = item.value;
@@ -132,7 +133,7 @@ async function pickTool(mode: EditMode | 'cutout') {
     const picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!picture) throw new Error();
     await ask('Remove the background from this picture and make it transparent. Keep the subject unchanged and whole, with clean edges.', [picture]);
-  } catch { editError.value = "Couldn't read this picture."; }
+  } catch { editError.value = t("Couldn't read this picture."); }
 }
 
 // A document's text or PDF is fetched when it is the one shown, and only then.
@@ -180,7 +181,7 @@ async function goToPage() {
 watch([() => viewer.page, pages, textView], () => { void goToPage(); }, { flush: 'post' });
 // A new set of pages starts at its top, not where the last one was left.
 watch(batch, () => { if (textBody.value) textBody.value.scrollTop = 0; });
-const unread = (page: Page) => (page.status === 'failed' ? 'Could not be read' : 'Not read yet');
+const unread = (page: Page) => (page.status === 'failed' ? t('Could not be read') : t('Not read yet'));
 const copied = ref(false);
 const copyError = ref('');
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -188,12 +189,12 @@ function resetCopy() { clearTimeout(copyTimer); copied.value = false; copyError.
 onBeforeUnmount(() => clearTimeout(copyTimer));
 async function copyText() {
   resetCopy();
-  const all = pages.value.length ? pages.value.map(p => `Page ${p.page}\n${p.text || unread(p)}`).join('\n\n') : text.value;
+  const all = pages.value.length ? pages.value.map(p => `${t('Page {n}', { n: p.page })}\n${p.text || unread(p)}`).join('\n\n') : text.value;
   try {
     await navigator.clipboard.writeText(all);
     copied.value = true;
     copyTimer = setTimeout(() => { copied.value = false; }, 1400);
-  } catch { copyError.value = 'Could not copy the text. Select it and copy it instead.'; }
+  } catch { copyError.value = t('Could not copy the text. Select it and copy it instead.'); }
 }
 
 watch(item, async (it) => {
@@ -211,7 +212,7 @@ watch(item, async (it) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const body = await response.text();
       if (mine === request) text.value = body;
-    } catch (err) { if (mine === request) error.value = `Couldn't open ${it.name}: ${(err as Error).message}`; }
+    } catch (err) { if (mine === request) error.value = t("Couldn't open {name}: {message}", { name: it.name, message: (err as Error).message }); }
     finally { if (mine === request) loading.value = false; }
     return;
   }
@@ -220,7 +221,7 @@ watch(item, async (it) => {
   if (!isPdf) {
     loading.value = true;
     try { const doc = await api.get(`/api/documents/${encodeURIComponent(it.id)}`); if (mine === request) text.value = String(doc.content ?? ''); }
-    catch (err) { if (mine === request) error.value = `Couldn't open ${it.name}: ${(err as Error).message}`; }
+    catch (err) { if (mine === request) error.value = t("Couldn't open {name}: {message}", { name: it.name, message: (err as Error).message }); }
     finally { if (mine === request) loading.value = false; }
     return;
   }
@@ -234,7 +235,7 @@ watch(item, async (it) => {
       if (mine !== request) return;
       if (pdf) pdfUrl.value = URL.createObjectURL(pdf);
       else notPdf.value = true;
-    } catch (err) { if (mine === request) error.value = `Couldn't open ${it.name}: ${(err as Error).message}`; }
+    } catch (err) { if (mine === request) error.value = t("Couldn't open {name}: {message}", { name: it.name, message: (err as Error).message }); }
     finally { if (mine === request) loading.value = false; }
   })();
   try {
@@ -262,7 +263,7 @@ watch(item, async (it) => {
         pages.value = Array.from({ length: count }, (_, i) => byPage.get(i + 1) ?? { page: i + 1, text: '', status: 'pending' });
       }
     }
-  } catch (err) { if (mine === request) textError.value = `Couldn't load text: ${(err as Error).message}`; }
+  } catch (err) { if (mine === request) textError.value = t("Couldn't load text: {message}", { message: (err as Error).message }); }
   finally { if (mine === request) textLoading.value = false; }
 }, { immediate: true });
 
@@ -294,13 +295,13 @@ function onClick(e: MouseEvent) {
       <header class="viewer-head">
         <Icon :name="item.kind === 'image' ? 'image' : 'doc'" />
         <h2 id="viewerTitle" :title="displayName">{{ displayName }}</h2>
-        <span v-if="viewer.page" class="viewer-count">Page {{ viewer.page }}</span>
-        <button v-if="viewer.docked" type="button" class="icon-btn" title="Open full viewer" aria-label="Open full viewer" @click="viewer.docked = false"><Icon name="arrowRight" /></button>
-        <div v-if="mode === 'pdf' && !textLoading && (hasText || textError)" class="viewer-switch" role="group" aria-label="Show as"><button type="button" :aria-pressed="!textView" @click="textView = false">PDF</button><button type="button" :aria-pressed="textView" @click="textView = true">Text</button></div>
-        <span v-if="viewer.items.length > 1" class="viewer-count">{{ viewer.index + 1 }} of {{ viewer.items.length }}</span>
-        <button v-if="showText && hasText" type="button" class="viewer-copy" :title="copied ? 'Copied' : 'Copy all the text'" @click="copyText"><Icon :name="copied ? 'check' : 'copy'" /><span aria-live="polite">{{ copied ? 'Copied' : 'Copy' }}</span></button>
-        <a v-if="download && !editing" class="btn viewer-download" :href="download" :download="displayName" @click="saveDataImage">Download</a>
-        <button type="button" class="icon-btn" aria-label="Close" title="Close (Esc)" @click="viewer.close()"><Icon name="x" /></button>
+        <span v-if="viewer.page" class="viewer-count">{{ t('Page {n}', { n: viewer.page }) }}</span>
+        <button v-if="viewer.docked" type="button" class="icon-btn" :title="t('Open full viewer')" :aria-label="t('Open full viewer')" @click="viewer.docked = false"><Icon name="arrowRight" /></button>
+        <div v-if="mode === 'pdf' && !textLoading && (hasText || textError)" class="viewer-switch" role="group" :aria-label="t('Show as')"><button type="button" :aria-pressed="!textView" @click="textView = false">PDF</button><button type="button" :aria-pressed="textView" @click="textView = true">{{ t('Text') }}</button></div>
+        <span v-if="viewer.items.length > 1" class="viewer-count">{{ t('{current} of {total}', { current: viewer.index + 1, total: viewer.items.length }) }}</span>
+        <button v-if="showText && hasText" type="button" class="viewer-copy" :title="copied ? t('Copied') : t('Copy all the text')" @click="copyText"><Icon :name="copied ? 'check' : 'copy'" /><span aria-live="polite">{{ copied ? t('Copied') : t('Copy') }}</span></button>
+        <a v-if="download && !editing" class="btn viewer-download" :href="download" :download="displayName" @click="saveDataImage">{{ t('Download') }}</a>
+        <button type="button" class="icon-btn" :aria-label="t('Close')" :title="t('Close (Esc)')" @click="viewer.close()"><Icon name="x" /></button>
       </header>
       <div v-if="showText" ref="textBody" class="viewer-body">
         <p v-if="textError" class="viewer-msg" role="alert">{{ textError }}</p>
@@ -308,13 +309,13 @@ function onClick(e: MouseEvent) {
           <p v-if="copyError" class="pdf-copy-error" role="alert">{{ copyError }}</p>
           <template v-if="pages.length">
             <section v-for="page in visiblePages" :key="page.page" class="pdf-page" :data-page="page.page" :class="{ unread: !page.text, 'source-page': page.page === viewer.page }">
-              <h3>Page {{ page.page }}</h3>
+              <h3>{{ t('Page {n}', { n: page.page }) }}</h3>
               <p>{{ page.text || unread(page) }}</p>
             </section>
             <div v-if="pages.length > 25" class="pdf-text-nav">
-              <button type="button" :disabled="batch === 0" @click="batch--">Previous pages</button>
-              <span>{{ batch * 25 + 1 }}–{{ Math.min((batch + 1) * 25, pages.length) }} of {{ pages.length }}</span>
-              <button type="button" :disabled="(batch + 1) * 25 >= pages.length" @click="batch++">Next pages</button>
+              <button type="button" :disabled="batch === 0" @click="batch--">{{ t('Previous pages') }}</button>
+              <span>{{ t('{from}–{to} of {total}', { from: batch * 25 + 1, to: Math.min((batch + 1) * 25, pages.length), total: pages.length }) }}</span>
+              <button type="button" :disabled="(batch + 1) * 25 >= pages.length" @click="batch++">{{ t('Next pages') }}</button>
             </div>
           </template>
           <!-- Only the extracted text was kept: it has no pages to head. -->
@@ -327,20 +328,20 @@ function onClick(e: MouseEvent) {
       <!-- Hidden, not removed, behind the text: the PDF keeps its place. -->
       <div v-else v-show="!showText" class="viewer-body" :class="`is-${mode}`">
         <p v-if="error || (notPdf && textError)" class="viewer-msg" role="alert">{{ error || textError }}</p>
-        <p v-else-if="loading || (notPdf && textLoading)" class="viewer-msg">Loading…</p>
+        <p v-else-if="loading || (notPdf && textLoading)" class="viewer-msg">{{ t('Loading…') }}</p>
         <iframe v-else-if="mode === 'pdf'" :key="viewer.page" :src="viewer.page ? `${pdfUrl}#page=${viewer.page}&navpanes=0&view=FitH` : pdfUrl" :title="displayName" />
         <template v-else>
-          <p v-if="extracted" class="viewer-note">The text taken from this file, as the model reads it. Download it to see it as it was.</p>
+          <p v-if="extracted" class="viewer-note">{{ t('The text taken from this file, as the model reads it. Download it to see it as it was.') }}</p>
           <div v-if="mode === 'markdown'" class="viewer-doc"><Markdown :text="text" /></div>
           <pre v-else class="viewer-text">{{ text }}</pre>
         </template>
       </div>
-      <div v-if="edit && !editing" class="edit-tools" role="toolbar" aria-label="Edit picture">
+      <div v-if="edit && !editing" class="edit-tools" role="toolbar" :aria-label="t('Edit picture')">
         <button v-for="tool in TOOLS.filter(t => canAsk || !t.asks)" :key="tool.mode" type="button" :disabled="working" @click="pickTool(tool.mode)"><Icon :name="tool.icon" /><span>{{ tool.label }}</span></button>
       </div>
       <template v-if="viewer.items.length > 1 && !editing">
-        <button type="button" class="viewer-nav prev" aria-label="Previous file" title="Previous (←)" @click="viewer.step(-1)"><Icon name="chevronLeft" /></button>
-        <button type="button" class="viewer-nav next" aria-label="Next file" title="Next (→)" @click="viewer.step(1)"><Icon name="chevronRight" /></button>
+        <button type="button" class="viewer-nav prev" :aria-label="t('Previous file')" :title="t('Previous (←)')" @click="viewer.step(-1)"><Icon name="chevronLeft" /></button>
+        <button type="button" class="viewer-nav next" :aria-label="t('Next file')" :title="t('Next (→)')" @click="viewer.step(1)"><Icon name="chevronRight" /></button>
       </template>
     </div>
   </component>

@@ -25,6 +25,7 @@ import {
 import { useResearch } from '../../stores/research.ts';
 import Icon from '../../ui/Icon.vue';
 import Markdown from '../Markdown.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ run: ResearchRun }>();
 const research = useResearch();
@@ -154,7 +155,7 @@ async function copyMarkdown() {
   <div v-if="report" class="res-report">
     <!-- Toolbar: version switcher, TOC, Copy Markdown, Follow up -->
     <div class="res-report-bar">
-      <div v-if="run.reports.length > 1" class="res-versions" role="group" aria-label="Report version">
+      <div v-if="run.reports.length > 1" class="res-versions" role="group" :aria-label="t('Report version')">
         <button v-for="r in run.reports" :key="r.version" type="button"
                 :class="{ active: r.version === report.version }"
                 :aria-pressed="r.version === report.version"
@@ -163,20 +164,20 @@ async function copyMarkdown() {
         </button>
       </div>
       <button v-if="headings.length" type="button" class="res-bar-btn" :aria-expanded="tocOpen" @click="tocOpen = !tocOpen">
-        <Icon name="toc" size=".95rem" /><span>Contents</span>
+        <Icon name="toc" size=".95rem" /><span>{{ t('Contents') }}</span>
       </button>
       <span class="grow" />
       <button type="button" class="res-bar-btn" @click="copyMarkdown">
         <Icon :name="copied ? 'check' : 'copy'" size=".95rem" />
-        <span aria-live="polite">{{ copied ? 'Copied' : 'Copy Markdown' }}</span>
+        <span aria-live="polite">{{ copied ? t('Copied') : t('Copy Markdown') }}</span>
       </button>
       <button type="button" class="res-bar-btn" @click="research.beginFollowUp(run.id)">
-        <span>Follow up</span>
+        <span>{{ t('Follow up') }}</span>
       </button>
     </div>
 
     <!-- Collapsible Table of Contents -->
-    <nav v-if="tocOpen && headings.length" class="res-toc" aria-label="Table of contents">
+    <nav v-if="tocOpen && headings.length" class="res-toc" :aria-label="t('Table of contents')">
       <ul>
         <li v-for="h in headings" :key="h.id" :class="`lvl-${h.level}`">
           <button type="button" @click="jumpToHeading(h.id)">{{ h.text }}</button>
@@ -186,8 +187,8 @@ async function copyMarkdown() {
 
     <!-- Not found banner -->
     <div v-if="report.notFound" class="res-banner">
-      <strong>Could not find a definitive answer</strong>
-      <p v-if="report.queries.length">Searched: {{ report.queries.join(' · ') }}</p>
+      <strong>{{ t('Could not find a definitive answer') }}</strong>
+      <p v-if="report.queries.length">{{ t('Searched: {queries}', { queries: report.queries.join(' · ') }) }}</p>
     </div>
 
     <!-- Limit reached banner -->
@@ -197,7 +198,7 @@ async function copyMarkdown() {
 
     <!-- Audit issues (if any remain after correction) -->
     <details v-if="report.issues.length" class="res-issues">
-      <summary>Verification notes ({{ report.issues.length }})</summary>
+      <summary>{{ t('Verification notes ({count})', { count: report.issues.length }) }}</summary>
       <ul>
         <li v-for="(issue, i) in report.issues" :key="i">{{ issue }}</li>
       </ul>
@@ -210,13 +211,13 @@ async function copyMarkdown() {
 
     <!-- Citation inspector (exact passage, metadata, badges, safe link) -->
     <Transition name="res-cite-pop">
-      <aside v-if="activeCitation" class="res-cite-card" aria-label="Citation details">
+      <aside v-if="activeCitation" class="res-cite-card" :aria-label="t('Citation details')">
         <header class="res-cite-head">
           <span class="res-cite-num">[{{ activeCitation.num }}]</span>
           <div class="res-cite-badges">
             <span v-for="b in activeCitation.badges" :key="b" class="res-badge" :class="`is-${b}`">{{ BADGE_LABEL[b] }}</span>
           </div>
-          <button type="button" class="icon-btn" aria-label="Close citation" @click="activeCiteNum = null">
+          <button type="button" class="icon-btn" :aria-label="t('Close citation')" @click="activeCiteNum = null">
             <Icon name="x" size="1rem" />
           </button>
         </header>
@@ -226,7 +227,7 @@ async function copyMarkdown() {
         </blockquote>
 
         <p v-if="activeCitation.evidence?.claim" class="res-cite-claim">
-          <span class="res-stance" :class="activeCitation.evidence.stance">{{ activeCitation.evidence.stance === 'contradicts' ? 'Contradicts' : 'Supports' }}</span>
+          <span class="res-stance" :class="activeCitation.evidence.stance">{{ activeCitation.evidence.stance === 'contradicts' ? t('Contradicts') : t('Supports') }}</span>
           {{ activeCitation.evidence.claim }}
         </p>
 
@@ -239,17 +240,17 @@ async function copyMarkdown() {
           <div class="res-source-meta">
             <span v-if="activeCitation.source.venue || hostOf(activeCitation.source.url)">{{ activeCitation.source.venue || hostOf(activeCitation.source.url) }}</span>
             <span v-if="activeCitation.source.publishedAt">{{ activeCitation.source.publishedAt }}</span>
-            <span v-if="activeCitation.evidence?.page">Page {{ activeCitation.evidence.page }}</span>
+            <span v-if="activeCitation.evidence?.page">{{ t('Page {n}', { n: activeCitation.evidence.page }) }}</span>
             <span v-if="activeCitation.source.doi">DOI: {{ activeCitation.source.doi }}</span>
           </div>
         </div>
-        <p v-else class="res-meta">Source details unavailable.</p>
+        <p v-else class="res-meta">{{ t('Source details unavailable.') }}</p>
       </aside>
     </Transition>
 
     <!-- Used sources -->
     <section v-if="usedSources.length" class="res-section res-sources-block">
-      <h3 class="res-section-title">Sources ({{ usedSources.length }})</h3>
+      <h3 class="res-section-title">{{ t('Sources ({count})', { count: usedSources.length }) }}</h3>
       <ol class="res-source-list is-ordered">
         <li v-for="src in usedSources" :key="src.id" class="res-source-row">
           <div class="res-source-main">
@@ -261,9 +262,9 @@ async function copyMarkdown() {
             <div class="res-source-meta">
               <span v-if="src.venue || hostOf(src.url)">{{ src.venue || hostOf(src.url) }}</span>
               <span v-if="src.publishedAt">{{ src.publishedAt }}</span>
-              <span v-if="src.primary" class="res-badge is-primary">Primary source</span>
-              <span v-if="src.abstractOnly" class="res-badge is-abstract_only">Abstract only</span>
-              <span v-if="src.isPreprint" class="res-badge">Preprint</span>
+              <span v-if="src.primary" class="res-badge is-primary">{{ t('Primary source') }}</span>
+              <span v-if="src.abstractOnly" class="res-badge is-abstract_only">{{ t('Abstract only') }}</span>
+              <span v-if="src.isPreprint" class="res-badge">{{ t('Preprint') }}</span>
             </div>
           </div>
         </li>
@@ -272,7 +273,7 @@ async function copyMarkdown() {
 
     <!-- Read but not used -->
     <details v-if="unusedSources.length" class="res-section res-unused">
-      <summary class="res-section-title">Read but not used ({{ unusedSources.length }})</summary>
+      <summary class="res-section-title">{{ t('Read but not used ({count})', { count: unusedSources.length }) }}</summary>
       <ul class="res-source-list">
         <li v-for="src in unusedSources" :key="src.id" class="res-source-row">
           <div class="res-source-main">
@@ -292,9 +293,9 @@ async function copyMarkdown() {
 
     <!-- Run statistics footer -->
     <footer class="res-report-foot">
-      <span>Duration: {{ formatDuration(report.counters.elapsedMs) }}</span>
-      <span>Searches: {{ report.counters.searches }}</span>
-      <span>Pages read: {{ report.counters.pages }}</span>
+      <span>{{ t('Duration: {duration}', { duration: formatDuration(report.counters.elapsedMs) }) }}</span>
+      <span>{{ t('Searches: {count}', { count: report.counters.searches }) }}</span>
+      <span>{{ t('Pages read: {count}', { count: report.counters.pages }) }}</span>
     </footer>
   </div>
 </template>

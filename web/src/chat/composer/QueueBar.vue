@@ -13,6 +13,7 @@ import { useChat } from '../../stores/chat.ts';
 import { useUi } from '../../stores/ui.ts';
 import Icon from '../../ui/Icon.vue';
 import { stripStudyMarker } from '../../../../shared/study_results.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const chat = useChat();
 const ui = useUi();
@@ -33,21 +34,21 @@ async function drop(id: string, item: Parameters<typeof chat.removeQueued>[0]) {
 <template>
   <div v-if="count" id="queue" class="queue">
     <button v-if="folds" type="button" class="queue-fold" :aria-expanded="expanded" aria-controls="queue-items" @click="expanded = !expanded">
-      <span>{{ count }} queued</span><Icon class="chev" name="chevronDown" size="1rem" />
+      <span>{{ t('{count} queued', { count }) }}</span><Icon class="chev" name="chevronDown" size="1rem" />
     </button>
     <div v-show="shown" id="queue-items" class="queue-items">
       <div v-for="h in chat.heldHere" :key="h.id" class="queued held">
-        <span class="queued-kind" title="Waits here until you send it">held</span>
+        <span class="queued-kind" :title="t('Waits here until you send it')">{{ t('held') }}</span>
         <span class="queued-text">{{ stripStudyMarker(h.content) }}</span>
-        <button type="button" class="queued-send" aria-label="Send held message" @click="chat.sendHeld(h)">Send</button>
-        <button type="button" class="queued-drop" aria-label="Remove held message" @click="chat.dropHeld(h)">×</button>
+        <button type="button" class="queued-send" :aria-label="t('Send held message')" @click="chat.sendHeld(h)">{{ t('Send') }}</button>
+        <button type="button" class="queued-drop" :aria-label="t('Remove held message')" @click="chat.dropHeld(h)">×</button>
       </div>
       <div v-for="q in chat.model.queue" :key="q.id" class="queued" :class="q.kind">
-        <span class="queued-kind" :title="q.kind === 'steer' ? 'Delivered as soon as the current tool calls finish' : 'Sent as a new message once this turn is done'">
-          {{ q.kind === 'steer' ? 'next step' : 'after this' }}
+        <span class="queued-kind" :title="q.kind === 'steer' ? t('Delivered as soon as the current tool calls finish') : t('Sent as a new message once this turn is done')">
+          {{ q.kind === 'steer' ? t('next step') : t('after this') }}
         </span>
         <span class="queued-text">{{ stripStudyMarker(q.content) }}</span>
-        <button type="button" class="queued-drop" aria-label="Remove queued message" :disabled="removing.has(q.id)" @click="drop(q.id, q)">×</button>
+        <button type="button" class="queued-drop" :aria-label="t('Remove queued message')" :disabled="removing.has(q.id)" @click="drop(q.id, q)">×</button>
       </div>
     </div>
   </div>

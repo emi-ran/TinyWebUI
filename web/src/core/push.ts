@@ -3,6 +3,7 @@
  * browser holds it; the server keeps a copy to send to. Shown by public/sw.js.
  */
 import { api } from './api.ts';
+import { t } from '../i18n/i18n.ts';
 
 const SUBSCRIPTIONS = '/api/push/subscriptions';
 
@@ -18,16 +19,16 @@ export const pushSupported = !!android || browserPush;
 let pending: Promise<void> = Promise.resolve();
 function native(action: 'enable' | 'status' | 'token'): Promise<string> {
   const result = pending.then(() => new Promise<string>((resolve, reject) => {
-    if (!android) return reject(new Error('Android notifications unavailable.'));
+    if (!android) return reject(new Error(t('Android notifications unavailable.')));
     const timeout = setTimeout(() => {
       android.onmessage = null;
-      reject(new Error('Android notification request timed out.'));
+      reject(new Error(t('Android notification request timed out.')));
     }, 60000);
     android.onmessage = ({ data }) => {
       clearTimeout(timeout);
       android.onmessage = null;
-      if (data === 'unavailable') reject(new Error('Could not register this device with Firebase.'));
-      else if (action !== 'status' && data === 'blocked') reject(new Error('Allow notifications for Peyk in Android settings.'));
+      if (data === 'unavailable') reject(new Error(t('Could not register this device with Firebase.')));
+      else if (action !== 'status' && data === 'blocked') reject(new Error(t('Allow notifications for Peyk in Android settings.')));
       else resolve(data);
     };
     android.postMessage(action);
@@ -53,7 +54,7 @@ export async function enablePush(): Promise<void> {
     localStorage.setItem(OPT_IN, '1');
     return;
   }
-  if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked for this site in the browser settings.');
+  if ((await Notification.requestPermission()) !== 'granted') throw new Error(t('Notifications are blocked for this site in the browser settings.'));
   await navigator.serviceWorker.register('/sw.js');
   const { pushManager } = await navigator.serviceWorker.ready;
   const { publicKey } = await api.get<{ publicKey: string }>('/api/push');

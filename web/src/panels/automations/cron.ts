@@ -3,7 +3,9 @@
  * produce, so the editor shows "Weekdays at 09:00" instead of five fields.
  * Anything else stays custom (raw cron).
  */
-export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+import { locale, t } from '../../i18n/i18n.ts';
+export const DAYS = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')];
+const SHORT_DAYS = [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
 export const WEEK = [1, 2, 3, 4, 5, 6, 0]; // Monday first, the way the week reads
 const pad = (n: number | string) => String(n).padStart(2, '0');
 const isInt = (v: string) => /^\d+$/.test(v);
@@ -54,24 +56,24 @@ export function buildCron(preset: string, { time = '09:00', days = [1, 2, 3, 4, 
 
 function describeDays(days: number[]) {
   const key = [...days].sort((a, b) => a - b).join(',');
-  if (key === '1,2,3,4,5') return 'Weekdays';
-  if (key === '0,6') return 'Weekends';
-  if (days.length === 1) return `Every ${DAYS[days[0] as number]}`;
-  return WEEK.filter((d) => days.includes(d)).map((d) => (DAYS[d] as string).slice(0, 3)).join(', ');
+  if (key === '1,2,3,4,5') return t('Weekdays');
+  if (key === '0,6') return t('Weekends');
+  if (days.length === 1) return t('Every {day}', { day: DAYS[days[0] as number] });
+  return WEEK.filter((d) => days.includes(d)).map((d) => SHORT_DAYS[d] as string).join(', ');
 }
 
 export function describeCron(cron: string) {
   const p = parseCron(cron);
   switch (p.preset) {
-    case 'hourly': return `Every hour at :${pad(p.minute)}`;
-    case 'daily': return `Every day at ${p.time}`;
-    case 'days': return `${describeDays(p.days)} at ${p.time}`;
-    case 'monthly': return `Monthly on day ${p.dom} at ${p.time}`;
-    default: return `Cron ${cron}`;
+    case 'hourly': return t('Every hour at :{minute}', { minute: pad(p.minute) });
+    case 'daily': return t('Every day at {time}', { time: p.time });
+    case 'days': return t('{days} at {time}', { days: describeDays(p.days), time: p.time });
+    case 'monthly': return t('Monthly on day {dom} at {time}', { dom: p.dom, time: p.time });
+    default: return t('Cron {cron}', { cron });
   }
 }
 
-const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
 export function relative(iso: string | number | null | undefined) {
   if (!iso) return null;
   const diff = (new Date(iso).getTime() - Date.now()) / 1000;
@@ -80,4 +82,4 @@ export function relative(iso: string | number | null | undefined) {
     : abs < 86400 ? [diff / 3600, 'hour'] : [diff / 86400, 'day'];
   return rtf.format(Math.round(value), unit);
 }
-export const absolute = (iso: string | number) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+export const absolute = (iso: string | number) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });

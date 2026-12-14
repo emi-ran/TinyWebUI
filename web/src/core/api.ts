@@ -9,10 +9,16 @@
  * the exports that are saved as files.
  */
 
+import { t } from '../i18n/i18n.ts';
+
 export type ApiError = Error & { status?: number };
 // A reply whose shape is in shared/api.ts is asked for by name (api.get<ToolsReply>(...));
 // the areas not moved there yet still read loose JSON.
 type Json = any;
+
+function apiError(out: any, status: number): ApiError {
+  return Object.assign(new Error(out?.error ? t(String(out.error)) : String(status)), { status });
+}
 
 async function request<T>(method: string, url: string, body?: unknown, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
   const init: RequestInit = { method, signal };
@@ -22,7 +28,7 @@ async function request<T>(method: string, url: string, body?: unknown, { signal 
   }
   const res = await fetch(url, init);
   const out = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+  if (!res.ok) throw apiError(out, res.status);
   return out;
 }
 
@@ -46,14 +52,14 @@ export const api = {
   async fullBackup(password: string, includeFiles = true): Promise<void> {
     const picker = (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
     const handle = picker ? await picker.call(window, { suggestedName: 'tinywebui-full-backup.zip',
-      types: [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }] }) : null;
+      types: [{ description: t('ZIP archive'), accept: { 'application/zip': ['.zip'] } }] }) : null;
     const res = await fetch('/api/full-backup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password, includeFiles }) });
     if (!res.ok) {
       const out = await res.json().catch(() => ({}));
-      throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+      throw apiError(out, res.status);
     }
     if (handle) {
-      if (!res.body) throw new Error('The browser cannot stream this backup');
+      if (!res.body) throw new Error(t('The browser cannot stream this backup'));
       const output = await handle.createWritable(), reader = res.body.getReader();
       try {
         for (;;) {
@@ -70,7 +76,7 @@ export const api = {
     const length = Number(res.headers.get('content-length'));
     if (!length || length > BUFFERED_BACKUP_LIMIT) {
       await res.body?.cancel();
-      throw new Error('This browser can only download full backups up to 256 MiB; use a browser with a file save picker');
+      throw new Error(t('This browser can only download full backups up to 256 MiB; use a browser with a file save picker'));
     }
     const href = URL.createObjectURL(await res.blob());
     const a = Object.assign(document.createElement('a'), { href, download: 'tinywebui-full-backup.zip' });
@@ -86,14 +92,14 @@ export const api = {
         body: new Blob([size, pass, file], { type: 'application/octet-stream' }) });
     } finally { pass.fill(0); }
     const out = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+    if (!res.ok) throw apiError(out, res.status);
     return out;
   },
   async blob(url: string, opts?: Opts): Promise<Blob> {
     const res = await fetch(url, { signal: opts?.signal });
     if (!res.ok) {
       const out = await res.json().catch(() => ({}));
-      throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+      throw apiError(out, res.status);
     }
     return res.blob();
   },
@@ -101,7 +107,7 @@ export const api = {
     const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: opts?.signal });
     if (!res.ok) {
       const out = await res.json().catch(() => ({}));
-      throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+      throw apiError(out, res.status);
     }
     return res.blob();
   },
@@ -114,7 +120,7 @@ export const api = {
     const res = await fetch(url);
     if (!res.ok) {
       const out = await res.json().catch(() => ({}));
-      throw Object.assign(new Error(out.error || String(res.status)), { status: res.status });
+      throw apiError(out, res.status);
     }
     const disposition = res.headers.get('content-disposition') || '';
     const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition);

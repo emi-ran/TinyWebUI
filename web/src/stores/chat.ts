@@ -8,6 +8,7 @@ import { DOCUMENT_ONLY, IMAGE_ONLY } from '../../../shared/attachment_only.ts';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
 import { api, type ApiError } from '../core/api.ts';
+import { t } from '../i18n/i18n.ts';
 import { events } from '../core/sse.ts';
 import { newId } from '../core/id.ts';
 import {
@@ -296,7 +297,7 @@ export const useChat = defineStore('chat', () => {
         const pages = await api.get<{ file: { pageCount: number | null } }>(`/api/files/${encodeURIComponent(detail.fileId)}/pages`);
         if (pages.file.pageCount === null) void useFileProcessing().start(detail.fileId, limits.pdfMaxPages);
       }
-    } catch (err) { addError(`PDF processing: ${err instanceof Error ? err.message : 'Could not start'}`); }
+    } catch (err) { addError(t('PDF processing: {error}', { error: err instanceof Error ? err.message : t('Could not start') })); }
   }
 
   async function openChat(id: string, { url = 'push' as 'push' | 'replace' | false, resume = false } = {}) {
@@ -312,7 +313,7 @@ export const useChat = defineStore('chat', () => {
         loadCtrl = null;
         loading.value = null;
         if (err.name !== 'AbortError') {
-          addError(`Could not open chat (${err.message})`);
+          addError(t('Could not open chat ({error})', { error: err.message }));
           // A chat named in the address that no longer exists (or is not
           // yours) should not stay named there.
           if ((err as ApiError).status === 404) setUrl(chatId.value, 'replace');
@@ -382,7 +383,7 @@ export const useChat = defineStore('chat', () => {
       const res = await fetch(`/api/chats/${encodeURIComponent(id)}/live-delegation`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, callId })
       });
-      if (!res.ok) throw new Error('Could not start voice request.');
+      if (!res.ok) throw new Error(t('Could not start voice request.'));
       accepted = true;
       outcome = await consume(res, m);
       const turn = m.items.slice(m.items.indexOf(shown) + 1).filter(item => item.kind === 'turn').at(-1);
@@ -431,11 +432,11 @@ export const useChat = defineStore('chat', () => {
         if (model.value !== before || busy.value) return undefined;
         if (draft.value !== originalDraft || pending.length !== attachments.pending.length ||
             pending.some((file, i) => file !== attachments.pending[i])) {
-          addError('The draft or attachments changed during preparation. Review and send again.');
+          addError(t('The draft or attachments changed during preparation. Review and send again.'));
           return undefined;
         }
         if (invalid.length) {
-          addError(`remove ${invalid.map((a) => `"${stagedName(a)}"`).join(', ')} before sending`);
+          addError(t('remove {names} before sending', { names: invalid.map((a) => `"${stagedName(a)}"`).join(', ') }));
           return undefined;
         }
       } finally {
@@ -489,7 +490,7 @@ export const useChat = defineStore('chat', () => {
       });
       if (!res.ok) {
         const out = await res.json().catch(() => ({}));
-        throw new Error(out.error || `status ${res.status}`);
+        throw new Error(out.error ? t(String(out.error)) : t('status {status}', { status: res.status }));
       }
       accepted = true;
       void saveChatOriginals(id, staged, addError);
@@ -522,7 +523,7 @@ export const useChat = defineStore('chat', () => {
   /** Closing the tab no longer stops a turn, so there has to be a way to actually mean it. */
   async function stop() {
     if (!chatId.value) return;
-    try { await api.post(`/api/chats/${chatId.value}/stop`); } catch (err) { addError(`couldn't stop: ${err.message}`); }
+    try { await api.post(`/api/chats/${chatId.value}/stop`); } catch (err) { addError(t("couldn't stop: {error}", { error: err.message })); }
   }
 
   /* ---------- queued and held input ---------- */
@@ -541,7 +542,7 @@ export const useChat = defineStore('chat', () => {
     if (voiceTranscript && attachments.pending.length) {
       const invalid = await attachments.invalid();
       if (model.value !== m) return;
-      if (invalid.length) { addError(`remove ${invalid.map((a) => `"${stagedName(a)}"`).join(', ')} before sending`); return; }
+      if (invalid.length) { addError(t('remove {names} before sending', { names: invalid.map((a) => `"${stagedName(a)}"`).join(', ') })); return; }
       const committed = await attachments.commit(id, addError);
       if (model.value !== m || committed.failed.length) return;
       docs = committed.docs;
@@ -587,7 +588,7 @@ export const useChat = defineStore('chat', () => {
   async function removeQueued(item: QueueItem) {
     // 409: already delivered; the transcript shows it, and the next queue event redraws the list.
     try { await api.del(`/api/chats/${chatId.value}/queue/${encodeURIComponent(item.id)}`); } catch (err) {
-      if (err.status !== 409) addError(`couldn't remove queued message: ${err.message}`);
+      if (err.status !== 409) addError(t("couldn't remove queued message: {error}", { error: err.message }));
     }
   }
 
@@ -602,7 +603,7 @@ export const useChat = defineStore('chat', () => {
     if (!items.length || !m.chat.id) return;
     const attachments = useAttachments();
     const recoverable = items.filter((item) => (item.documentIds || []).every((id) => attachments.chatDocuments.some((doc) => doc.id === id)) && (item.images || []).every((image) => Boolean(image.dataBase64)));
-    if (recoverable.length !== items.length) addError('Some queued attachments could not be restored; their messages remain queued.');
+    if (recoverable.length !== items.length) addError(t('Some queued attachments could not be restored; their messages remain queued.'));
     for (const item of recoverable) {
       for (const id of item.documentIds || []) {
         const doc = attachments.chatDocuments.find((candidate) => candidate.id === id);

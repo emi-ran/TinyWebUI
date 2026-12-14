@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n/i18n.ts';
 /**
  * A native modal dialog, open for as long as it is mounted. Escape and a click
  * on a card's backdrop request closing it. Given a `title`, it is a card: an icon, the
@@ -45,7 +46,7 @@ function onPointerCancel() { backdropPointer = undefined; }
         <h2 :id="labelledby">{{ title }}</h2>
         <p v-if="subtitle" class="modal-sub">{{ subtitle }}</p>
       </div>
-      <button type="button" class="icon-btn modal-close" aria-label="Close" title="Close" @click="emit('close')">
+      <button type="button" class="icon-btn modal-close" :aria-label="t('Close')" :title="t('Close')" @click="emit('close')">
         <Icon name="x" size="1rem" />
       </button>
     </header>

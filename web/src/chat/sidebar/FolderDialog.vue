@@ -21,6 +21,7 @@ import { useChats } from '../../stores/chats.ts';
 import { useChat } from '../../stores/chat.ts';
 import Modal from '../../ui/Modal.vue';
 import Icon from '../../ui/Icon.vue';
+import { t } from '../../i18n/i18n.ts';
 
 export type FolderDialogMode = 'new' | 'edit' | 'chats' | 'delete';
 const props = defineProps<{ folder: string | null, mode: FolderDialogMode }>();
@@ -57,7 +58,7 @@ const available = computed(() => {
   return chats.chats.filter((c) => !taken.has(c.id) && (!q || c.title.toLowerCase().includes(q)));
 });
 const sameChats = computed(() => before.length === picked.value.length && before.every((id) => picked.value.includes(id)));
-const n = (count: number) => `${count} chat${count === 1 ? '' : 's'}`;
+const n = (count: number) => (count === 1 ? t('{count} chat', { count }) : t('{count} chats', { count }));
 
 function add(id: string) { picked.value.push(id); }
 function remove(id: string) { picked.value = picked.value.filter((p) => p !== id); }
@@ -65,20 +66,26 @@ function remove(id: string) { picked.value = picked.value.filter((p) => p !== id
 /* ---------- words ---------- */
 
 const title = computed(() => {
-  if (props.mode === 'new') return 'New project';
-  if (props.mode === 'delete') return `Delete “${props.folder}”?`;
-  return props.mode === 'edit' ? 'Name and instructions' : `Chats in “${props.folder}”`;
+  if (props.mode === 'new') return t('New project');
+  if (props.mode === 'delete') return t('Delete “{folder}”?', { folder: props.folder ?? '' });
+  return props.mode === 'edit' ? t('Name and instructions') : t('Chats in “{folder}”', { folder: props.folder ?? '' });
 });
 const subtitle = computed(() => {
-  if (props.mode === 'new') return step.value === 1 ? 'Step 1 of 2: what it is' : 'Step 2 of 2: bring in chats, or skip this';
+  if (props.mode === 'new') return step.value === 1 ? t('Step 1 of 2: what it is') : t('Step 2 of 2: bring in chats, or skip this');
   if (props.mode === 'edit') return props.folder || '';
-  if (props.mode === 'delete') return loadingCounts.value ? 'Loading counts...' : deletionInfo.value ? `${deletionInfo.value.chatCount} ${deletionInfo.value.chatCount === 1 ? 'chat' : 'chats'}, ${deletionInfo.value.fileCount} ${deletionInfo.value.fileCount === 1 ? 'file' : 'files'}` : 'Counts unavailable';
-  return `${n(picked.value.length)} in it`;
+  if (props.mode === 'delete') {
+    if (loadingCounts.value) return t('Loading counts...');
+    if (!deletionInfo.value) return t('Counts unavailable');
+    const c = deletionInfo.value.chatCount === 1 ? t('{count} chat', { count: deletionInfo.value.chatCount }) : t('{count} chats', { count: deletionInfo.value.chatCount });
+    const f = deletionInfo.value.fileCount === 1 ? t('{count} file', { count: deletionInfo.value.fileCount }) : t('{count} files', { count: deletionInfo.value.fileCount });
+    return `${c}, ${f}`;
+  }
+  return t('{chats} in it', { chats: n(picked.value.length) });
 });
 const submitLabel = computed(() => {
-  if (props.mode === 'new') return step.value === 1 ? 'Next' : picked.value.length ? `Create with ${n(picked.value.length)}` : 'Create project';
-  if (props.mode === 'delete') return 'Delete project';
-  return 'Save';
+  if (props.mode === 'new') return step.value === 1 ? t('Next') : picked.value.length ? t('Create with {chats}', { chats: n(picked.value.length) }) : t('Create project');
+  if (props.mode === 'delete') return t('Delete project');
+  return t('Save');
 });
 const icon = computed(() => ({ new: 'folderPlus', edit: 'folder', chats: 'folderOpen', delete: 'trash' })[props.mode]);
 
@@ -89,9 +96,9 @@ function focusStep() { nextTick(() => (step.value === 1 ? nameEl.value : findEl.
 async function submit() {
   error.value = '';
   if (step.value === 1) {
-    if (!name.value.trim()) { error.value = 'Give the project a name.'; nameEl.value?.focus(); return; }
+    if (!name.value.trim()) { error.value = t('Give the project a name.'); nameEl.value?.focus(); return; }
     if (props.mode === 'new') {
-      if (chats.folders.includes(name.value.trim())) { error.value = 'There is already a project with that name.'; nameEl.value?.focus(); return; }
+      if (chats.folders.includes(name.value.trim())) { error.value = t('There is already a project with that name.'); nameEl.value?.focus(); return; }
       step.value = 2;
       focusStep();
       return;
@@ -100,13 +107,13 @@ async function submit() {
   saving.value = true;
   try {
     if (props.mode === 'delete' && props.folder) {
-      if (!deletionInfo.value) throw new Error('Project details are unavailable.');
+      if (!deletionInfo.value) throw new Error(t('Project details are unavailable.'));
       await api.del(`/api/projects/${encodeURIComponent(deletionInfo.value.id)}?files=${filesAction.value}`);
       chats.expanded.delete(props.folder);
       await chats.load();
       if (!current.chatId && current.draftFolder === props.folder) current.newChat();
     } else if (props.mode === 'edit' && props.folder) {
-      if (!project.value) throw new Error('Project details are unavailable.');
+      if (!project.value) throw new Error(t('Project details are unavailable.'));
       await api.patch(`/api/projects/${encodeURIComponent(project.value.id)}`, { name: name.value.trim(), prompt: prompt.value, memoryMode: memoryMode.value, fileAccess: fileAccess.value });
       if (chats.expanded.delete(props.folder)) chats.expanded.add(name.value.trim());
       if (!current.chatId && current.draftFolder === props.folder) current.draftFolder = name.value.trim();
@@ -122,7 +129,7 @@ async function submit() {
     }
     emit('close');
   } catch (err) {
-    error.value = err.message || 'Could not save the project.';
+    error.value = err.message || t('Could not save the project.');
   } finally {
     saving.value = false;
   }
@@ -135,8 +142,8 @@ onMounted(async () => {
   try {
     const reply = await api.get<ProjectsReply>('/api/projects');
     deletionInfo.value = reply.projects.find((item) => item.id === project.value?.id);
-    if (!deletionInfo.value) throw new Error('Project details are unavailable.');
-  } catch (err) { error.value = (err as Error).message || 'Could not load project counts.'; }
+    if (!deletionInfo.value) throw new Error(t('Project details are unavailable.'));
+  } catch (err) { error.value = (err as Error).message || t('Could not load project counts.'); }
   finally { loadingCounts.value = false; }
 });
 </script>
@@ -146,74 +153,74 @@ onMounted(async () => {
          :title="title" :subtitle="subtitle" @close="!saving && emit('close')">
     <form id="folderForm" class="modal-body" @submit.prevent="submit">
       <template v-if="mode === 'delete'">
-        <p>Chats stay and leave the project. {{ project?.memoryMode === 'isolated' ? 'Project-only memories are deleted.' : 'Its memories are kept and become general memories.' }}</p>
+        <p>{{ project?.memoryMode === 'isolated' ? t('Chats stay and leave the project. Project-only memories are deleted.') : t('Chats stay and leave the project. Its memories are kept and become general memories.') }}</p>
         <fieldset class="choice-list">
-          <legend>Its files</legend>
-          <label class="choice"><input v-model="filesAction" type="radio" name="projectFiles" value="move"><span><b>Move files to Space</b></span></label>
-          <label class="choice"><input v-model="filesAction" type="radio" name="projectFiles" value="delete"><span><b>Delete files</b></span></label>
+          <legend>{{ t('Its files') }}</legend>
+          <label class="choice"><input v-model="filesAction" type="radio" name="projectFiles" value="move"><span><b>{{ t('Move files to Space') }}</b></span></label>
+          <label class="choice"><input v-model="filesAction" type="radio" name="projectFiles" value="delete"><span><b>{{ t('Delete files') }}</b></span></label>
         </fieldset>
       </template>
 
       <template v-else-if="step === 1">
         <div class="field">
-          <label class="field-label" for="folderName">Name</label>
-          <input id="folderName" ref="nameEl" v-model="name" maxlength="40" autocomplete="off" placeholder="e.g. Thesis, Client work">
+          <label class="field-label" for="folderName">{{ t('Name') }}</label>
+          <input id="folderName" ref="nameEl" v-model="name" maxlength="40" autocomplete="off" :placeholder="t('e.g. Thesis, Client work')">
         </div>
         <fieldset class="choice-list">
-          <legend>Memory</legend>
-          <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="shared"><span><b>Default memory</b><small>Uses global memories and memories from shared projects.</small></span></label>
-          <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="isolated"><span><b>Project-only memory</b><small>Uses only this project's memories and files, not global ones.</small></span></label>
+          <legend>{{ t('Memory') }}</legend>
+          <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="shared"><span><b>{{ t('Default memory') }}</b><small>{{ t('Uses global memories and memories from shared projects.') }}</small></span></label>
+          <label class="choice"><input v-model="memoryMode" type="radio" name="memoryMode" value="isolated"><span><b>{{ t('Project-only memory') }}</b><small>{{ t("Uses only this project's memories and files, not global ones.") }}</small></span></label>
         </fieldset>
         <fieldset v-if="memoryMode !== 'isolated'" class="choice-list">
-          <legend>File access</legend>
-          <label class="choice"><input v-model="fileAccess" type="radio" name="fileAccess" value="shared"><span><b>All accessible files</b><small>Uses project files and your other accessible files.</small></span></label>
-          <label class="choice"><input v-model="fileAccess" type="radio" name="fileAccess" value="isolated"><span><b>Project files only</b><small>Uses project files and files attached to this chat.</small></span></label>
+          <legend>{{ t('File access') }}</legend>
+          <label class="choice"><input v-model="fileAccess" type="radio" name="fileAccess" value="shared"><span><b>{{ t('All accessible files') }}</b><small>{{ t('Uses project files and your other accessible files.') }}</small></span></label>
+          <label class="choice"><input v-model="fileAccess" type="radio" name="fileAccess" value="isolated"><span><b>{{ t('Project files only') }}</b><small>{{ t('Uses project files and files attached to this chat.') }}</small></span></label>
         </fieldset>
-        <p v-else class="field-hint">Project-only memory also limits files to this project and this chat's attachments.</p>
+        <p v-else class="field-hint">{{ t("Project-only memory also limits files to this project and this chat's attachments.") }}</p>
         <div class="field">
-          <label class="field-label" for="folderPrompt">Instructions <span class="field-optional">optional</span></label>
+          <label class="field-label" for="folderPrompt">{{ t('Instructions') }} <span class="field-optional">{{ t('optional') }}</span></label>
           <textarea id="folderPrompt" v-model="prompt" rows="5" maxlength="20000"
-                    placeholder="e.g. Answer as a reviewer of my thesis on coastal erosion. Cite sources." />
-          <p class="field-hint">Added to every request in this project's chats, after the system prompt and your own instructions.</p>
+                    :placeholder="t('e.g. Answer as a reviewer of my thesis on coastal erosion. Cite sources.')" />
+          <p class="field-hint">{{ t("Added to every request in this project's chats, after the system prompt and your own instructions.") }}</p>
         </div>
       </template>
 
       <template v-else>
         <div class="field">
-          <span id="folderPickedLabel" class="field-label">In this project <span class="field-optional">{{ picked.length }}</span></span>
+          <span id="folderPickedLabel" class="field-label">{{ t('In this project') }} <span class="field-optional">{{ picked.length }}</span></span>
           <ul v-if="pickedRows.length" class="folder-picked" aria-labelledby="folderPickedLabel">
             <li v-for="c in pickedRows" :key="c.id">
               <Icon name="chat" class="folder-picked-icon" aria-hidden="true" />
               <span class="folder-picked-title" :title="c.title">{{ c.title }}</span>
-              <button type="button" class="folder-picked-remove" :aria-label="`Take “${c.title}” out of this project`" title="Take out"
+              <button type="button" class="folder-picked-remove" :aria-label="t('Take “{title}” out of this project', { title: c.title })" :title="t('Take out')"
                       @click="remove(c.id)"><Icon name="x" /></button>
             </li>
           </ul>
-          <p v-else class="folder-picked-empty">Nothing yet. Pick chats from the list below.</p>
+          <p v-else class="folder-picked-empty">{{ t('Nothing yet. Pick chats from the list below.') }}</p>
         </div>
         <div class="field">
-          <span id="folderAddLabel" class="field-label">Add chats</span>
-          <input ref="findEl" v-model="filter" type="search" autocomplete="off" placeholder="Find a chat" aria-label="Find a chat to add">
+          <span id="folderAddLabel" class="field-label">{{ t('Add chats') }}</span>
+          <input ref="findEl" v-model="filter" type="search" autocomplete="off" :placeholder="t('Find a chat')" :aria-label="t('Find a chat to add')">
           <ul class="folder-chats" aria-labelledby="folderAddLabel">
             <li v-for="c in available" :key="c.id">
-              <button type="button" class="folder-chat" :title="c.folder ? `Now in ${c.folder}; adding moves it here` : 'Add to this project'" @click="add(c.id)">
+              <button type="button" class="folder-chat" :title="c.folder ? t('Now in {folder}; adding moves it here', { folder: c.folder }) : t('Add to this project')" @click="add(c.id)">
                 <Icon name="plus" class="folder-chat-add" aria-hidden="true" />
                 <span class="folder-chat-title">{{ c.title }}</span>
                 <span v-if="c.folder" class="folder-chat-from">{{ c.folder }}</span>
               </button>
             </li>
             <li v-if="!available.length" class="folder-chats-empty">
-              {{ filter.trim() ? 'No chat matches.' : chats.chats.length ? 'Every chat is in this project.' : 'No chats yet.' }}
+              {{ filter.trim() ? t('No chat matches.') : chats.chats.length ? t('Every chat is in this project.') : t('No chats yet.') }}
             </li>
           </ul>
-          <p class="field-hint">A chat from another project moves here. One taken out leaves its project.</p>
+          <p class="field-hint">{{ t('A chat from another project moves here. One taken out leaves its project.') }}</p>
         </div>
       </template>
 
       <div v-if="error" class="organize-error" role="alert">{{ error }}</div>
       <div class="dialog-actions">
-        <button v-if="mode === 'new' && step === 2" type="button" class="dialog-back" @click="back"><Icon name="arrowLeft" /> Back</button>
-        <button type="button" :disabled="saving" @click="emit('close')">Cancel</button>
+        <button v-if="mode === 'new' && step === 2" type="button" class="dialog-back" @click="back"><Icon name="arrowLeft" /> {{ t('Back') }}</button>
+        <button type="button" :disabled="saving" @click="emit('close')">{{ t('Cancel') }}</button>
         <button type="submit" class="primary" :class="{ 'danger-solid': mode === 'delete' }" :disabled="saving || (mode === 'delete' && !deletionInfo)">{{ submitLabel }}</button>
       </div>
     </form>

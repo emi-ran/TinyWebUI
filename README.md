@@ -50,6 +50,7 @@ Connect MCP servers explicitly to add tools; none is bundled, and web search in 
 - **Automations.** Cron-scheduled prompts that run in a chat of your choice.
 - **Private by default.** The first account becomes the administrator; later local accounts come from a single-use invitation, or, with `access.allowRequests: true` (off by default), ask from the sign-in page and wait for an admin to approve them. Sign-in has a "Remember me" box: it keeps the session for `sessionTtlDays` (30 by default) across browser restarts; without it the cookie ends with the browser. Teams can alternatively put SSO in front.
 - **Managed from files.** Version-controlled config that hot-reloads, refuses typos and has a fingerprint you can check against a running instance.
+- **English and Turkish.** The interface follows the device language; pick another under Settings → Appearance. New strings go through `t()` in `web/src/i18n`.
 - **Themes.** Fall Fairy and Cyber Grid are included. See [theme authoring](web/public/themes/README.md) to write your own.
 
 ## Quick start

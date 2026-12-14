@@ -20,6 +20,7 @@ import ModelMenu from './ModelMenu.vue';
 import LibraryDialog from './LibraryDialog.vue';
 import CameraDialog from './CameraDialog.vue';
 import { levelName } from './levels.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const props = withDefaults(defineProps<{ lane?: Lane, centred?: boolean, live?: boolean }>(), { lane: 'compose', centred: false, live: false });
 const session = useSession();
@@ -119,22 +120,22 @@ defineExpose({ stageAll, onPaste });
   <input ref="imageInput" type="file" multiple hidden accept="image/*" @change="onPicked">
   <input ref="cameraInput" type="file" hidden accept="image/*" capture="environment" @change="onPicked">
   <div class="composer-bar">
-    <button v-if="showAttach && !live" :id="main ? 'attach' : undefined" ref="attachBtn" type="button" class="icon-btn composer-attach" title="Attach files and tools"
-            aria-label="Attach files and tools" aria-haspopup="menu" :aria-expanded="menu === 'tools'" @click="toggleMenu('tools')">
+    <button v-if="showAttach && !live" :id="main ? 'attach' : undefined" ref="attachBtn" type="button" class="icon-btn composer-attach" :title="t('Attach files and tools')"
+            :aria-label="t('Attach files and tools')" aria-haspopup="menu" :aria-expanded="menu === 'tools'" @click="toggleMenu('tools')">
       <Icon name="plus" />
     </button>
-    <div v-if="main && !live && research.followUpRunId && !research.editingRunId" class="res-chip is-followup" role="group" aria-label="Research follow-up">
-      <span class="res-chip-label"><Icon name="research" size=".95rem" /><span>Research follow-up</span></span>
-      <button type="button" class="res-chip-remove" aria-label="Return to normal chat" title="Return to normal chat" @click="research.cancelFollowUp()">
+    <div v-if="main && !live && research.followUpRunId && !research.editingRunId" class="res-chip is-followup" role="group" :aria-label="t('Research follow-up')">
+      <span class="res-chip-label"><Icon name="research" size=".95rem" /><span>{{ t('Research follow-up') }}</span></span>
+      <button type="button" class="res-chip-remove" :aria-label="t('Return to normal chat')" :title="t('Return to normal chat')" @click="research.cancelFollowUp()">
         <Icon name="x" size=".85rem" />
       </button>
     </div>
     <span class="grow" />
     <!-- The chip still says which model answers when it cannot switch; it just stops being a menu. -->
     <button v-if="!live && !(main && researching)" :id="main ? 'modelBtn' : undefined" ref="modelBtn" type="button" class="model-chip composer-model" :class="{ static: !picker }" :disabled="!picker"
-            aria-haspopup="menu" :aria-expanded="menu === 'model'" title="Switch model" @click="toggleMenu('model')">
+            aria-haspopup="menu" :aria-expanded="menu === 'model'" :title="t('Switch model')" @click="toggleMenu('model')">
       <span :id="main ? 'status' : undefined" class="composer-status" :role="main ? 'status' : undefined" :aria-live="main ? 'polite' : undefined">{{ config.status }}</span>
-      <span v-if="thinkTag" class="think-tag" :class="{ off: thinkTag === 'off' }" :title="`Thinking: ${levelName(thinkTag)}`">
+      <span v-if="thinkTag" class="think-tag" :class="{ off: thinkTag === 'off' }" :title="t('Thinking: {level}', { level: levelName(thinkTag) })">
         {{ levelName(thinkTag) }}
       </span>
       <Icon class="chev" name="chevronDown" />

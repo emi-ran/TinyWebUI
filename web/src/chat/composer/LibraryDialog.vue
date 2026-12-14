@@ -15,6 +15,7 @@ import { useChat } from '../../stores/chat.ts';
 import { useSession } from '../../stores/session.ts';
 import type { Doc } from '../../model/turn_model.ts';
 import Modal from '../../ui/Modal.vue';
+import { locale, t } from '../../i18n/i18n.ts';
 
 type DocRow = Doc & { created_at: number };
 type ImageRow = { messageId: number, index: number, chatTitle: string, filename: string | null, mime: string, created_at: number | null };
@@ -31,8 +32,8 @@ const filter = ref('');
 const picked = ref(new Set<string>());
 const busy = ref(false);
 
-const extOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toUpperCase() : 'FILE');
-const when = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+const extOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toUpperCase() : t('FILE'));
+const when = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const shown = computed(() => {
   const q = filter.value.trim().toLowerCase();
   return (rows.value || []).filter((r) => !q || r.name.toLowerCase().includes(q));
@@ -48,8 +49,8 @@ function imageRow(i: ImageRow): Row {
   // Images sent before names were kept go by the chat they were sent in.
   const name = i.filename || i.chatTitle;
   return {
-    key: `i:${i.messageId}:${i.index}`, name, type: 'Image', created_at: i.created_at,
-    blocked: session.modelAcceptsImages ? '' : 'The current model does not take images',
+    key: `i:${i.messageId}:${i.index}`, name, type: t('Image'), created_at: i.created_at,
+    blocked: session.modelAcceptsImages ? '' : t('The current model does not take images'),
     attach: async () => {
       const blob = await api.blob(`/api/images/${i.messageId}/${i.index}`);
       return attachments.stage(new File([blob], i.filename || `image.${i.mime.split('/')[1] || 'png'}`, { type: i.mime }), props.lane);
@@ -66,7 +67,7 @@ async function attach() {
       const problem = await r.attach();
       if (problem) chat.addError(problem);
     } catch (err) {
-      chat.addError(`could not attach ${r.name}: ${err.message}`);
+      chat.addError(t('could not attach {name}: {message}', { name: r.name, message: err.message }));
     }
   }
   busy.value = false;
@@ -80,7 +81,7 @@ onMounted(async () => {
   ]);
   if (d.status === 'rejected' && i.status === 'rejected') {
     emit('close');
-    chat.addError(`could not list earlier files: ${d.reason?.message || d.reason}`);
+    chat.addError(t('could not list earlier files: {message}', { message: d.reason?.message || d.reason }));
     return;
   }
   const list = [
@@ -94,11 +95,11 @@ onMounted(async () => {
 <template>
   <Modal id="libraryDialog" labelledby="libraryTitle" @close="emit('close')">
     <form id="libraryForm" @submit.prevent="attach">
-      <h2 id="libraryTitle">Attach from earlier chats</h2>
-      <input v-model="filter" type="search" autocomplete="off" placeholder="Filter by file name" aria-label="Filter files">
+      <h2 id="libraryTitle">{{ t('Attach from earlier chats') }}</h2>
+      <input v-model="filter" type="search" autocomplete="off" :placeholder="t('Filter by file name')" :aria-label="t('Filter files')">
       <div class="library-list">
-        <div v-if="rows === null" class="empty">Loading…</div>
-        <div v-else-if="!shown.length" class="empty">{{ rows.length ? 'No file matches.' : 'Nothing sent in earlier chats yet.' }}</div>
+        <div v-if="rows === null" class="empty">{{ t('Loading…') }}</div>
+        <div v-else-if="!shown.length" class="empty">{{ rows.length ? t('No file matches.') : t('Nothing sent in earlier chats yet.') }}</div>
         <label v-for="r in shown" :key="r.key" class="library-row" :class="{ off: r.blocked }" :title="r.blocked || undefined">
           <input type="checkbox" :checked="picked.has(r.key)" :disabled="!!r.blocked" @change="toggle(r.key, ($event.target as HTMLInputElement).checked)">
           <span class="library-name">{{ r.name }}</span>
@@ -107,8 +108,8 @@ onMounted(async () => {
         </label>
       </div>
       <div class="dialog-actions">
-        <button type="button" @click="emit('close')">Cancel</button>
-        <button type="submit" class="primary" :disabled="!picked.size || busy">{{ picked.size ? `Attach ${picked.size}` : 'Attach' }}</button>
+        <button type="button" @click="emit('close')">{{ t('Cancel') }}</button>
+        <button type="submit" class="primary" :disabled="!picked.size || busy">{{ picked.size ? t('Attach {count}', { count: picked.size }) : t('Attach') }}</button>
       </div>
     </form>
   </Modal>

@@ -7,6 +7,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { SHAPES, dragCrop, drawMarks, drawPins, markAt, moved, outline, startCrop, type Handle, type Mark, type Point, type Rect, type Shape } from '../../core/image_edit.ts';
 import Icon from '../../ui/Icon.vue';
+import { t } from '../../i18n/i18n.ts';
 
 export type EditMode = 'markup' | 'crop' | 'erase' | 'comment';
 
@@ -14,7 +15,7 @@ const props = defineProps<{ src: string, mode: EditMode, working?: boolean }>();
 const emit = defineEmits<{ save: [picture: Blob], ask: [prompt: string, pictures: Blob[]], cancel: [] }>();
 
 const COLORS = ['#ffffff', '#6b7280', '#92400e', '#dc2626', '#f97316', '#f59e0b', '#16a34a', '#0d9488', '#06b6d4', '#2563eb', '#4f46e5', '#9333ea', '#db2777'];
-const RATIOS: [string, number | null][] = [['Free', null], ['1:1', 1], ['3:4', 3 / 4], ['9:16', 9 / 16], ['4:3', 4 / 3], ['16:9', 16 / 9]];
+const RATIOS: [string, number | null][] = [[t('Free'), null], ['1:1', 1], ['3:4', 3 / 4], ['9:16', 9 / 16], ['4:3', 4 / 3], ['16:9', 16 / 9]];
 // Seen through on screen, near solid in the copy the model gets.
 const PAINT = '#2f8fff';
 
@@ -218,7 +219,7 @@ function picture(area: Rect, paint?: (ctx: CanvasRenderingContext2D) => void): P
   const ctx = el.getContext('2d')!;
   ctx.drawImage(image, area.x, area.y, area.w, area.h, 0, 0, el.width, el.height);
   paint?.(ctx);
-  return new Promise((resolve, reject) => el.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not save the picture.'))), 'image/png'));
+  return new Promise((resolve, reject) => el.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(t('Could not save the picture.')))), 'image/png'));
 }
 
 async function finish() {
@@ -241,14 +242,14 @@ async function finish() {
 
 const preview = (name: Shape) => outline(name, { x: 4, y: name === 'line' || name === 'arrow' ? 20 : 4 }, { x: 20, y: name === 'line' || name === 'arrow' ? 4 : 20 })
   .map((line) => line.map((p) => `${p.x},${p.y}`).join(' '));
-const TOOLS = [['select', 'cursor', 'Move'], ['pen', 'pen', 'Draw'], ['text', 'textTool', 'Text']] as const;
+const TOOLS = [['select', 'cursor', t('Move')], ['pen', 'pen', t('Draw')], ['text', 'textTool', t('Text')]] as const;
 </script>
 
 <template>
   <div class="editor">
     <div class="editor-stage">
       <div ref="stage" class="editor-room">
-        <p v-if="failed" class="viewer-msg" role="alert">Couldn't edit this picture.</p>
+        <p v-if="failed" class="viewer-msg" role="alert">{{ t("Couldn't edit this picture.") }}</p>
         <div v-else-if="scale" ref="surface" class="editor-surface" :class="`for-${mode}`"
              :style="{ width: `${size.w * scale}px`, height: `${size.h * scale}px` }"
              @pointerdown="press" @pointermove="move" @pointerup="release" @pointercancel="release" @click="tap">
@@ -258,7 +259,7 @@ const TOOLS = [['select', 'cursor', 'Move'], ['pen', 'pen', 'Draw'], ['text', 't
             <span v-for="h in ['nw', 'ne', 'sw', 'se']" :key="h" class="crop-handle" :class="h" :data-handle="h" />
           </div>
           <span v-for="(p, i) in (mode === 'comment' ? pins : [])" :key="i" class="pin" :style="{ left: `${p.x * scale}px`, top: `${p.y * scale}px` }">{{ i + 1 }}</span>
-          <input v-if="typing" ref="typingBox" v-model="typing.text" class="editor-text" aria-label="Text to add"
+          <input v-if="typing" ref="typingBox" v-model="typing.text" class="editor-text" :aria-label="t('Text to add')"
                  :style="{ left: `${typing.at.x * scale}px`, top: `${typing.at.y * scale}px`, color, fontSize: `${textSize * scale}px` }"
                  @pointerdown.stop @click.stop @blur="placeText" @keydown.enter.prevent="placeText" @keydown.esc.stop.prevent="typing = null">
         </div>
@@ -268,44 +269,44 @@ const TOOLS = [['select', 'cursor', 'Move'], ['pen', 'pen', 'Draw'], ['text', 't
     <ol v-if="mode === 'comment' && pins.length" ref="pinList" class="pin-list">
       <li v-for="(p, i) in pins" :key="i">
         <span class="pin-number">{{ i + 1 }}</span>
-        <input v-model="p.text" :aria-label="`Comment ${i + 1}`" placeholder="What should change here?">
-        <button type="button" class="icon-btn" :aria-label="`Remove comment ${i + 1}`" @click="pins.splice(i, 1)"><Icon name="x" /></button>
+        <input v-model="p.text" :aria-label="t('Comment {n}', { n: i + 1 })" :placeholder="t('What should change here?')">
+        <button type="button" class="icon-btn" :aria-label="t('Remove comment {n}', { n: i + 1 })" @click="pins.splice(i, 1)"><Icon name="x" /></button>
       </li>
     </ol>
 
     <div class="editor-bar">
       <Transition name="editor-pop">
         <div v-if="panel === 'shapes'" class="editor-panel shapes">
-          <button v-for="s in SHAPES" :key="s" type="button" :aria-label="s" :title="s" :aria-pressed="shape === s" @click="shape = s; tool = 'shape'; panel = null">
+          <button v-for="s in SHAPES" :key="s" type="button" :aria-label="t(s)" :title="t(s)" :aria-pressed="shape === s" @click="shape = s; tool = 'shape'; panel = null">
             <svg viewBox="0 0 24 24" aria-hidden="true"><polyline v-for="(line, i) in preview(s)" :key="i" :points="line" /></svg>
           </button>
         </div>
         <div v-else-if="panel === 'colors'" class="editor-panel colors">
-          <label class="swatch custom" title="Custom color"><input v-model="color" type="color" aria-label="Custom color"></label>
+          <label class="swatch custom" :title="t('Custom color')"><input v-model="color" type="color" :aria-label="t('Custom color')"></label>
           <button v-for="c in COLORS" :key="c" type="button" class="swatch" :style="{ background: c }" :aria-label="c" :aria-pressed="color === c" @click="color = c; panel = null" />
         </div>
       </Transition>
 
       <input v-if="mode === 'erase' || (mode === 'markup' && tool !== 'eraser' && tool !== 'select')" v-model.number="thickness"
-             class="editor-size" type="range" :min="mode === 'erase' ? 10 : 2" :max="mode === 'erase' ? 120 : 40" aria-label="Size">
+             class="editor-size" type="range" :min="mode === 'erase' ? 10 : 2" :max="mode === 'erase' ? 120 : 40" :aria-label="t('Size')">
 
       <div class="editor-tools" role="toolbar">
         <template v-if="mode === 'markup'">
           <button v-for="[id, icon, label] in TOOLS" :key="id" type="button" class="icon-btn" :aria-label="label" :title="label" :aria-pressed="tool === id" @click="tool = id; panel = null"><Icon :name="icon" /></button>
-          <button type="button" class="icon-btn" aria-label="Shapes" title="Shapes" :aria-pressed="tool === 'shape'" :aria-expanded="panel === 'shapes'" @click="panel = panel === 'shapes' ? null : 'shapes'"><Icon name="shapes" /></button>
-          <button type="button" class="icon-btn" aria-label="Color" title="Color" :aria-expanded="panel === 'colors'" @click="panel = panel === 'colors' ? null : 'colors'"><span class="swatch current" :style="{ background: color }" /></button>
-          <button type="button" class="icon-btn" aria-label="Eraser" title="Eraser" :aria-pressed="tool === 'eraser'" @click="tool = 'eraser'; panel = null"><Icon name="eraser" /></button>
+          <button type="button" class="icon-btn" :aria-label="t('Shapes')" :title="t('Shapes')" :aria-pressed="tool === 'shape'" :aria-expanded="panel === 'shapes'" @click="panel = panel === 'shapes' ? null : 'shapes'"><Icon name="shapes" /></button>
+          <button type="button" class="icon-btn" :aria-label="t('Color')" :title="t('Color')" :aria-expanded="panel === 'colors'" @click="panel = panel === 'colors' ? null : 'colors'"><span class="swatch current" :style="{ background: color }" /></button>
+          <button type="button" class="icon-btn" :aria-label="t('Eraser')" :title="t('Eraser')" :aria-pressed="tool === 'eraser'" @click="tool = 'eraser'; panel = null"><Icon name="eraser" /></button>
         </template>
         <template v-if="mode === 'crop'">
           <button v-for="[label, value] in RATIOS" :key="label" type="button" class="ratio" :aria-pressed="ratio === value" @click="pickRatio(value)">{{ label }}</button>
         </template>
         <template v-if="mode === 'markup' || mode === 'erase'">
-          <button type="button" class="icon-btn" aria-label="Undo" title="Undo" :disabled="!past.length" @click="undo"><Icon name="undo" /></button>
-          <button type="button" class="icon-btn" aria-label="Redo" title="Redo" :disabled="!future.length" @click="redo"><Icon name="redo" /></button>
+          <button type="button" class="icon-btn" :aria-label="t('Undo')" :title="t('Undo')" :disabled="!past.length" @click="undo"><Icon name="undo" /></button>
+          <button type="button" class="icon-btn" :aria-label="t('Redo')" :title="t('Redo')" :disabled="!future.length" @click="redo"><Icon name="redo" /></button>
         </template>
         <span class="editor-end">
-          <button type="button" class="primary editor-go" :disabled="!canFinish" @click="finish">{{ mode === 'markup' || mode === 'crop' ? 'Save' : 'Send' }}</button>
-          <button type="button" class="icon-btn" aria-label="Cancel editing" title="Cancel" @click="emit('cancel')"><Icon name="x" /></button>
+          <button type="button" class="primary editor-go" :disabled="!canFinish" @click="finish">{{ mode === 'markup' || mode === 'crop' ? t('Save') : t('Send') }}</button>
+          <button type="button" class="icon-btn" :aria-label="t('Cancel editing')" :title="t('Cancel')" @click="emit('cancel')"><Icon name="x" /></button>
         </span>
       </div>
     </div>

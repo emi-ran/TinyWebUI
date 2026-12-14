@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Question } from '../../model/turn_model.ts';
 import { useChat } from '../../stores/chat.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ pending: Question }>();
 const chat = useChat();
@@ -19,7 +20,7 @@ let tick: ReturnType<typeof setInterval> | undefined;
 const clock = computed(() => {
   if (!props.pending.deadline) return '';
   const left = Math.max(0, Math.ceil((props.pending.deadline - now.value) / 1000));
-  return `continues on its own in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  return t('continues on its own in {time}', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` });
 });
 
 async function send(body: { answer: string } | { skip: true }) {
@@ -39,18 +40,18 @@ onBeforeUnmount(() => clearInterval(tick));
 </script>
 
 <template>
-  <div class="prompt-card question" role="group" aria-label="Question from the assistant">
-    <div class="prompt-head"><span class="prompt-kicker">Question for you</span></div>
+  <div class="prompt-card question" role="group" :aria-label="t('Question from the assistant')">
+    <div class="prompt-head"><span class="prompt-kicker">{{ t('Question for you') }}</span></div>
     <p class="ask-q">{{ pending.question }}</p>
     <div v-if="pending.choices.length" class="ask-choices">
       <button v-for="c in pending.choices" :key="c" type="button" :disabled="locked" @click="send({ answer: c })">{{ c }}</button>
     </div>
     <form v-if="pending.allowFreeText" class="ask-free" @submit.prevent="submitFree">
-      <input ref="input" v-model="free" :placeholder="pending.choices.length ? 'or type an answer…' : 'your answer…'" aria-label="Answer" :disabled="locked">
-      <button type="submit" class="primary" :disabled="locked || !free.trim()">Answer</button>
+      <input ref="input" v-model="free" :placeholder="pending.choices.length ? t('or type an answer…') : t('your answer…')" :aria-label="t('Answer')" :disabled="locked">
+      <button type="submit" class="primary" :disabled="locked || !free.trim()">{{ t('Answer') }}</button>
     </form>
     <div class="ask-foot">
-      <button type="button" class="quiet" :disabled="locked" @click="send({ skip: true })">Continue without me</button>
+      <button type="button" class="quiet" :disabled="locked" @click="send({ skip: true })">{{ t('Continue without me') }}</button>
       <span v-if="clock" class="ask-clock">{{ clock }}</span>
     </div>
   </div>

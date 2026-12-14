@@ -5,6 +5,7 @@
  * defaults for all models, and say what they would inherit.
  */
 import { computed, useId } from 'vue';
+import { t as tr } from '../../i18n/i18n.ts';
 import { CACHE_MODES, CACHE_TTLS, LEVELS, OVERRIDES, REASONING_REPLAY, SECTIONS, SENDS, connectorChoices, pickedLevels, type Draft, type ModelDraft, type OverrideSpec } from '../settings/draft.ts';
 
 const props = defineProps<{ draft: Draft, model: ModelDraft, locked: boolean }>();
@@ -30,11 +31,11 @@ function inherit(spec: OverrideSpec) {
   const v = (props.draft.form[spec.key] || '').trim();
   if (spec.type === 'select') {
     const opts = GLOBAL_OPTIONS[spec.key] || [];
-    return `Inherit (${opts.find(([value]) => value === v)?.[1] || v})`;
+    return tr('Inherit ({value})', { value: opts.find(([value]) => value === v)?.[1] || v });
   }
-  if (spec.key === 'systemPrompt') return v ? `Inherit the default prompt: ${v.slice(0, 120)}${v.length > 120 ? '…' : ''}` : 'Inherit (no default prompt)';
-  if (spec.type === 'json') return `Inherit: ${v || '{}'}`;
-  return `Inherit: ${v || (spec.key === 'maxTokens' ? 'No limit' : 'provider default')}`;
+  if (spec.key === 'systemPrompt') return v ? tr('Inherit the default prompt: {preview}', { preview: v.slice(0, 120) + (v.length > 120 ? '…' : '') }) : tr('Inherit (no default prompt)');
+  if (spec.type === 'json') return tr('Inherit: {value}', { value: v || '{}' });
+  return tr('Inherit: {value}', { value: v || (spec.key === 'maxTokens' ? tr('No limit') : tr('provider default')) });
 }
 /** A select's options, keeping a saved value this page has no option for (set in the file). */
 function options(spec: OverrideSpec) {
@@ -60,68 +61,68 @@ function togglePick(v: string, on: boolean) {
 <template>
   <div>
     <section class="set-group">
-      <header><h3>Model</h3><p>Who people see and where it is served from.</p></header>
+      <header><h3>{{ tr('Model') }}</h3><p>{{ tr('Who people see and where it is served from.') }}</p></header>
       <div class="set-grid">
         <div>
-          <label :for="fid('id')">Id</label>
+          <label :for="fid('id')">{{ tr('Id') }}</label>
           <input :id="fid('id')" v-model="model.id" placeholder="fast" spellcheck="false" :disabled="locked" @input="renamed">
-          <small>Stable handle: roles and preferences name this.</small>
+          <small>{{ tr('Stable handle: roles and preferences name this.') }}</small>
         </div>
         <div>
-          <label :for="fid('label')">Label</label>
-          <input :id="fid('label')" v-model="model.label" placeholder="Quick" spellcheck="false" :disabled="locked">
-          <small>What people see in the model menu.</small>
+          <label :for="fid('label')">{{ tr('Label') }}</label>
+          <input :id="fid('label')" v-model="model.label" :placeholder="tr('Quick')" spellcheck="false" :disabled="locked">
+          <small>{{ tr('What people see in the model menu.') }}</small>
         </div>
         <div>
-          <label :for="fid('desc')">Description</label>
-          <input :id="fid('desc')" v-model="model.description" placeholder="Everyday questions" spellcheck="false" :disabled="locked">
-          <small>A line under its name in the model menu.</small>
+          <label :for="fid('desc')">{{ tr('Description') }}</label>
+          <input :id="fid('desc')" v-model="model.description" :placeholder="tr('Everyday questions')" spellcheck="false" :disabled="locked">
+          <small>{{ tr('A line under its name in the model menu.') }}</small>
         </div>
         <div>
-          <label :for="fid('provider')">Provider model id</label>
+          <label :for="fid('provider')">{{ tr('Provider model id') }}</label>
           <input :id="fid('provider')" v-model="model.model" placeholder="vendor/model-id" spellcheck="false" :disabled="locked">
-          <small>What the API calls it. Blank: the id above.</small>
+          <small>{{ tr('What the API calls it. Blank: the id above.') }}</small>
         </div>
         <div>
-          <label :for="fid('conn')">Connection</label>
+          <label :for="fid('conn')">{{ tr('Connection') }}</label>
           <select :id="fid('conn')" v-model="model.connector" :disabled="locked"><option v-for="c in choices" :key="c.value" :value="c.value">{{ c.label }}</option></select>
-          <small>Where its requests go.</small>
+          <small>{{ tr('Where its requests go.') }}</small>
         </div>
       </div>
     </section>
 
     <section class="set-group">
-      <header><h3>Availability</h3><p>Whether people can pick it, and what it is sent.</p></header>
+      <header><h3>{{ tr('Availability') }}</h3><p>{{ tr('Whether people can pick it, and what it is sent.') }}</p></header>
       <div class="set-grid">
         <div>
-          <label :for="fid('enabled')">Enabled</label>
+          <label :for="fid('enabled')">{{ tr('Enabled') }}</label>
           <span class="set-switch">
             <input :id="fid('enabled')" v-model="model.enabled" type="checkbox" role="switch" :disabled="locked">
             <span class="switch-track" />
           </span>
-          <small>People can pick it from the model menu.</small>
+          <small>{{ tr('People can pick it from the model menu.') }}</small>
         </div>
         <div>
-          <label :for="isDefault ? undefined : fid('default')">Default model</label>
-          <span v-if="isDefault" class="chip chip-default set-chip">The default</span>
-          <button v-else :id="fid('default')" type="button" class="set-inline-btn" :disabled="locked" @click="draft.form.model = model.id.trim()">Make default</button>
-          <small>What a new chat starts with, unless a role or the person picks another.</small>
+          <label :for="isDefault ? undefined : fid('default')">{{ tr('Default model') }}</label>
+          <span v-if="isDefault" class="chip chip-default set-chip">{{ tr('The default') }}</span>
+          <button v-else :id="fid('default')" type="button" class="set-inline-btn" :disabled="locked" @click="draft.form.model = model.id.trim()">{{ tr('Make default') }}</button>
+          <small>{{ tr('What a new chat starts with, unless a role or the person picks another.') }}</small>
         </div>
         <div>
-          <label :for="fid('images')">Images</label>
+          <label :for="fid('images')">{{ tr('Images') }}</label>
           <span class="set-switch">
             <input :id="fid('images')" v-model="model.images" type="checkbox" role="switch" :disabled="locked">
             <span class="switch-track" />
           </span>
-          <small>People can send it pictures. Off only for models that cannot see.</small>
+          <small>{{ tr('People can send it pictures. Off only for models that cannot see.') }}</small>
         </div>
         <div>
-          <label :for="fid('tools')">Tools</label>
+          <label :for="fid('tools')">{{ tr('Tools') }}</label>
           <span class="set-switch">
             <input :id="fid('tools')" v-model="model.tools" type="checkbox" role="switch" :disabled="locked">
             <span class="switch-track" />
           </span>
-          <small>It can call built-in tools and MCP servers. Off only for models that break on tool calls.</small>
+          <small>{{ tr('It can call built-in tools and MCP servers. Off only for models that break on tool calls.') }}</small>
         </div>
       </div>
     </section>
@@ -130,24 +131,24 @@ function togglePick(v: string, on: boolean) {
       <!-- Thinking sits with the other knobs on how the model answers. -->
       <template v-if="section === 'Tools'">
         <section class="set-group">
-          <header><h3>Thinking</h3><p>How hard this model thinks before it answers.</p></header>
+          <header><h3>{{ tr('Thinking') }}</h3><p>{{ tr('How hard this model thinks before it answers.') }}</p></header>
           <div class="set-grid">
             <div>
-              <label :for="fid('level')">Level</label>
+              <label :for="fid('level')">{{ tr('Level') }}</label>
               <select :id="fid('level')" v-model="model.thinking.level" :disabled="locked">
-                <option v-for="[v, label] in LEVELS" :key="v" :value="v">{{ v === 'provider' ? 'Provider default (send nothing)' : label }}</option>
+                <option v-for="[v, label] in LEVELS" :key="v" :value="v">{{ v === 'provider' ? tr('Provider default (send nothing)') : label }}</option>
               </select>
-              <small>What every turn uses unless the person picks another.</small>
+              <small>{{ tr('What every turn uses unless the person picks another.') }}</small>
             </div>
             <div>
-              <label :for="fid('send')">Send it as</label>
+              <label :for="fid('send')">{{ tr('Send it as') }}</label>
               <select :id="fid('send')" v-model="model.thinking.send" :disabled="sendOff"><option v-for="[v, label] in SENDS" :key="v" :value="v">{{ label }}</option></select>
-              <small>Auto knows OpenRouter and Anthropic; everything else gets reasoning_effort.</small>
+              <small>{{ tr('Auto knows OpenRouter and Anthropic; everything else gets reasoning_effort.') }}</small>
             </div>
           </div>
         </section>
         <section class="set-group">
-          <header><h3>Levels people may pick</h3><p>Switch on more than one to let people choose from the model menu. With only the default on, the level is fixed.</p></header>
+          <header><h3>{{ tr('Levels people may pick') }}</h3><p>{{ tr('Switch on more than one to let people choose from the model menu. With only the default on, the level is fixed.') }}</p></header>
           <div class="set-grid">
             <!-- The default is always one of the choices. -->
             <div v-for="[v, label] in LEVELS" :key="v">
@@ -157,13 +158,13 @@ function togglePick(v: string, on: boolean) {
                        @change="togglePick(v, checked($event))">
                 <span class="switch-track" />
               </span>
-              <small v-if="v === model.thinking.level">The default level, always offered.</small>
+              <small v-if="v === model.thinking.level">{{ tr('The default level, always offered.') }}</small>
             </div>
           </div>
         </section>
       </template>
       <section class="set-group">
-        <header><h3>{{ section }}</h3><p v-if="section === 'Prompt'">Blank fields inherit the defaults for all models.</p></header>
+        <header><h3>{{ tr(section) }}</h3><p v-if="section === 'Prompt'">{{ tr('Blank fields inherit the defaults for all models.') }}</p></header>
         <div class="set-grid">
           <div v-for="spec in bySection(section)" :key="spec.key" :class="{ 'span-2': spec.type === 'textarea' || spec.type === 'json' }">
             <label :for="fid(spec.key)">{{ spec.label }}</label>
@@ -179,6 +180,6 @@ function togglePick(v: string, on: boolean) {
         </div>
       </section>
     </template>
-    <div class="set-foot"><button type="button" class="danger" :disabled="locked" @click="emit('remove')">Remove model</button></div>
+    <div class="set-foot"><button type="button" class="danger" :disabled="locked" @click="emit('remove')">{{ tr('Remove model') }}</button></div>
   </div>
 </template>

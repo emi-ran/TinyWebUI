@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_answers">Answers</string>
+    <string name="error_connect">Could not connect to Peyk.</string>
+    <string name="action_retry">Try again</string>
+    <string name="action_close">Close</string>
+    <string name="toast_tap_message_box">Tap the message box first.</string>
+    <string name="toast_image_unreadable">Could not read image. Choose a PNG, JPEG, WebP, or GIF up to 12 MB.</string>
+</resources>

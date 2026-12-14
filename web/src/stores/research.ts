@@ -6,6 +6,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { api } from '../core/api.ts';
+import { t } from '../i18n/i18n.ts';
 import { events } from '../core/sse.ts';
 import { isActiveStatus, isPlanRevisionLimitError, isQuotaError } from '../core/research.ts';
 import { FEATURE } from '../../../shared/features.ts';
@@ -105,9 +106,9 @@ export const useResearch = defineStore('research', () => {
   }
 
   function handleError(err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err ?? 'Request failed');
+    const msg = err instanceof Error ? err.message : String(err ?? t('Request failed'));
     if (isQuotaError(err)) {
-      quotaError.value = msg || 'Daily Deep Research limit reached.';
+      quotaError.value = msg || t('Daily Deep Research limit reached.');
       error.value = null;
     } else {
       error.value = msg;

@@ -8,6 +8,7 @@
  * stays in view while the list is scrolled.
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { t } from '../../i18n/i18n.ts';
 import Icon from '../../ui/Icon.vue';
 
 const props = defineProps<{ enabled: boolean, where: string }>();
@@ -56,7 +57,7 @@ onBeforeUnmount(() => { window.removeEventListener('dragleave', windowLeave); wi
       <div v-if="active" class="drop-overlay" aria-hidden="true">
         <div class="drop-box">
           <Icon name="upload" class="drop-icon" />
-          <p class="drop-title">Drop files to upload</p>
+          <p class="drop-title">{{ t('Drop files to upload') }}</p>
           <p class="drop-where">{{ where }}</p>
         </div>
       </div>

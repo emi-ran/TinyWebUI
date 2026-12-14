@@ -11,6 +11,7 @@
  */
 import { computed, ref } from 'vue';
 import { api } from '../../core/api.ts';
+import { t } from '../../i18n/i18n.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { useSession } from '../../stores/session.ts';
 import { useChat } from '../../stores/chat.ts';
@@ -50,7 +51,7 @@ async function load() {
   docs.value = d.status === 'fulfilled' ? d.value.documents : [];
   images.value = i.status === 'fulfilled' ? i.value.images : [];
   const failed = [d, i].find((r): r is PromiseRejectedResult => r.status === 'rejected');
-  if (failed) error.value = `Could not load everything: ${failed.reason?.message || failed.reason}`;
+  if (failed) error.value = t('Could not load everything: {error}', { error: failed.reason?.message || failed.reason });
 }
 const { isOpen } = usePanel(PANEL.FILES, { onOpen: load });
 const library = ref<InstanceType<typeof LibraryTable>>();
@@ -82,7 +83,7 @@ async function useImage(i: ImageRow) {
     if (problem) { error.value = problem; return; }
     if (panels.closeAll()) chat.focusTick++;
   } catch (err) {
-    error.value = `Could not use that image: ${err.message}`;
+    error.value = t('Could not use that image: {error}', { error: err.message });
   }
 }
 
@@ -101,20 +102,20 @@ const chatAttachments = computed<ChatAttachment[] | null>(() => {
       chatId: i.chatId, chatTitle: i.chatTitle, createdAt: i.created_at, fileId: null,
       rename: (_stem, name) => { i.filename = name; },
       open: () => openImage(i), use: () => useImage(i),
-      useBlocked: session.modelAcceptsImages ? '' : 'The current model does not take images'
+      useBlocked: session.modelAcceptsImages ? '' : t('The current model does not take images')
     }))
   ];
 });
 </script>
 
 <template>
-  <section id="files" :class="{ open: isOpen }" aria-label="Space">
+  <section id="files" :class="{ open: isOpen }" :aria-label="t('Space')">
     <div class="panel-head">
-      <h2>Space</h2>
-      <button type="button" class="icon-btn panel-close" aria-label="Close Space" title="Close" @click="toNewChat"><Icon name="x" /></button>
+      <h2>{{ t('Space') }}</h2>
+      <button type="button" class="icon-btn panel-close" :aria-label="t('Close Space')" :title="t('Close')" @click="toNewChat"><Icon name="x" /></button>
     </div>
     <!-- The drop area is the page below the header, not the list: the list scrolls, the area does not. -->
-    <FileDropZone :enabled="canDocs" where="They will be added to Space" @drop="dropped">
+    <FileDropZone :enabled="canDocs" :where="t('They will be added to Space')" @drop="dropped">
       <div class="files-content">
         <div v-if="error" class="pop-note pop-warn files-error">{{ error }}</div>
         <LibraryTable ref="library" :active="isOpen" :chat-only="!canDocs" :attachments="chatAttachments" @go-to-chat="goToChat" />

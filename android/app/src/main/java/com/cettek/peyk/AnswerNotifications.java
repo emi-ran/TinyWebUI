@@ -24,7 +24,8 @@ final class AnswerNotifications {
         manager = activity.getSystemService(NotificationManager.class);
         if (FirebaseApp.getApps(activity).isEmpty()
                 || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return;
-        manager.createNotificationChannel(new NotificationChannel("peyk_answers", "Yanıtlar",
+        manager.createNotificationChannel(new NotificationChannel("peyk_answers",
+                activity.getString(R.string.notification_channel_answers),
                 NotificationManager.IMPORTANCE_DEFAULT));
         WebViewCompat.addWebMessageListener(view, "peykNotifications",
             Collections.singleton(PeykView.ORIGIN.toString()), (web, message, origin, mainFrame, reply) -> {

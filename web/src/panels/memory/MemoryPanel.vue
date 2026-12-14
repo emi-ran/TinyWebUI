@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { api } from '../../core/api.ts';
+import { locale, t } from '../../i18n/i18n.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
 import Icon from '../../ui/Icon.vue';
 import type { MemoriesReply, MemoryReply, MemoriesDeletedReply, MemoryKind, MemoryView } from '../../../../shared/api.ts';
 
-const KIND_LABEL: Record<MemoryKind, string> = { profile: 'Profile', episodic: 'Episodic' };
+const KIND_LABEL: Record<MemoryKind, string> = { profile: t('Profile'), episodic: t('Episodic') };
 
 const memories = ref<MemoryView[]>([]);
 const loading = ref(false);
@@ -20,16 +21,16 @@ const filter = ref<MemoryKind | 'all'>('all');
 const shown = computed(() => filter.value === 'all' ? memories.value : memories.value.filter((item) => item.kind === filter.value));
 const filters = computed(() => (['all', 'profile', 'episodic'] as const).map((key) => ({
   key,
-  label: key === 'all' ? 'All' : KIND_LABEL[key],
+  label: key === 'all' ? t('All') : KIND_LABEL[key],
   n: key === 'all' ? memories.value.length : memories.value.filter((item) => item.kind === key).length,
 })));
-const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const day = (ms: number) => new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 
 async function load() {
   loading.value = true;
   error.value = '';
   try { memories.value = (await api.get<MemoriesReply>('/api/memories')).memories; }
-  catch (err) { error.value = `Couldn't load memories: ${err.message}`; }
+  catch (err) { error.value = t("Couldn't load memories: {error}", { error: err.message }); }
   finally { loading.value = false; }
 }
 const { isOpen } = usePanel(PANEL.MEMORY, { onOpen: load });
@@ -45,18 +46,18 @@ function edit(memory: MemoryView) {
   error.value = '';
 }
 async function save(memory: MemoryView) {
-  if (!content.value.trim()) { error.value = 'Memory text cannot be empty.'; return; }
+  if (!content.value.trim()) { error.value = t('Memory text cannot be empty.'); return; }
   busy.value = true;
   error.value = '';
   try {
     const result = await api.patch<MemoryReply>(`/api/memories/${encodeURIComponent(memory.id)}`, { content: content.value.trim(), kind: kind.value });
     memories.value = memories.value.map((item) => item.id === memory.id ? result.memory : item);
     editing.value = null;
-  } catch (err) { error.value = `Couldn't save memory: ${err.message}`; }
+  } catch (err) { error.value = t("Couldn't save memory: {error}", { error: err.message }); }
   finally { busy.value = false; }
 }
 async function remove(memory?: MemoryView) {
-  const question = memory ? `Delete this memory?\n\n${memory.content}` : 'Delete all of your memories? This cannot be undone.';
+  const question = memory ? t('Delete this memory?\n\n{content}', { content: memory.content }) : t('Delete all of your memories? This cannot be undone.');
   if (!confirm(question)) return;
   busy.value = true;
   error.value = '';
@@ -65,37 +66,37 @@ async function remove(memory?: MemoryView) {
     memories.value = memory ? memories.value.filter((item) => item.id !== memory.id) : [];
     if (!memory || editing.value === memory.id) editing.value = null;
     if (!memories.value.length) filter.value = 'all';
-  } catch (err) { error.value = `Couldn't delete memories: ${err.message}`; }
+  } catch (err) { error.value = t("Couldn't delete memories: {error}", { error: err.message }); }
   finally { busy.value = false; }
 }
 </script>
 
 <template>
-  <section :id="PANEL.MEMORY" class="set-panel" :class="{ open: isOpen }" aria-label="Memory">
-    <div class="panel-head"><h2>Memory</h2></div>
+  <section :id="PANEL.MEMORY" class="set-panel" :class="{ open: isOpen }" :aria-label="t('Memory')">
+    <div class="panel-head"><h2>{{ t('Memory') }}</h2></div>
     <div class="settings-content">
       <div v-if="memories.length" class="page-toolbar memory-toolbar">
-        <div class="adm-filters" role="group" aria-label="Show">
+        <div class="adm-filters" role="group" :aria-label="t('Show')">
           <button v-for="item in filters" :key="item.key" type="button" class="adm-filter" :class="{ active: filter === item.key }" :aria-pressed="filter === item.key" @click="show(item.key)">
             <span>{{ item.label }}</span><span class="adm-count">{{ item.n }}</span>
           </button>
         </div>
       </div>
       <section class="set-group">
-        <header><h3>Your memories</h3><p>What the assistant remembers about you. Visible profile memories are included in the chat prompt.</p></header>
+        <header><h3>{{ t('Your memories') }}</h3><p>{{ t('What the assistant remembers about you. Visible profile memories are included in the chat prompt.') }}</p></header>
         <p v-if="error" class="long-err" role="alert">{{ error }}</p>
-        <p v-if="loading && !memories.length" class="empty" role="status">Loading memories…</p>
-        <p v-else-if="!memories.length && !error" class="empty">No memories yet.</p>
-        <p v-else-if="memories.length && !shown.length" class="empty">No {{ filter }} memories.</p>
+        <p v-if="loading && !memories.length" class="empty" role="status">{{ t('Loading memories…') }}</p>
+        <p v-else-if="!memories.length && !error" class="empty">{{ t('No memories yet.') }}</p>
+        <p v-else-if="memories.length && !shown.length" class="empty">{{ filter === 'profile' ? t('No profile memories.') : t('No episodic memories.') }}</p>
         <!-- Keyed by the filter: a new filter swaps the list at once; only a deleted entry fades out. -->
         <TransitionGroup :key="filter" tag="ul" name="memory" class="memory-list">
           <li v-for="memory in shown" :key="memory.id" class="memory-entry" :class="{ editing: editing === memory.id }">
             <form v-if="editing === memory.id" class="memory-form" @submit.prevent="save(memory)" @keydown.esc.stop.prevent="editing = null">
-              <textarea v-model="content" rows="3" aria-label="Memory text" :disabled="busy" />
+              <textarea v-model="content" rows="3" :aria-label="t('Memory text')" :disabled="busy" />
               <div class="memory-form-foot">
-                <select v-model="kind" aria-label="Kind" :disabled="busy"><option value="profile">Profile</option><option value="episodic">Episodic</option></select>
-                <button type="button" :disabled="busy" @click="editing = null">Cancel</button>
-                <button type="submit" class="primary" :disabled="busy">Save memory</button>
+                <select v-model="kind" :aria-label="t('Kind')" :disabled="busy"><option value="profile">{{ t('Profile') }}</option><option value="episodic">{{ t('Episodic') }}</option></select>
+                <button type="button" :disabled="busy" @click="editing = null">{{ t('Cancel') }}</button>
+                <button type="submit" class="primary" :disabled="busy">{{ t('Save memory') }}</button>
               </div>
             </form>
             <template v-else>
@@ -108,14 +109,14 @@ async function remove(memory?: MemoryView) {
                 </small>
               </div>
               <div class="memory-actions">
-                <button type="button" class="icon-btn" aria-label="Edit memory" title="Edit" :disabled="busy" @click="edit(memory)"><Icon name="edit" /></button>
-                <button type="button" class="icon-btn memory-delete" aria-label="Delete memory" title="Delete" :disabled="busy" @click="remove(memory)"><Icon name="trash" /></button>
+                <button type="button" class="icon-btn" :aria-label="t('Edit memory')" :title="t('Edit')" :disabled="busy" @click="edit(memory)"><Icon name="edit" /></button>
+                <button type="button" class="icon-btn memory-delete" :aria-label="t('Delete memory')" :title="t('Delete')" :disabled="busy" @click="remove(memory)"><Icon name="trash" /></button>
               </div>
             </template>
           </li>
         </TransitionGroup>
       </section>
-      <div v-if="memories.length" class="set-foot"><button type="button" class="danger" :disabled="busy" @click="remove()">Delete all memories</button></div>
+      <div v-if="memories.length" class="set-foot"><button type="button" class="danger" :disabled="busy" @click="remove()">{{ t('Delete all memories') }}</button></div>
     </div>
   </section>
 </template>

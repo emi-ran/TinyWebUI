@@ -9,6 +9,7 @@
 import { computed, ref, watch } from 'vue';
 import { APP_NAME } from '../../../../shared/brand.ts';
 import { api } from '../../core/api.ts';
+import { t } from '../../i18n/i18n.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { useConfig } from '../../stores/config.ts';
 import { useSession } from '../../stores/session.ts';
@@ -75,21 +76,21 @@ const builtins = computed<ToolView[]>(() => toolData.value?.internal || []);
 
 type Card = { name: string, info: IntegrationServer | null, tools: ToolServer | null };
 const tiers = computed(() => [{
-  id: 'third-party', title: 'Third-party',
-  note: 'Servers added in the config file. Manage appears only if the server offers it.',
+  id: 'third-party', title: t('Third-party'),
+  note: t('Servers added in the config file. Manage appears only if the server offers it.'),
   cards: cards.value
 }].filter((t) => t.cards.length || manages.value));
 
 const status = (c: Card) => c.tools?.status || c.info?.status || 'error';
 // The same words as the server's row under Tools, never the raw status.
-const STATUS_WORD: Record<string, string> = { ok: 'connected', error: 'failed to connect', disabled: 'off', retired: 'retired' };
+const STATUS_WORD: Record<string, string> = { ok: t('connected'), error: t('failed to connect'), disabled: t('off'), retired: t('retired') };
 const statusWord = (s: string) => STATUS_WORD[s] || s;
 const iconOf = (c: Card) => ICON[c.info?.manifest?.icon ?? 'plug'] || 'mcp';
 const meta = (c: Card) => {
   const m = c.info?.manifest;
   const count = c.tools ? c.tools.tools.length : c.info?.tools;
   return [m?.title && c.name !== m.title ? c.name : null, m?.version ? `v${m.version}` : null,
-    count != null ? `${count} tool${count === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ');
+    count != null ? (count === 1 ? t('1 tool') : t('{n} tools', { n: count })) : null].filter(Boolean).join(' · ');
 };
 
 /* ---------- which page: the list, one server's views, or the config file ---------- */
@@ -100,7 +101,7 @@ const current = computed(() => (page.value.kind === 'manage' ? page.value : null
 const server = computed(() => (current.value ? state.value.servers.find((s) => s.name === current.value?.server) : null));
 const view = computed(() => server.value?.manifest?.views.find((v) => v.id === current.value?.view));
 const title = computed(() => {
-  if (page.value.kind === 'config') return 'Config file';
+  if (page.value.kind === 'config') return t('Config file');
   if (current.value) return server.value?.manifest?.title || current.value.server;
   return 'MCP';
 });
@@ -123,9 +124,9 @@ function back(): boolean {
 const approval = computed(() => config.tools?.toolApproval || config.cfg?.toolApproval || 'writes');
 const approvalLocked = computed(() => !session.can(FEATURE.SETTINGS) || config.isLocked('toolApproval') || Boolean(config.cfg?.frozen));
 const approvalWhy = computed(() => {
-  if (!session.can(FEATURE.SETTINGS)) return 'changing it needs the settings permission';
-  if (config.cfg?.frozen) return 'frozen deployment: change the config file';
-  return config.isLocked('toolApproval') ? 'set in code' : 'Whether MCP tool calls wait for your approval. Each tool can override it.';
+  if (!session.can(FEATURE.SETTINGS)) return t('changing it needs the settings permission');
+  if (config.cfg?.frozen) return t('frozen deployment: change the config file');
+  return config.isLocked('toolApproval') ? t('set in code') : t('Whether MCP tool calls wait for your approval. Each tool can override it.');
 });
 const approvalMsg = ref('');
 async function setMode(e: Event) {
@@ -147,7 +148,7 @@ const fileLocked = computed(() => Boolean(config.mcp?.locked));
 const where = computed(() => {
   const m = config.mcp;
   if (!m) return config.mcpError;
-  return m.locked ? 'set in code (read-only)' : m.path;
+  return m.locked ? t('set in code (read-only)') : m.path;
 });
 
 async function saveFile() {
@@ -155,7 +156,7 @@ async function saveFile() {
   try {
     const out = await api.post<McpSaveReply>('/api/mcp', { text: text.value });
     await config.loadTools();
-    msg.value = out.mcpErrors?.length ? out.mcpErrors.join('; ') : 'connected';
+    msg.value = out.mcpErrors?.length ? out.mcpErrors.join('; ') : t('connected');
     await config.load();
     void loadIntegrations();
   } catch (err) {
@@ -182,19 +183,19 @@ const { isOpen } = usePanel(PANEL.MCP, {
 <template>
   <section :id="PANEL.MCP" :class="{ open: isOpen }" aria-label="MCP">
     <div class="panel-head">
-      <button v-if="page.kind !== 'list'" type="button" class="set-back adm-back" @click="back"><Icon name="arrowLeft" size="1rem" />All</button>
+      <button v-if="page.kind !== 'list'" type="button" class="set-back adm-back" @click="back"><Icon name="arrowLeft" size="1rem" />{{ t('All') }}</button>
       <h2>{{ title }}</h2>
-      <button type="button" class="icon-btn panel-close" aria-label="Close MCP" title="Close" @click="toNewChat"><Icon name="x" /></button>
+      <button type="button" class="icon-btn panel-close" :aria-label="t('Close MCP')" :title="t('Close')" @click="toNewChat"><Icon name="x" /></button>
     </div>
 
     <div class="mcp-content">
       <!-- ---------- the config file ---------- -->
       <div v-if="page.kind === 'config'" class="sec">
-        <div class="sec-h">Config file <span id="mcpPath" class="usage">{{ where }}</span></div>
-        <textarea id="mcpText" v-model="text" rows="16" spellcheck="false" :readonly="fileLocked" aria-label="MCP config" />
+        <div class="sec-h">{{ t('Config file') }} <span id="mcpPath" class="usage">{{ where }}</span></div>
+        <textarea id="mcpText" v-model="text" rows="16" spellcheck="false" :readonly="fileLocked" :aria-label="t('MCP config')" />
         <div class="row">
           <div class="usage">{{ msg }}</div>
-          <div class="no-shrink"><button type="button" :disabled="fileLocked || saving" @click="saveFile">{{ saving ? 'Reconnecting…' : 'Save and reconnect' }}</button></div>
+          <div class="no-shrink"><button type="button" :disabled="fileLocked || saving" @click="saveFile">{{ saving ? t('Reconnecting…') : t('Save and reconnect') }}</button></div>
         </div>
       </div>
 
@@ -205,35 +206,35 @@ const { isOpen } = usePanel(PANEL.MCP, {
             <button v-for="v in server.manifest.views" :key="v.id" type="button" role="tab" :aria-selected="v.id === view.id"
                     :class="{ active: v.id === view.id, off: !v.available }" @click="page = { kind: 'manage', server: server.name, view: v.id }">{{ v.title }}</button>
           </div>
-          <div v-if="!view.available" class="int-view"><p class="int-notice">{{ view.reason || 'Not available to you.' }}</p></div>
+          <div v-if="!view.available" class="int-view"><p class="int-notice">{{ view.reason || t('Not available to you.') }}</p></div>
           <IntegrationView v-else :key="`${server.name}/${view.id}`" :view="view" :base="`/api/integrations/${enc(server.name)}/views/${enc(view.id)}`" />
         </template>
-        <p v-else class="empty">This server no longer offers that page.</p>
+        <p v-else class="empty">{{ t('This server no longer offers that page.') }}</p>
       </template>
 
       <!-- ---------- every server ---------- -->
       <template v-else>
         <div v-if="manages" class="page-toolbar">
-          <label class="mcp-mode" for="mcpApproval" :title="approvalWhy">Ask before running</label>
+          <label class="mcp-mode" for="mcpApproval" :title="approvalWhy">{{ t('Ask before running') }}</label>
           <select id="mcpApproval" :value="approval" :disabled="approvalLocked" :title="approvalWhy" @change="setMode">
             <option v-for="[v, l] in TOOL_APPROVALS" :key="v" :value="v">{{ l }}</option>
           </select>
           <span class="grow" />
-          <button type="button" @click="page = { kind: 'config' }">Config file</button>
+          <button type="button" @click="page = { kind: 'config' }">{{ t('Config file') }}</button>
         </div>
         <p v-if="approvalMsg" class="int-error">{{ approvalMsg }}</p>
         <p v-if="error" class="int-error">{{ error }}</p>
         <p v-if="manages && config.toolsError" class="int-error">{{ config.toolsError }}</p>
 
         <section v-if="builtins.length" class="mcp-tier" aria-labelledby="mcp-tier-builtin">
-          <div class="mcp-tier-head"><h3 id="mcp-tier-builtin">Built-in</h3></div>
+          <div class="mcp-tier-head"><h3 id="mcp-tier-builtin">{{ t('Built-in') }}</h3></div>
           <section class="panel-card int-card">
             <div class="int-head">
               <span class="int-icon"><Icon :name="ICON.tool" /></span>
-              <div class="int-name"><h4>Built-in tools</h4><span class="usage">part of {{ APP_NAME }} · never ask before running</span></div>
+              <div class="int-name"><h4>{{ t('Built-in tools') }}</h4><span class="usage">{{ t('part of {app} · never ask before running', { app: APP_NAME }) }}</span></div>
             </div>
             <details class="int-tools">
-              <summary>Tools · {{ onCount(builtins) }}</summary>
+              <summary>{{ t('Tools') }} · {{ onCount(builtins) }}</summary>
               <div class="tool-list">
                 <ToolRow v-for="t in builtins" :key="t.name" :tool="t" :read-only="config.readOnly" :default-approval="defaultApproval(t)"
                          @toggle="toggleTool(t.name, $event)" @approval="setApproval(t.name, $event)" />
@@ -242,28 +243,28 @@ const { isOpen } = usePanel(PANEL.MCP, {
           </section>
         </section>
 
-        <p v-if="loading && !cards.length" class="empty">Loading…</p>
-        <p v-else-if="!cards.length && !manages" class="empty">No MCP servers are connected.</p>
+        <p v-if="loading && !cards.length" class="empty">{{ t('Loading…') }}</p>
+        <p v-else-if="!cards.length && !manages" class="empty">{{ t('No MCP servers are connected.') }}</p>
 
         <section v-for="tier in tiers" :key="tier.id" class="mcp-tier" :aria-labelledby="`mcp-tier-${tier.id}`">
           <div class="mcp-tier-head"><h3 :id="`mcp-tier-${tier.id}`">{{ tier.title }}</h3><p>{{ tier.note }}</p></div>
-          <p v-if="!tier.cards.length" class="mcp-tier-empty">None yet: add one in the config file.</p>
+          <p v-if="!tier.cards.length" class="mcp-tier-empty">{{ t('None yet: add one in the config file.') }}</p>
           <section v-for="c in tier.cards" :key="c.name" class="panel-card int-card">
             <div class="int-head">
               <span class="int-icon"><Icon :name="iconOf(c)" /></span>
               <div class="int-name"><h4>{{ c.info?.manifest?.title || c.name }}</h4><span class="usage">{{ meta(c) }}</span></div>
               <span class="int-chips">
                 <span class="chip" :class="status(c) === 'ok' ? 'chip-ok' : status(c) === 'error' ? 'chip-bad' : ''">{{ statusWord(status(c)) }}</span>
-                <span v-if="state.multiUser && c.info" class="chip">{{ c.info.perUser ? 'per person' : 'shared by everyone' }}</span>
+                <span v-if="state.multiUser && c.info" class="chip">{{ c.info.perUser ? t('per person') : t('shared by everyone') }}</span>
               </span>
             </div>
             <p v-if="c.info?.manifest?.description" class="int-desc">{{ c.info.manifest.description }}</p>
             <LongError v-if="c.info?.error && !c.tools" :class="status(c) === 'retired' ? 'usage' : 'int-error'" :text="c.info.error" />
-            <p v-if="c.info?.manageError" class="int-error">Management page unavailable: {{ c.info.manageError }}</p>
-            <button v-if="c.info?.manifest?.views.length" type="button" class="primary" @click="manage(c.name)">Manage</button>
-            <p v-else-if="!manages && status(c) === 'ok' && !c.info?.manageError" class="usage">Its tools work in chats; it offers no management page.</p>
+            <p v-if="c.info?.manageError" class="int-error">{{ t('Management page unavailable: {error}', { error: c.info.manageError }) }}</p>
+            <button v-if="c.info?.manifest?.views.length" type="button" class="primary" @click="manage(c.name)">{{ t('Manage') }}</button>
+            <p v-else-if="!manages && status(c) === 'ok' && !c.info?.manageError" class="usage">{{ t('Its tools work in chats; it offers no management page.') }}</p>
             <details v-if="c.tools" class="int-tools">
-              <summary>Tools · {{ c.tools.status === 'ok' ? onCount(c.tools.tools) : statusWord(c.tools.status) }}</summary>
+              <summary>{{ t('Tools') }} · {{ c.tools.status === 'ok' ? onCount(c.tools.tools) : statusWord(c.tools.status) }}</summary>
               <ServerTools :server="c.tools" />
             </details>
           </section>

@@ -8,6 +8,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { api } from '../../core/api.ts';
+import { t } from '../../i18n/i18n.ts';
 import { useConfig } from '../../stores/config.ts';
 import { useSession } from '../../stores/session.ts';
 import { PANEL, type PanelName } from '../../stores/panels.ts';
@@ -31,12 +32,12 @@ export const useSettingsDraft = defineStore('settingsDraft', () => {
   const frozen = computed(() => Boolean(cfg.value?.frozen));
   const catalogLocked = computed(() => frozen.value || config.lockedKeys.has('models') || config.lockedKeys.has('connectors'));
   const locked = (key: string) => readOnly.value || config.lockedKeys.has(key);
-  const why = (key: string) => (frozen.value ? 'frozen deployment: change the config file' : readOnly.value ? 'managed by your administrator' : config.lockedKeys.has(key) ? 'set in code' : undefined);
+  const why = (key: string) => (frozen.value ? t('frozen deployment: change the config file') : readOnly.value ? t('managed by your administrator') : config.lockedKeys.has(key) ? t('set in code') : undefined);
   const saveDisabled = computed(() => readOnly.value || frozen.value || !draft.value);
   const baseMsg = computed(() => {
     if (config.loadError) return config.loadError;
-    if (readOnly.value) return 'managed by your administrator';
-    return frozen.value ? 'frozen deployment: settings are managed in its files' : '';
+    if (readOnly.value) return t('managed by your administrator');
+    return frozen.value ? t('frozen deployment: settings are managed in its files') : '';
   });
 
   function snapshot(): string {
@@ -67,7 +68,7 @@ export const useSettingsDraft = defineStore('settingsDraft', () => {
     if (!d) return;
     const opts = () => ({ admin: admin.value, lockedKeys: config.lockedKeys });
     let next;
-    try { next = buildPatch(d, opts()); } catch (err) { saveMsg.value = `Couldn't save: ${err.message}`; return; }
+    try { next = buildPatch(d, opts()); } catch (err) { saveMsg.value = t("Couldn't save: {error}", { error: err.message }); return; }
     // The config as it is now, which may have moved since the page opened.
     // The draft is dirty, so this reload leaves it alone (see the watch below).
     try { await config.load(); } catch { /* compare against what we have */ }
@@ -77,25 +78,25 @@ export const useSettingsDraft = defineStore('settingsDraft', () => {
       const clash = changed.clashes.join(',');
       if (clash && clash !== acknowledged) {
         acknowledged = clash;
-        saveMsg.value = `Changed elsewhere since this page opened: ${changed.clashes.map(keyWords).join(', ')}. Save again to replace those with yours, or Discard to see the current values.`;
+        saveMsg.value = t('Changed elsewhere since this page opened: {fields}. Save again to replace those with yours, or Discard to see the current values.', { fields: changed.clashes.map(keyWords).join(', ') });
         return;
       }
       patch = changed.patch;
     }
     acknowledged = '';
-    try { if (Object.keys(patch).length) await api.post('/api/config', patch); } catch (err) { saveMsg.value = `Couldn't save: ${err.message}`; return; }
+    try { if (Object.keys(patch).length) await api.post('/api/config', patch); } catch (err) { saveMsg.value = t("Couldn't save: {error}", { error: err.message }); return; }
     await config.load();
     await session.loadAccess(); // a changed model changes what it can take
     await config.loadTools(); // the per-tool "default" labels follow the global settings
     reset();
     // Stays open: the next section is one click away in the rail.
-    saveMsg.value = 'Saved';
+    saveMsg.value = t('Saved');
   }
 
   /** Leaving the draft pages with edits asks, and on yes goes back to what is saved. */
   function canClose({ to }: { to: PanelName | null }) {
     if ((to && DRAFT_PANELS.has(to)) || !dirty.value) return true;
-    if (!window.confirm('Discard unsaved settings changes?')) return false;
+    if (!window.confirm(t('Discard unsaved settings changes?'))) return false;
     reset();
     return true;
   }

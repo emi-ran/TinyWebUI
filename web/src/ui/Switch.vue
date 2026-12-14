@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../i18n/i18n.ts';
 /** An on/off switch. `toggle(next)` returns a promise; the switch holds still until it settles. */
 import { ref } from 'vue';
 
@@ -16,5 +17,5 @@ async function flip(e: Event) {
 
 <template>
   <button type="button" class="switch" role="switch" :aria-checked="on" :aria-label="label"
-          :disabled="busy || readOnly" :title="readOnly ? 'Managed by your administrator' : undefined" @click="flip" />
+          :disabled="busy || readOnly" :title="readOnly ? t('Managed by your administrator') : undefined" @click="flip" />
 </template>

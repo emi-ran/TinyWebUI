@@ -9,6 +9,7 @@ import { useAttachments, stagedName, type Lane, type Staged } from '../../stores
 import { fileKind } from '../../core/file_kind.ts';
 import { useViewer } from '../../stores/viewer.ts';
 import Icon from '../../ui/Icon.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const props = withDefaults(defineProps<{ lane?: Lane }>(), { lane: 'compose' });
 const attachments = useAttachments();
@@ -32,7 +33,7 @@ const detail = (a: Staged) => a.error || [fileKind(stagedName(a)).label, a.file 
     <div v-for="a in staged" :key="a.key" class="attachment-card"
          :class="{ 'attachment-card-image': a.isImage, 'attachment-card-error': !!a.error }"
          :title="a.error ? `${stagedName(a)}: ${a.error}` : stagedName(a)">
-      <button v-if="a.isImage && a.normalized" type="button" class="attachment-open" :aria-label="`Open ${stagedName(a)}`" @click="open(a)">
+      <button v-if="a.isImage && a.normalized" type="button" class="attachment-open" :aria-label="t('Open {name}', { name: stagedName(a) })" @click="open(a)">
         <img class="attachment-thumb" :src="src(a)" :alt="stagedName(a)">
       </button>
       <span v-else-if="a.isImage" class="attachment-thumb" :class="a.error ? 'broken' : 'pending'" />
@@ -43,7 +44,7 @@ const detail = (a: Staged) => a.error || [fileKind(stagedName(a)).label, a.file 
           <span class="attachment-card-detail">{{ detail(a) }}</span>
         </span>
       </template>
-      <button type="button" class="attachment-remove" :aria-label="`Remove ${stagedName(a)}`" @click="attachments.remove(a, lane)">
+      <button type="button" class="attachment-remove" :aria-label="t('Remove {name}', { name: stagedName(a) })" @click="attachments.remove(a, lane)">
         <Icon name="x" />
       </button>
     </div>

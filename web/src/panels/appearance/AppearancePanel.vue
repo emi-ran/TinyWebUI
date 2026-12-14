@@ -3,8 +3,10 @@
 import { computed } from 'vue';
 import { useTheme } from '../../stores/theme.ts';
 import { PANEL } from '../../stores/panels.ts';
+import { t } from '../../i18n/i18n.ts';
 import { usePanel } from '../usePanel.ts';
 import AppearanceSection from './AppearanceSection.vue';
+import LanguageSection from './LanguageSection.vue';
 import NotificationsSection from './NotificationsSection.vue';
 
 const theme = useTheme();
@@ -15,11 +17,12 @@ const { isOpen } = usePanel(PANEL.APPEARANCE, { onOpen: () => theme.load() });
 </script>
 
 <template>
-  <section :id="PANEL.APPEARANCE" class="set-panel" :class="{ open: isOpen }" aria-label="Appearance">
-    <div class="panel-head"><h2>Appearance</h2></div>
+  <section :id="PANEL.APPEARANCE" class="set-panel" :class="{ open: isOpen }" :aria-label="t('Appearance')">
+    <div class="panel-head"><h2>{{ t('Appearance') }}</h2></div>
     <div class="settings-content">
       <AppearanceSection />
-      <p v-if="!shown" class="empty">Your administrator sets the theme.</p>
+      <p v-if="!shown" class="empty">{{ t('Your administrator sets the theme.') }}</p>
+      <LanguageSection />
       <NotificationsSection />
     </div>
   </section>

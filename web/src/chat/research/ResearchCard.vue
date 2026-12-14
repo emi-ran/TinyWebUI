@@ -20,6 +20,7 @@ import { useResearch } from '../../stores/research.ts';
 import { useSession } from '../../stores/session.ts';
 import Icon from '../../ui/Icon.vue';
 import Modal from '../../ui/Modal.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ run: ResearchRun }>();
 const research = useResearch();
@@ -46,7 +47,7 @@ const limitReason = computed(() => {
   return code ? LIMIT_LABEL[code] : '';
 });
 const elapsedLabel = computed(() => formatDuration(research.elapsedMs(props.run)));
-const modeLabel = computed(() => (props.run.mode === 'deep' ? 'Deep' : 'Standard'));
+const modeLabel = computed(() => (props.run.mode === 'deep' ? t('Deep') : t('Standard')));
 
 async function copyReport() {
   const report = latestReport.value;
@@ -72,9 +73,9 @@ function doStop() {
         <span class="res-dot" aria-hidden="true" />
         <div class="res-card-titles">
           <h3>{{ run.question }}</h3>
-          <p class="res-meta">Drafting research plan · {{ modeLabel }} · {{ elapsedLabel }}</p>
+          <p class="res-meta">{{ t('Drafting research plan · {mode} · {elapsed}', { mode: modeLabel, elapsed: elapsedLabel }) }}</p>
         </div>
-        <button type="button" class="res-btn-quiet" :disabled="busy" @click="confirmStop = true">Stop</button>
+        <button type="button" class="res-btn-quiet" :disabled="busy" @click="confirmStop = true">{{ t('Stop') }}</button>
       </header>
     </template>
 
@@ -85,7 +86,7 @@ function doStop() {
         <div class="res-card-titles">
           <h3>{{ run.question }}</h3>
           <p class="res-meta">
-            <span>Research plan</span>
+            <span>{{ t('Research plan') }}</span>
             <span v-if="latestPlan.version > 1"> · v{{ latestPlan.version }}</span>
             <span> · {{ modeLabel }}</span>
           </p>
@@ -94,35 +95,35 @@ function doStop() {
 
       <div class="res-plan-body">
         <div v-if="latestPlan.questions.length" class="res-plan-block">
-          <div class="res-label">Sub-questions</div>
+          <div class="res-label">{{ t('Sub-questions') }}</div>
           <ul class="res-plan-list">
             <li v-for="(q, i) in latestPlan.questions" :key="i">{{ q }}</li>
           </ul>
         </div>
 
         <div v-if="latestPlan.counterQuery" class="res-plan-block">
-          <div class="res-label">Counter-evidence check</div>
+          <div class="res-label">{{ t('Counter-evidence check') }}</div>
           <p class="res-plan-counter">{{ latestPlan.counterQuery }}</p>
         </div>
 
         <div v-if="latestPlan.sourceTypes.length" class="res-plan-block">
-          <div class="res-label">Source types</div>
+          <div class="res-label">{{ t('Source types') }}</div>
           <div class="res-tags">
             <span v-for="(s, i) in latestPlan.sourceTypes" :key="i" class="res-tag">{{ s }}</span>
           </div>
         </div>
 
         <div class="res-plan-limits">
-          <span>Target {{ formatMinutes(run.limits.targetMs) }} (max {{ formatMinutes(run.limits.timeMs) }})</span>
-          <span>Up to {{ run.limits.searches }} searches</span>
-          <span>Up to {{ run.limits.pages }} pages</span>
+          <span>{{ t('Target {target} (max {max})', { target: formatMinutes(run.limits.targetMs), max: formatMinutes(run.limits.timeMs) }) }}</span>
+          <span>{{ t('Up to {count} searches', { count: run.limits.searches }) }}</span>
+          <span>{{ t('Up to {count} pages', { count: run.limits.pages }) }}</span>
         </div>
       </div>
 
       <div class="res-card-actions">
-        <button type="button" class="primary" :disabled="busy" @click="research.startRun(run.id)">Start</button>
+        <button type="button" class="primary" :disabled="busy" @click="research.startRun(run.id)">{{ t('Start') }}</button>
         <button type="button" :disabled="busy" :aria-pressed="isEditing" @click="isEditing ? research.cancelEdit() : research.beginEdit(run.id)">
-          {{ isEditing ? 'Cancel edit' : 'Edit' }}
+          {{ isEditing ? t('Cancel edit') : t('Edit') }}
         </button>
       </div>
     </template>
@@ -136,7 +137,7 @@ function doStop() {
           <p class="res-meta">
             <span>{{ STATUS_LABEL[run.status] }}</span>
             <span> · {{ elapsedLabel }}</span>
-            <span> · {{ run.sources.length }} {{ run.sources.length === 1 ? 'source' : 'sources' }} read</span>
+            <span> · {{ run.sources.length === 1 ? t('{count} source read', { count: run.sources.length }) : t('{count} sources read', { count: run.sources.length }) }}</span>
           </p>
           <p v-if="latestDetail" class="res-detail">{{ latestDetail }}</p>
         </div>
@@ -144,12 +145,12 @@ function doStop() {
       <div v-if="providerWarning" class="res-banner" role="alert">
         <p>{{ providerWarning.message }}</p>
         <div v-if="session.me.isAdmin" class="res-card-actions">
-          <button type="button" @click="panels.openPanel(PANEL.RESEARCH)">Open Deep Research settings</button>
+          <button type="button" @click="panels.openPanel(PANEL.RESEARCH)">{{ t('Open Deep Research settings') }}</button>
         </div>
       </div>
       <div class="res-card-actions">
-        <button type="button" class="primary" @click="research.openPanel(run.id, 'progress')">View progress</button>
-        <button type="button" :disabled="busy" @click="confirmStop = true">Stop</button>
+        <button type="button" class="primary" @click="research.openPanel(run.id, 'progress')">{{ t('View progress') }}</button>
+        <button type="button" :disabled="busy" @click="confirmStop = true">{{ t('Stop') }}</button>
       </div>
     </template>
 
@@ -159,14 +160,14 @@ function doStop() {
         <span class="res-card-icon is-warn" aria-hidden="true"><Icon name="alert" size="1.125rem" /></span>
         <div class="res-card-titles">
           <h3>{{ run.question }}</h3>
-          <p class="res-meta">Research interrupted · {{ run.sources.length }} {{ run.sources.length === 1 ? 'source' : 'sources' }} collected</p>
+          <p class="res-meta">{{ run.sources.length === 1 ? t('Research interrupted · {count} source collected', { count: run.sources.length }) : t('Research interrupted · {count} sources collected', { count: run.sources.length }) }}</p>
         </div>
       </header>
       <div class="res-card-actions">
-        <button type="button" class="primary" :disabled="busy" @click="research.resumeRun(run.id)">Continue research</button>
-        <button v-if="canWriteFromExisting" type="button" :disabled="busy" @click="research.writeRun(run.id)">Write from what we have</button>
+        <button type="button" class="primary" :disabled="busy" @click="research.resumeRun(run.id)">{{ t('Continue research') }}</button>
+        <button v-if="canWriteFromExisting" type="button" :disabled="busy" @click="research.writeRun(run.id)">{{ t('Write from what we have') }}</button>
         <button type="button" @click="research.openPanel(run.id, latestReport ? 'report' : 'progress')">
-          {{ latestReport ? 'Open report' : 'View trace' }}
+          {{ latestReport ? t('Open report') : t('View trace') }}
         </button>
       </div>
     </template>
@@ -178,17 +179,17 @@ function doStop() {
         <div class="res-card-titles">
           <h3>{{ run.question }}</h3>
           <p class="res-meta">
-            <span>Stopped</span>
+            <span>{{ t('Stopped') }}</span>
             <span> · {{ formatDuration(run.counters.elapsedMs) }}</span>
-            <span> · {{ run.sources.length }} {{ run.sources.length === 1 ? 'source' : 'sources' }}</span>
+            <span> · {{ run.sources.length === 1 ? t('{count} source', { count: run.sources.length }) : t('{count} sources', { count: run.sources.length }) }}</span>
           </p>
         </div>
       </header>
       <div class="res-card-actions">
-        <button v-if="latestReport" type="button" class="primary" @click="research.openPanel(run.id, 'report')">Open report</button>
-        <button type="button" :class="{ primary: !latestReport }" :disabled="busy" @click="research.resumeRun(run.id)">Continue research</button>
-        <button v-if="canWriteFromExisting && !latestReport" type="button" :disabled="busy" @click="research.writeRun(run.id)">Write from what we have</button>
-        <button v-if="!latestReport" type="button" @click="research.openPanel(run.id, 'progress')">View trace</button>
+        <button v-if="latestReport" type="button" class="primary" @click="research.openPanel(run.id, 'report')">{{ t('Open report') }}</button>
+        <button type="button" :class="{ primary: !latestReport }" :disabled="busy" @click="research.resumeRun(run.id)">{{ t('Continue research') }}</button>
+        <button v-if="canWriteFromExisting && !latestReport" type="button" :disabled="busy" @click="research.writeRun(run.id)">{{ t('Write from what we have') }}</button>
+        <button v-if="!latestReport" type="button" @click="research.openPanel(run.id, 'progress')">{{ t('View trace') }}</button>
       </div>
     </template>
 
@@ -198,13 +199,13 @@ function doStop() {
         <span class="res-card-icon is-err" aria-hidden="true"><Icon name="alert" size="1.125rem" /></span>
         <div class="res-card-titles">
           <h3>{{ run.question }}</h3>
-          <p class="res-meta is-err">{{ run.error || 'Research failed.' }}</p>
+          <p class="res-meta is-err">{{ run.error || t('Research failed.') }}</p>
         </div>
       </header>
       <div class="res-card-actions">
-        <button type="button" class="primary" :disabled="busy" @click="research.retryRun(run.id)">Retry</button>
-        <button v-if="canWriteFromExisting" type="button" :disabled="busy" @click="research.writeRun(run.id)">Write from what we have</button>
-        <button v-if="run.events.length || run.sources.length" type="button" @click="research.openPanel(run.id, 'progress')">View trace</button>
+        <button type="button" class="primary" :disabled="busy" @click="research.retryRun(run.id)">{{ t('Retry') }}</button>
+        <button v-if="canWriteFromExisting" type="button" :disabled="busy" @click="research.writeRun(run.id)">{{ t('Write from what we have') }}</button>
+        <button v-if="run.events.length || run.sources.length" type="button" @click="research.openPanel(run.id, 'progress')">{{ t('View trace') }}</button>
       </div>
     </template>
 
@@ -215,10 +216,10 @@ function doStop() {
         <div class="res-card-titles">
           <h3>{{ latestReport?.question || run.question }}</h3>
           <p class="res-meta">
-            <span>{{ latestReport?.notFound ? 'No definitive answer found' : 'Report ready' }}</span>
+            <span>{{ latestReport?.notFound ? t('No definitive answer found') : t('Report ready') }}</span>
             <span v-if="run.reports.length > 1"> · v{{ latestReport?.version }}</span>
             <span v-if="latestReport"> · {{ formatDuration(latestReport.counters.elapsedMs) }}</span>
-            <span v-if="latestReport"> · {{ latestReport.usedSourceIds.length }} {{ latestReport.usedSourceIds.length === 1 ? 'source' : 'sources' }}</span>
+            <span v-if="latestReport"> · {{ latestReport.usedSourceIds.length === 1 ? t('{count} source', { count: latestReport.usedSourceIds.length }) : t('{count} sources', { count: latestReport.usedSourceIds.length }) }}</span>
           </p>
           <p v-if="limitReason" class="res-notice">{{ limitReason }}</p>
         </div>
@@ -226,22 +227,22 @@ function doStop() {
       <div v-if="providerWarning" class="res-banner" role="alert">
         <p>{{ providerWarning.message }}</p>
         <div v-if="session.me.isAdmin" class="res-card-actions">
-          <button type="button" @click="panels.openPanel(PANEL.RESEARCH)">Open Deep Research settings</button>
+          <button type="button" @click="panels.openPanel(PANEL.RESEARCH)">{{ t('Open Deep Research settings') }}</button>
         </div>
       </div>
       <div class="res-card-actions">
-        <button type="button" class="primary" @click="research.openPanel(run.id, 'report')">Open report</button>
-        <button v-if="latestReport" type="button" @click="copyReport">{{ copied ? 'Copied' : 'Copy Markdown' }}</button>
-        <button type="button" @click="research.beginFollowUp(run.id)">Follow up</button>
-        <button type="button" class="res-btn-quiet" @click="research.openPanel(run.id, 'progress')">Trace</button>
+        <button type="button" class="primary" @click="research.openPanel(run.id, 'report')">{{ t('Open report') }}</button>
+        <button v-if="latestReport" type="button" @click="copyReport">{{ copied ? t('Copied') : t('Copy Markdown') }}</button>
+        <button type="button" @click="research.beginFollowUp(run.id)">{{ t('Follow up') }}</button>
+        <button type="button" class="res-btn-quiet" @click="research.openPanel(run.id, 'progress')">{{ t('Trace') }}</button>
       </div>
     </template>
 
-    <Modal v-if="confirmStop" :labelledby="`stop-res-${run.id}`" title="Stop research?"
-           subtitle="Sources and evidence collected so far will be kept." icon="stop" @close="confirmStop = false">
+    <Modal v-if="confirmStop" :labelledby="`stop-res-${run.id}`" :title="t('Stop research?')"
+           :subtitle="t('Sources and evidence collected so far will be kept.')" icon="stop" @close="confirmStop = false">
       <div class="dialog-actions">
-        <button type="button" @click="confirmStop = false">Cancel</button>
-        <button type="button" class="primary" :disabled="busy" @click="doStop">Stop research</button>
+        <button type="button" @click="confirmStop = false">{{ t('Cancel') }}</button>
+        <button type="button" class="primary" :disabled="busy" @click="doStop">{{ t('Stop research') }}</button>
       </div>
     </Modal>
   </article>

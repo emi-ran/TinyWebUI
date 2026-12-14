@@ -1,7 +1,8 @@
 import type { ThinkingChoice } from '../../../../shared/settings.ts';
+import { t } from '../../i18n/i18n.ts';
 
 /** How the thinking levels read, in the model menu, the chip and the model editor. */
-export const LEVEL_NAMES: Record<ThinkingChoice, string> = { provider: 'Default', off: 'Off', low: 'Low', medium: 'Medium', high: 'High' };
+export const LEVEL_NAMES: Record<ThinkingChoice, string> = { provider: t('Default'), off: t('Off'), low: t('Low'), medium: t('Medium'), high: t('High') };
 
 /** A level as the server sent it, by name; an unknown one (a newer server) reads as itself. */
 export const levelName = (level: string): string => LEVEL_NAMES[level as ThinkingChoice] ?? level;

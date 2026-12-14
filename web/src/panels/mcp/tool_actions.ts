@@ -4,6 +4,7 @@
  * from what the server actually did.
  */
 import { api } from '../../core/api.ts';
+import { t as tr } from '../../i18n/i18n.ts';
 import { useConfig } from '../../stores/config.ts';
 import { useChat } from '../../stores/chat.ts';
 import type { ToolOverride, ToolsReply, ToolView } from '../../../../shared/api.ts';
@@ -27,13 +28,13 @@ export function useToolActions() {
   // says what will actually happen.
   function defaultApproval(t: ToolView) {
     const mode = config.tools?.toolApproval || 'writes';
-    if (mode === 'off') return 'never';
-    if (mode === 'all') return 'ask';
-    return t.readOnly === true ? 'never (read-only)' : 'ask (may write)';
+    if (mode === 'off') return tr('never');
+    if (mode === 'all') return tr('ask');
+    return t.readOnly === true ? tr('never (read-only)') : tr('ask (may write)');
   }
 
   return { toggleTool, setApproval, retry, toggleServer, defaultApproval };
 }
 
 /** "5/6 on": how many of these tools the model is offered. */
-export const onCount = (tools: ToolView[]) => `${tools.filter((t) => !t.disabled).length}/${tools.length} on`;
+export const onCount = (tools: ToolView[]) => tr('{on}/{total} on', { on: tools.filter((t) => !t.disabled).length, total: tools.length });

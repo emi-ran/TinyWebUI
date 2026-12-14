@@ -12,6 +12,7 @@ import Icon from '../../ui/Icon.vue';
 import Modal from '../../ui/Modal.vue';
 import ResearchProgressView from './ResearchProgressView.vue';
 import ResearchReportView from './ResearchReportView.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const research = useResearch();
 const ui = useUi();
@@ -69,12 +70,12 @@ onBeforeUnmount(() => {
       <header class="viewer-head res-pane-head">
         <Icon name="research" />
         <h2 id="researchPanelTitle" :title="run.question">{{ run.question }}</h2>
-        <div v-if="hasReport" class="viewer-switch" role="group" aria-label="Research view">
-          <button type="button" :aria-pressed="research.panelTab === 'report'" @click="research.panelTab = 'report'">Report</button>
-          <button type="button" :aria-pressed="research.panelTab === 'progress'" @click="research.panelTab = 'progress'">Trace</button>
+        <div v-if="hasReport" class="viewer-switch" role="group" :aria-label="t('Research view')">
+          <button type="button" :aria-pressed="research.panelTab === 'report'" @click="research.panelTab = 'report'">{{ t('Report') }}</button>
+          <button type="button" :aria-pressed="research.panelTab === 'progress'" @click="research.panelTab = 'progress'">{{ t('Trace') }}</button>
         </div>
-        <button v-if="active" type="button" class="res-head-stop" :disabled="busy" @click="confirmStop = true">Stop</button>
-        <button type="button" class="icon-btn" aria-label="Close research panel" title="Close (Esc)" @click="dismiss">
+        <button v-if="active" type="button" class="res-head-stop" :disabled="busy" @click="confirmStop = true">{{ t('Stop') }}</button>
+        <button type="button" class="icon-btn" :aria-label="t('Close research panel')" :title="t('Close (Esc)')" @click="dismiss">
           <Icon name="x" />
         </button>
       </header>
@@ -85,11 +86,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <Modal v-if="confirmStop" labelledby="stop-res-panel" title="Stop research?"
-           subtitle="Sources and evidence collected so far will be kept." icon="stop" @close="confirmStop = false">
+    <Modal v-if="confirmStop" labelledby="stop-res-panel" :title="t('Stop research?')"
+           :subtitle="t('Sources and evidence collected so far will be kept.')" icon="stop" @close="confirmStop = false">
       <div class="dialog-actions">
-        <button type="button" @click="confirmStop = false">Cancel</button>
-        <button type="button" class="primary" :disabled="busy" @click="doStop">Stop research</button>
+        <button type="button" @click="confirmStop = false">{{ t('Cancel') }}</button>
+        <button type="button" class="primary" :disabled="busy" @click="doStop">{{ t('Stop research') }}</button>
       </div>
     </Modal>
   </component>

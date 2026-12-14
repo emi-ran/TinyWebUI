@@ -14,6 +14,7 @@ import { useSession } from '../../stores/session.ts';
 import Icon from '../../ui/Icon.vue';
 import Popover from '../../ui/Popover.vue';
 import Modal from '../../ui/Modal.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const props = withDefaults(defineProps<{ chat: ChatRow, active: boolean, depth?: number }>(), { depth: 0 });
 const emit = defineEmits<{ open: [] }>();
@@ -80,7 +81,7 @@ async function commit() {
   try {
     const renamed = await chats.renameChat(props.chat.id, title);
     if (current.chatId === props.chat.id && current.model.chat) current.model.chat.title = renamed;
-  } catch (err) { current.addError(`Could not rename the chat: ${err.message}`); }
+  } catch (err) { current.addError(t('Could not rename the chat: {message}', { message: err.message })); }
 }
 function onFieldKey(e: KeyboardEvent) {
   e.stopPropagation();
@@ -90,7 +91,7 @@ function onFieldKey(e: KeyboardEvent) {
 
 async function togglePin() {
   closeMenu();
-  try { await chats.pinChat(props.chat.id, props.chat.pinned_at == null); } catch (err) { current.addError(`Could not pin the chat: ${err.message}`); }
+  try { await chats.pinChat(props.chat.id, props.chat.pinned_at == null); } catch (err) { current.addError(t('Could not pin the chat: {message}', { message: err.message })); }
 }
 
 function confirmRemove() {
@@ -110,7 +111,7 @@ async function remove() {
     await chats.load();
     if (current.chatId === id) current.newChat();
   } catch (err) {
-    deleteError.value = `Could not delete the chat: ${(err as Error).message}`;
+    deleteError.value = t('Could not delete the chat: {message}', { message: (err as Error).message });
   } finally { deleteBusy.value = false; }
 }
 </script>
@@ -121,39 +122,39 @@ async function remove() {
          :style="depth ? { '--depth': Math.min(depth, 4) } : undefined" :tabindex="editing ? -1 : 0" role="button" :aria-current="active ? 'true' : undefined"
          @click="!editing && emit('open')" @keydown="onKey">
       <Icon v-if="depth" class="fork-mark" name="fork" size=".8rem" aria-hidden="true" />
-      <input v-if="editing" ref="field" v-model="draft" class="chat-rename" maxlength="120" :aria-label="`Rename “${chat.title}”`"
+      <input v-if="editing" ref="field" v-model="draft" class="chat-rename" maxlength="120" :aria-label="t('Rename “{title}”', { title: chat.title })"
              @click.stop @keydown="onFieldKey" @blur="commit">
-      <span v-else class="t" :title="depth ? `Fork: ${chat.title}` : undefined">{{ chat.title }}</span>
+      <span v-else class="t" :title="depth ? t('Fork: {title}', { title: chat.title }) : undefined">{{ chat.title === 'New chat' ? t('New chat') : chat.title }}</span>
       <template v-if="!editing">
         <!-- A turn is the server's, not this tab's: a chat can be working with nothing watching it. -->
-        <span v-if="chat.running" class="dot" title="working" aria-label="working" />
+        <span v-if="chat.running" class="dot" :title="t('working')" :aria-label="t('working')" />
         <!-- An automation posted here and nobody has opened it since. -->
-        <span v-else-if="chat.unread" class="unread" title="new automation result" aria-label="new automation result" />
+        <span v-else-if="chat.unread" class="unread" :title="t('new automation result')" :aria-label="t('new automation result')" />
         <span class="chat-actions">
-          <button ref="menuBtn" class="chat-action" type="button" title="Chat options" :aria-label="`Options for “${chat.title}”`"
+          <button ref="menuBtn" class="chat-action" type="button" :title="t('Chat options')" :aria-label="t('Options for “{title}”', { title: chat.title })"
                   aria-haspopup="menu" :aria-expanded="menuOpen" @click.stop="menuOpen ? closeMenu() : (menuOpen = true)" @keydown.stop><Icon name="more" /></button>
         </span>
       </template>
     </div>
     <!-- Beside the row, not in it: the row is itself a button. -->
-    <Popover v-if="menuOpen" ref="pop" side="right" class="row-menu" :aria-label="`Chat “${chat.title}”`">
+    <Popover v-if="menuOpen" ref="pop" side="right" class="row-menu" :aria-label="t('Chat “{title}”', { title: chat.title })">
       <button type="button" class="pop-item" role="menuitem" @click="togglePin">
-        <Icon :name="chat.pinned_at != null ? 'unpin' : 'pin'" /><span class="pop-name">{{ chat.pinned_at != null ? 'Unpin' : 'Pin' }}</span>
+        <Icon :name="chat.pinned_at != null ? 'unpin' : 'pin'" /><span class="pop-name">{{ chat.pinned_at != null ? t('Unpin') : t('Pin') }}</span>
       </button>
-      <button type="button" class="pop-item" role="menuitem" @click="startEdit"><Icon name="edit" /><span class="pop-name">Rename</span></button>
+      <button type="button" class="pop-item" role="menuitem" @click="startEdit"><Icon name="edit" /><span class="pop-name">{{ t('Rename') }}</span></button>
       <hr class="pop-sep">
       <button type="button" class="pop-item pop-danger" role="menuitem" @click="confirmRemove">
-        <Icon name="trash" /><span class="pop-name">Delete</span>
+        <Icon name="trash" /><span class="pop-name">{{ t('Delete') }}</span>
       </button>
     </Popover>
-    <Modal v-if="deleting" labelledby="deleteChatTitle" title="Delete chat" icon="trash" danger @close="!deleteBusy && (deleting = false)">
+    <Modal v-if="deleting" labelledby="deleteChatTitle" :title="t('Delete chat')" icon="trash" danger @close="!deleteBusy && (deleting = false)">
       <form class="modal-body" @submit.prevent="remove">
-        <p>Delete “{{ chat.title }}” permanently? This cannot be undone.</p>
-        <label v-if="canDeleteFiles" class="choice"><input v-model="deleteFiles" type="checkbox" :disabled="deleteBusy"><span>Also delete files uploaded or created in this chat</span></label>
+        <p>{{ t('Delete “{title}” permanently? This cannot be undone.', { title: chat.title }) }}</p>
+        <label v-if="canDeleteFiles" class="choice"><input v-model="deleteFiles" type="checkbox" :disabled="deleteBusy"><span>{{ t('Also delete files uploaded or created in this chat') }}</span></label>
         <div v-if="deleteError" class="organize-error" role="alert">{{ deleteError }}</div>
         <div class="dialog-actions">
-          <button type="button" :disabled="deleteBusy" @click="deleting = false">Cancel</button>
-          <button type="submit" class="primary danger-solid" :disabled="deleteBusy">{{ deleteBusy ? 'Deleting…' : 'Delete chat' }}</button>
+          <button type="button" :disabled="deleteBusy" @click="deleting = false">{{ t('Cancel') }}</button>
+          <button type="submit" class="primary danger-solid" :disabled="deleteBusy">{{ deleteBusy ? t('Deleting…') : t('Delete chat') }}</button>
         </div>
       </form>
     </Modal>

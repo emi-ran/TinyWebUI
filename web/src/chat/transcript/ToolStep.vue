@@ -3,17 +3,18 @@
 import { computed, ref } from 'vue';
 import type { ToolStep } from '../../model/turn_model.ts';
 import Icon from '../../ui/Icon.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ step: ToolStep }>();
 const open = ref(false);
 const name = computed(() => props.step.name.replace(/^[^_]+__/, ''));
 const meta = computed(() => {
   const s = props.step;
-  if (s.state === 'running') return 'running…';
-  if (s.state === 'waiting') return 'waiting for you';
+  if (s.state === 'running') return t('running…');
+  if (s.state === 'waiting') return t('waiting for you');
   if (s.state !== 'done') return s.state;
   // Under a tenth of a second is replayed events landing together, not a timing.
-  return s.startedAt && s.endedAt && s.endedAt - s.startedAt >= 100 ? `${((s.endedAt - s.startedAt) / 1000).toFixed(1)}s` : '';
+  return s.startedAt && s.endedAt && s.endedAt - s.startedAt >= 100 ? t('{n}s', { n: ((s.endedAt - s.startedAt) / 1000).toFixed(1) }) : '';
 });
 </script>
 
@@ -23,16 +24,16 @@ const meta = computed(() => {
       <span class="tool-dot" aria-hidden="true" />
       <span class="name">{{ name }}</span>
       <span class="arg">{{ step.arg }}</span>
-      <span v-if="step.compacted" class="chip" title="The model was sent a short stub; the full output is kept here">compacted</span>
+      <span v-if="step.compacted" class="chip" :title="t('The model was sent a short stub; the full output is kept here')">{{ t('compacted') }}</span>
       <span class="ms">{{ meta }}</span>
       <Icon class="chev" name="chevronRight" size=".875rem" />
     </button>
     <!-- Mounted only when opened: a long chat holds a lot of tool output nobody looks at. -->
     <div v-if="open" class="tool-step-body">
-      <div class="tool-step-label">Arguments</div>
+      <div class="tool-step-label">{{ t('Arguments') }}</div>
       <pre>{{ step.args }}</pre>
       <template v-if="step.result !== null">
-        <div class="tool-step-label">Result</div>
+        <div class="tool-step-label">{{ t('Result') }}</div>
         <pre>{{ step.result }}</pre>
       </template>
     </div>

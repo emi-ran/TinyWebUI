@@ -1,4 +1,5 @@
 import { api } from './api.ts';
+import { t } from '../i18n/i18n.ts';
 import { delegationContextMessages, sessionContextMessages } from './live_messages.ts';
 
 export type LiveReply = { id: string; chatId: string; sdp: string; expiresAt: number };
@@ -45,12 +46,12 @@ export function createLiveConnection(onEvent: (event: LiveEvent) => void, onFail
     pc?.close(); pc = null;
   }
   function send(messages: object[]) {
-    if (!channel || channel.readyState !== 'open') throw new Error('Voice connection is not ready.');
+    if (!channel || channel.readyState !== 'open') throw new Error(t('Voice connection is not ready.'));
     for (const message of messages) channel.send(JSON.stringify(message));
   }
   return {
     async start(chatId: string | null): Promise<LiveReply> {
-      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access requires HTTPS or localhost.');
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error(t('Microphone access requires HTTPS or localhost.'));
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         if (stopped) { cleanup(); throw new DOMException('Stopped', 'AbortError'); }

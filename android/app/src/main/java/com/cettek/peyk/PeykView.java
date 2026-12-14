@@ -61,7 +61,7 @@ final class PeykView extends WebView {
         evaluateJavascript("window.__peykAttach?.('" + id + "')", ready -> {
             if (closed || !"true".equals(ready)) {
                 release(info, grant);
-                if (!closed) toast("Önce mesaj kutusuna dokun.");
+                if (!closed) toast(getContext().getString(R.string.toast_tap_message_box));
                 return;
             }
             worker.execute(() -> {
@@ -71,7 +71,7 @@ final class PeykView extends WebView {
                         if (!closed) postWebMessage(new WebMessage(id + ":" + data), ORIGIN);
                     });
                 } catch (IOException | SecurityException | IllegalArgumentException e) {
-                    post(() -> { if (!closed) toast("Görsel okunamadı. En fazla 12 MB PNG, JPEG, WebP veya GIF seç."); });
+                    post(() -> { if (!closed) toast(getContext().getString(R.string.toast_image_unreadable)); });
                 } finally {
                     release(info, grant);
                 }

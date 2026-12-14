@@ -8,6 +8,7 @@
 import { defineStore } from 'pinia';
 import { reactive, ref } from 'vue';
 import { api } from '../core/api.ts';
+import { t } from '../i18n/i18n.ts';
 import { newId } from '../core/id.ts';
 import { FEATURE } from '../../../shared/features.ts';
 import { useSession } from './session.ts';
@@ -52,8 +53,8 @@ function unsupportedReason(file: File): string | null {
   const i = file.name.lastIndexOf('.');
   const ext = i === -1 ? '' : file.name.slice(i).toLowerCase();
   if (ext === '' || DOC_EXT.has(ext)) return null;
-  if (ext === '.doc') return 'legacy .doc is not supported -- save it as .docx or .pdf';
-  return `unsupported file type "${ext}"`;
+  if (ext === '.doc') return t('legacy .doc is not supported -- save it as .docx or .pdf');
+  return t('unsupported file type "{ext}"', { ext });
 }
 
 function toBase64(file: Blob): Promise<string> {
@@ -78,12 +79,12 @@ export async function saveChatOriginals(chatId: string, staged: Staged[], onErro
       try {
         const { fileId } = await api.post<ChatImageFileReply>(`/api/chats/${encodeURIComponent(chatId)}/image-file`, { dataBase64: image.normalized!.data });
         await uploadOriginal(fileId, image.file!);
-      } catch (err) { onError(`Could not save original "${stagedName(image)}": ${err instanceof Error ? err.message : 'Upload failed'}`); }
+      } catch (err) { onError(t('Could not save original "{name}": {error}', { name: stagedName(image), error: err instanceof Error ? err.message : t('Upload failed') })); }
     }
-  } catch (err) { onError(`Could not check image settings: ${err instanceof Error ? err.message : 'Request failed'}`); }
+  } catch (err) { onError(t('Could not check image settings: {error}', { error: err instanceof Error ? err.message : t('Request failed') })); }
 }
 
-const PASTED_NAME = 'Pasted text';
+const PASTED_NAME = t('Pasted text');
 // A paste this long (or this many lines) becomes a .txt attachment instead of
 // a wall of text in the box; the model reads it the same either way.
 const PASTE_AS_FILE_CHARS = 2000;
@@ -141,25 +142,27 @@ export const useAttachments = defineStore('attachments', () => {
     const image = isImageFile(file);
     // Dropped and pasted files arrive here too, not only through the + menu.
     if (!session.can(image ? FEATURE.IMAGES : FEATURE.ATTACHMENTS)) {
-      return `attach "${file.name}": ${image ? 'images are' : 'attachments are'} turned off for your account`;
+      return image
+        ? t('attach "{name}": images are turned off for your account', { name: file.name })
+        : t('attach "{name}": attachments are turned off for your account', { name: file.name });
     }
-    if (image && !session.modelAcceptsImages) return `attach "${file.name}": the current model does not take images`;
+    if (image && !session.modelAcceptsImages) return t('attach "{name}": the current model does not take images', { name: file.name });
     const entry = reactive<Staged>({ key: newId(), file });
     let problem: string | null = null;
     if (image) {
       entry.isImage = true;
       entry.ready = (async () => {
         try {
-          if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) throw new Error('SVG images cannot be attached to chat.');
+          if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) throw new Error(t('SVG images cannot be attached to chat.'));
           const image = await processImageWithFallback(file);
           // The chat endpoint rejects larger image parts; flag it before sending.
-          if (image.size > 5 * 1024 * 1024) throw new Error('Processed image exceeds the 5 MiB chat limit.');
+          if (image.size > 5 * 1024 * 1024) throw new Error(t('Processed image exceeds the 5 MiB chat limit.'));
           entry.normalized = { mime: image.type, data: await toBase64(image) };
         } catch (err) { entry.error = err.message; }
       })();
     } else {
       entry.error = unsupportedReason(file);
-      if (entry.error) problem = `attach "${file.name}": ${entry.error}`;
+      if (entry.error) problem = t('attach "{name}": {reason}', { name: file.name, reason: entry.error });
     }
     lane(l).value.push(entry);
     return problem;
@@ -178,7 +181,7 @@ export const useAttachments = defineStore('attachments', () => {
   /** A picture made here, ready to go out with a message, past what is staged. */
   async function prepare(file: File): Promise<Img & { dataBase64: string }> {
     const image = await processImageWithFallback(file);
-    if (image.size > 5 * 1024 * 1024) throw new Error('Processed image exceeds the 5 MiB chat limit.');
+    if (image.size > 5 * 1024 * 1024) throw new Error(t('Processed image exceeds the 5 MiB chat limit.'));
     return { filename: imageName(file.name, image.type), mime: image.type, dataBase64: await toBase64(image) };
   }
 
@@ -230,11 +233,11 @@ export const useAttachments = defineStore('attachments', () => {
         const file = entry.file;
         if (entry.isImage) {
           await entry.ready;
-          if (!entry.normalized) throw new Error(entry.error || 'could not process that image');
+          if (!entry.normalized) throw new Error(entry.error || t('could not process that image'));
           images.push({ filename: imageName(stagedName(entry), entry.normalized.mime), mime: entry.normalized.mime, dataBase64: entry.normalized.data });
           continue;
         }
-        if (!file) throw new Error('missing file');
+        if (!file) throw new Error(t('missing file'));
         const dataBase64 = await toBase64(file);
         // The chat may not exist yet: the upload route creates it, as /api/chat would.
         const data = await api.post(`/api/chats/${chatId}/documents`, { filename: file.name, mime: file.type, dataBase64 });
@@ -242,7 +245,7 @@ export const useAttachments = defineStore('attachments', () => {
       } catch (err) {
         entry.error = err.message;
         failed.push(entry);
-        onError(`attach "${name}": ${err.message}`);
+        onError(t('attach "{name}": {reason}', { name, reason: err.message }));
       }
     }
     if (failed.length) {

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { api, type ApiError } from '../core/api.ts';
+import { t } from '../i18n/i18n.ts';
 import { createLiveConnection, type LiveEvent } from '../core/live_connection.ts';
 import { useChat } from './chat.ts';
 import { useChats } from './chats.ts';
@@ -36,7 +37,7 @@ export const useLive = defineStore('live', () => {
     if (line) { line.done = true; line.text = text; }
     void save(role, text, false, line?.id);
   }
-  const status = computed(() => error.value || (state.value === 'connecting' ? 'Connecting…' : state.value === 'ending' ? 'Ending…' : muted.value ? 'Mic off' : state.value === 'speaking' ? 'Speaking' : 'Listening'));
+  const status = computed(() => error.value || (state.value === 'connecting' ? t('Connecting…') : state.value === 'ending' ? t('Ending…') : muted.value ? t('Mic off') : state.value === 'speaking' ? t('Speaking') : t('Listening')));
   const levels = () => connection?.levels() || { input: 0, output: 0 };
 
   // Ending never waits on the server: stop() lets go of the mic and the peer before
@@ -71,7 +72,7 @@ export const useLive = defineStore('live', () => {
       void useChats().load();
     }).catch((err: ApiError) => {
       // A chat deleted mid-sentence has nowhere to keep it, and that is no fault of the call.
-      if (err.status !== 404) fail(`Could not save voice transcript: ${err.message}`);
+      if (err.status !== 404) fail(t('Could not save voice transcript: {error}', { error: err.message }));
     }).then(() => drop(line));
     return saving;
   }
@@ -101,7 +102,7 @@ export const useLive = defineStore('live', () => {
       if (token !== generation) return;
       if (!ready) { buffered.push(event); return; }
       if (event.type === 'session.closed') { end(); return; }
-      if (event.type === 'error') { fail('Voice provider reported an error.'); return; }
+      if (event.type === 'error') { fail(t('Voice provider reported an error.')); return; }
       if (event.type === 'delegation.created' && typeof event.item?.id === 'string' && target && connection && callId) {
         const text = Array.isArray(event.item.content) ? event.item.content.map(part => typeof part?.text === 'string' ? part.text : '').join('\n') : '';
         delegate(event.item.id, text, connection, target, callId);
@@ -119,7 +120,7 @@ export const useLive = defineStore('live', () => {
     // The server allows one call at a time, so the last one's hang-up goes first.
     await closing;
     if (token !== generation) return;
-    const current = createLiveConnection(handle, () => { if (token === generation) fail('Voice connection failed.'); });
+    const current = createLiveConnection(handle, () => { if (token === generation) fail(t('Voice connection failed.')); });
     connection = current;
     try {
       const result = await current.start(id);
@@ -140,7 +141,7 @@ export const useLive = defineStore('live', () => {
     } catch (err) {
       if (token !== generation) return;
       const failure = err as ApiError;
-      const message = failure.name === 'NotAllowedError' ? 'Microphone permission was denied.' : failure.status === 403 ? 'Live voice is unavailable for this account.' : failure.status === 429 ? 'A voice conversation is already active or the provider is busy.' : failure.status === 502 ? 'Voice provider is unavailable.' : failure.message || 'Could not connect to voice.';
+      const message = failure.name === 'NotAllowedError' ? t('Microphone permission was denied.') : failure.status === 403 ? t('Live voice is unavailable for this account.') : failure.status === 429 ? t('A voice conversation is already active or the provider is busy.') : failure.status === 502 ? t('Voice provider is unavailable.') : failure.message || t('Could not connect to voice.');
       fail(message);
     }
   }
@@ -148,7 +149,7 @@ export const useLive = defineStore('live', () => {
     const text = chat.draft.trim();
     if (!text || !connection || error.value) return;
     try { connection.sendText(text); chat.draft = ''; await save('user', text, true); }
-    catch (err) { fail(err instanceof Error ? err.message : 'Could not send text.'); }
+    catch (err) { fail(err instanceof Error ? err.message : t('Could not send text.')); }
   }
   async function renew() { const id = target; const token = generation; await saving; if (token !== generation) return; end(); await start(id); }
   function toggleMute() { muted.value = !muted.value; connection?.mute(muted.value); state.value = muted.value ? 'muted' : 'listening'; }

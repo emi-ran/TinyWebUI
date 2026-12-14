@@ -6,6 +6,7 @@
  * write-only: removing it is a draft flag (`clear<Name>ApiKey`) the page can undo.
  */
 import { computed, ref, watch } from 'vue';
+import { t } from '../../i18n/i18n.ts';
 import type { Form } from './draft.ts';
 
 const props = defineProps<{
@@ -33,22 +34,22 @@ watch(configured, (on) => { if (on) shown.value = true; });
 <template>
   <div class="svc-conn">
     <p v-if="!shown" class="svc-conn-line">
-      <span>Uses the default model connection.</span>
-      <button type="button" class="scard-link" :disabled="locked(urlKey)" @click="shown = true">Use a separate endpoint</button>
+      <span>{{ t('Uses the default model connection.') }}</span>
+      <button type="button" class="scard-link" :disabled="locked(urlKey)" @click="shown = true">{{ t('Use a separate endpoint') }}</button>
     </p>
     <div v-else class="svc-conn-grid">
       <div class="sfield">
         <label :for="urlKey">{{ label }}</label>
-        <input :id="urlKey" v-model="form[urlKey]" :disabled="locked(urlKey)" placeholder="Default model connection">
+        <input :id="urlKey" v-model="form[urlKey]" :disabled="locked(urlKey)" :placeholder="t('Default model connection')">
       </div>
       <div class="sfield">
-        <label :for="keyKey">API key</label>
-        <input :id="keyKey" v-model="form[keyKey]" type="password" autocomplete="new-password" spellcheck="false" :disabled="locked(keyKey) || clearing" :placeholder="hasKey ? 'Set; blank keeps it' : (keyPlaceholder || 'Optional')">
+        <label :for="keyKey">{{ t('API key') }}</label>
+        <input :id="keyKey" v-model="form[keyKey]" type="password" autocomplete="new-password" spellcheck="false" :disabled="locked(keyKey) || clearing" :placeholder="hasKey ? t('Set; blank keeps it') : (keyPlaceholder || t('Optional'))">
         <div class="svc-key-row">
           <small>{{ note }}</small>
           <template v-if="hasKey">
-            <span v-if="clearing" class="svc-key-state" role="status">Key will be removed when you save <button type="button" class="scard-link" :disabled="locked(keyKey)" @click="form[clearKey] = 'false'">Undo</button></span>
-            <button v-else :id="clearKey" type="button" class="scard-link" :disabled="locked(keyKey)" @click="form[clearKey] = 'true'">Remove saved key</button>
+            <span v-if="clearing" class="svc-key-state" role="status">{{ t('Key will be removed when you save') }} <button type="button" class="scard-link" :disabled="locked(keyKey)" @click="form[clearKey] = 'false'">{{ t('Undo') }}</button></span>
+            <button v-else :id="clearKey" type="button" class="scard-link" :disabled="locked(keyKey)" @click="form[clearKey] = 'true'">{{ t('Remove saved key') }}</button>
           </template>
         </div>
       </div>

@@ -11,6 +11,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Icon from '../../ui/Icon.vue';
 import { api } from '../../core/api.ts';
+import { locale, t } from '../../i18n/i18n.ts';
 import type { ActionInput, ActionReply, DetailData, ViewAction, ViewData, ViewInfo, ViewRow } from '../../../../shared/api.ts';
 
 const props = defineProps<{ view: ViewInfo, base: string }>();
@@ -36,9 +37,9 @@ function format(value: unknown, fmt?: string | null) {
   if (value === null || value === undefined || value === '') return '—';
   if (fmt === 'datetime') {
     const d = new Date(value as string);
-    return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+    return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString(locale);
   }
-  if (fmt === 'number' && typeof value === 'number') return value.toLocaleString();
+  if (fmt === 'number' && typeof value === 'number') return value.toLocaleString(locale);
   return String(value);
 }
 
@@ -96,13 +97,13 @@ function startAction(action: ViewAction, row: ViewRow | null) {
 async function run(action: ViewAction, row: ViewRow | null, input: string | null) {
   // The server refuses a destructive action without this; the page's part is
   // making sure a person actually said yes.
-  if (action.destructive && !window.confirm(action.confirm || `${action.label}? This cannot be undone.`)) return;
+  if (action.destructive && !window.confirm(action.confirm || t('{label}? This cannot be undone.', { label: action.label }))) return;
   busyAction.value = action.id;
   try {
     const res = await api.post<ActionReply>(`${props.base}/actions/${enc(action.id)}`, {
       row: row || undefined, input: input ?? undefined, confirm: action.destructive ? true : undefined
     });
-    if (!res.ok) throw new Error(res.message || 'The server refused.');
+    if (!res.ok) throw new Error(res.message || t('The server refused.'));
     editing.value = null;
     await load();
   } catch (err) {
@@ -123,7 +124,7 @@ watch(() => props.base, () => { for (const k of Object.keys(query)) delete query
 <template>
   <div class="int-view">
     <p v-if="error" class="int-error">{{ error }}</p>
-    <p v-else-if="!data && loading" class="empty">Loading…</p>
+    <p v-else-if="!data && loading" class="empty">{{ t('Loading…') }}</p>
     <template v-else-if="stats">
       <p v-if="stats.notice" class="int-notice">{{ stats.notice }}</p>
       <div class="int-stats">
@@ -135,9 +136,9 @@ watch(() => props.base, () => { for (const k of Object.keys(query)) delete query
       </div>
     </template>
     <template v-else-if="data && detail">
-      <button type="button" class="int-back-row with-icon" @click="load"><Icon name="arrowLeft" />Back to the list</button>
+      <button type="button" class="int-back-row with-icon" @click="load"><Icon name="arrowLeft" />{{ t('Back to the list') }}</button>
       <div class="int-detail">
-        <p v-if="detailLoading" class="empty">Loading…</p>
+        <p v-if="detailLoading" class="empty">{{ t('Loading…') }}</p>
         <template v-else>
           <dl class="int-fields">
             <template v-for="(f, i) in detail.fields" :key="i">
@@ -155,8 +156,8 @@ watch(() => props.base, () => { for (const k of Object.keys(query)) delete query
                       :maxlength="editing.action.input.maxLength" required />
             <input v-else :id="`int-input-${editing.action.id}`" v-model="editing.value" type="text" :maxlength="editing.action.input.maxLength" required>
             <div class="int-actions">
-              <button type="submit" class="primary">Save</button>
-              <button type="button" @click="editing = null">Cancel</button>
+              <button type="submit" class="primary">{{ t('Save') }}</button>
+              <button type="button" @click="editing = null">{{ t('Cancel') }}</button>
             </div>
           </form>
         </template>
@@ -168,7 +169,7 @@ watch(() => props.base, () => { for (const k of Object.keys(query)) delete query
           <label :for="`int-${param.name}`">{{ param.label }}</label>
           <select v-if="param.type === 'enum'" :id="`int-${param.name}`" :value="query[param.name] || ''"
                   @change="setParam(param.name, ($event.target as HTMLSelectElement).value)">
-            <option value="">Any</option>
+            <option value="">{{ t('Any') }}</option>
             <option v-for="v in param.values" :key="v" :value="v">{{ v }}</option>
           </select>
           <input v-else :id="`int-${param.name}`" type="search" :maxlength="param.maxLength" :value="query[param.name] || ''"
@@ -182,10 +183,10 @@ watch(() => props.base, () => { for (const k of Object.keys(query)) delete query
         <label :for="`int-input-${editing.action.id}`">{{ editing.action.input.label }}</label>
         <textarea v-if="editing.action.input.multiline" :id="`int-input-${editing.action.id}`" v-model="editing.value" rows="6" required />
         <input v-else :id="`int-input-${editing.action.id}`" v-model="editing.value" type="text" required>
-        <div class="int-actions"><button type="submit" class="primary">Save</button><button type="button" @click="editing = null">Cancel</button></div>
+        <div class="int-actions"><button type="submit" class="primary">{{ t('Save') }}</button><button type="button" @click="editing = null">{{ t('Cancel') }}</button></div>
       </form>
       <p v-if="table.notice" class="int-notice">{{ table.notice }}</p>
-      <p v-if="!table.rows.length" class="empty">{{ offset ? 'No more rows.' : 'Nothing here yet.' }}</p>
+      <p v-if="!table.rows.length" class="empty">{{ offset ? t('No more rows.') : t('Nothing here yet.') }}</p>
       <table v-else class="int-table">
         <thead><tr><th v-for="c in view.columns" :key="c.key" :class="{ num: c.format === 'number' }">{{ c.label }}</th></tr></thead>
         <tbody>
@@ -196,9 +197,9 @@ watch(() => props.base, () => { for (const k of Object.keys(query)) delete query
         </tbody>
       </table>
       <div class="int-pager">
-        <span class="usage">{{ table.rows.length ? `${(offset + 1).toLocaleString()}–${(offset + table.rows.length).toLocaleString()}${table.total !== null ? ` of ${table.total.toLocaleString()}` : ''}` : '' }}</span>
-        <button type="button" class="with-icon" :disabled="offset === 0" @click="offset = Math.max(0, offset - view.pageSize); load()"><Icon name="chevronLeft" />Previous</button>
-        <button type="button" class="with-icon" :disabled="!table.hasMore" @click="offset += table.rows.length || view.pageSize; load()">Next<Icon name="chevronRight" /></button>
+        <span class="usage">{{ table.rows.length ? (table.total !== null ? t('{from}–{to} of {total}', { from: (offset + 1).toLocaleString(locale), to: (offset + table.rows.length).toLocaleString(locale), total: table.total.toLocaleString(locale) }) : t('{from}–{to}', { from: (offset + 1).toLocaleString(locale), to: (offset + table.rows.length).toLocaleString(locale) })) : '' }}</span>
+        <button type="button" class="with-icon" :disabled="offset === 0" @click="offset = Math.max(0, offset - view.pageSize); load()"><Icon name="chevronLeft" />{{ t('Previous') }}</button>
+        <button type="button" class="with-icon" :disabled="!table.hasMore" @click="offset += table.rows.length || view.pageSize; load()">{{ t('Next') }}<Icon name="chevronRight" /></button>
       </div>
     </template>
   </div>

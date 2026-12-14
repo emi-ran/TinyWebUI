@@ -8,11 +8,12 @@
  */
 import { computed, ref, watch } from 'vue';
 import { api } from '../../core/api.ts';
+import { t } from '../../i18n/i18n.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { ROLE_MODEL_SETTINGS, ROLE_SETTINGS, type RoleModelSettingKey, type RoleSettingKey } from '../../../../shared/settings.ts';
 import { useConfig } from '../../stores/config.ts';
 import { TOOL_APPROVALS } from '../settings/draft.ts';
-import { CUSTOMIZE_INFO, FEATURE_GROUPS, FEATURE_INFO, ROLE_SETTING_INFO, plural, roleLabel } from './admin_words.ts';
+import { CUSTOMIZE_INFO, FEATURE_GROUPS, FEATURE_INFO, ROLE_SETTING_INFO, roleLabel } from './admin_words.ts';
 
 import type { AdminPolicyReply, ConfigReply, RoleView } from '../../../../shared/api.ts';
 import { RESEARCH_LIMITS, type ResearchPolicy } from '../../../../shared/research.ts';
@@ -27,7 +28,7 @@ const locked = computed(() => Boolean(props.policy.locked));
 const grouped = new Set(FEATURE_GROUPS.flatMap(([, list]) => list));
 // Features the page has no words for still show, so a newer server's are editable too.
 const others = computed<string[]>(() => props.policy.features.filter((f) => !grouped.has(f) && f !== FEATURE.ADMIN));
-const groups = computed(() => [...FEATURE_GROUPS, ...(others.value.length ? [['Other', others.value] as [string, string[]]] : [])]
+const groups = computed(() => [...FEATURE_GROUPS, ...(others.value.length ? [[t('Other'), others.value] as [string, string[]]] : [])]
   .map(([title, list]) => [title, list.filter((f) => props.policy.features.includes(f))] as const)
   .filter(([, list]) => list.length));
 
@@ -92,10 +93,10 @@ const perModel = ref<Record<string, ModelFields>>(Object.fromEntries(Object.entr
 const global = computed(() => {
   const c: ConfigReply = config.cfg || {};
   return {
-    model: c.model || 'none set',
-    systemPrompt: 'the system prompt from Model defaults',
-    temperature: c.temperature ?? 'provider default',
-    maxTokens: c.maxTokens ?? 'no limit',
+    model: c.model || t('none set'),
+    systemPrompt: t('the system prompt from Model defaults'),
+    temperature: c.temperature ?? t('provider default'),
+    maxTokens: c.maxTokens ?? t('no limit'),
     maxToolRounds: c.maxToolRounds ?? '—',
     askUserTimeoutSeconds: c.askUserTimeoutSeconds ?? '—',
     toolApproval: approvalLabel(c.toolApproval || 'writes')
@@ -125,8 +126,8 @@ const picked = computed<ModelFields>(() => perModel.value[pickedModel.value] || 
 /** What a blank per-model field gets: the role's own value, else the model's own or the global one. */
 function inherits(k: RoleModelSettingKey) {
   const own = String(settings.value[k] ?? '').trim();
-  if (own) return k === 'systemPrompt' ? "this role's prompt" : `${k === 'toolApproval' ? approvalLabel(own) : own} (this role)`;
-  return k === 'systemPrompt' ? "the model's own prompt, else the system prompt" : `the model's own value, else ${global.value[k]}`;
+  if (own) return k === 'systemPrompt' ? t("this role's prompt") : t('{value} (this role)', { value: k === 'toolApproval' ? approvalLabel(own) : own });
+  return k === 'systemPrompt' ? t("the model's own prompt, else the system prompt") : t("the model's own value, else {value}", { value: global.value[k] });
 }
 function clearModel() { if (pickedModel.value) perModel.value[pickedModel.value] = blankModel(); }
 
@@ -158,13 +159,17 @@ async function save() {
   saving.value = true;
   try {
     const out = await api.patch<{ roles: RoleView[] }>(`/api/admin/roles/${enc(props.role.name)}`, body);
-    emit('saved', out.roles, `Saved ${roleLabel(props.role.name)}.`);
+    emit('saved', out.roles, t('Saved {name}.', { name: roleLabel(props.role.name) }));
   } catch (err) { msg.value = err.message; } finally { saving.value = false; }
 }
 
 async function remove() {
-  const moving = props.role.users ? ` ${plural(props.role.users, 'person', 'people')} with it will move to User.` : '';
-  if (!confirm(`Delete the ${roleLabel(props.role.name)} role?${moving}`)) return;
+  const q = props.role.users
+    ? (props.role.users === 1
+      ? t('Delete the {name} role? 1 person with it will move to User.', { name: roleLabel(props.role.name) })
+      : t('Delete the {name} role? {n} people with it will move to User.', { name: roleLabel(props.role.name), n: props.role.users }))
+    : t('Delete the {name} role?', { name: roleLabel(props.role.name) });
+  if (!confirm(q)) return;
   try {
     const out = await api.del<{ roles: RoleView[], moved: number }>(`/api/admin/roles/${enc(props.role.name)}`);
     emit('deleted', out.roles);
@@ -190,15 +195,15 @@ async function remove() {
       </section>
 
       <section v-if="policy.models.length" class="set-group">
-        <header><h3>Models</h3><p>Which models their chats can use.</p></header>
+        <header><h3>{{ t('Models') }}</h3><p>{{ t('Which models their chats can use.') }}</p></header>
         <div class="set-grid">
           <div>
-            <label :for="fid('any')">Any model</label>
+            <label :for="fid('any')">{{ t('Any model') }}</label>
             <span class="set-switch">
               <input :id="fid('any')" v-model="anyModel" type="checkbox" role="switch" :disabled="locked">
               <span class="switch-track" />
             </span>
-            <small>Including ones added later.</small>
+            <small>{{ t('Including ones added later.') }}</small>
           </div>
           <div v-for="m in policy.models" :key="m">
             <label :for="fid('m', m)" class="adm-model-id">{{ m }}</label>
@@ -212,7 +217,7 @@ async function remove() {
       </section>
 
       <section class="set-group">
-        <header><h3>They may personalise</h3></header>
+        <header><h3>{{ t('They may personalise') }}</h3></header>
         <div class="set-grid">
           <div v-for="c in policy.customizable" :key="c">
             <label :for="fid('c', c)">{{ info(CUSTOMIZE_INFO, c)[0] }}</label>
@@ -227,7 +232,7 @@ async function remove() {
     </template>
 
     <section class="set-group">
-      <header><h3>Their chats run with</h3><p>Blank keeps the global value. A value here wins over the global one and over any model's own.</p></header>
+      <header><h3>{{ t('Their chats run with') }}</h3><p>{{ t("Blank keeps the global value. A value here wins over the global one and over any model's own.") }}</p></header>
       <div class="set-grid">
         <div class="span-2">
           <label :for="fid('prompt')">{{ ROLE_SETTING_INFO.systemPrompt[0] }}</label>
@@ -237,7 +242,7 @@ async function remove() {
         <div>
           <label :for="fid('model')">{{ ROLE_SETTING_INFO.model[0] }}</label>
           <select v-if="policy.models.length" :id="fid('model')" v-model="settings.model" :disabled="locked">
-            <option value="">Global default ({{ global.model }})</option>
+            <option value="">{{ t('Global default ({model})', { model: global.model }) }}</option>
             <option v-for="m in modelChoices" :key="m" :value="m">{{ m }}</option>
           </select>
           <input v-else :id="fid('model')" v-model="settings.model" spellcheck="false" :disabled="locked">
@@ -246,7 +251,7 @@ async function remove() {
         <div>
           <label :for="fid('approval')">{{ ROLE_SETTING_INFO.toolApproval[0] }}</label>
           <select :id="fid('approval')" v-model="settings.toolApproval" :disabled="locked">
-            <option value="">Global ({{ global.toolApproval }})</option>
+            <option value="">{{ t('Global ({value})', { value: global.toolApproval }) }}</option>
             <option v-for="[v, l] in TOOL_APPROVALS" :key="v" :value="v">{{ l }}</option>
           </select>
           <small>{{ ROLE_SETTING_INFO.toolApproval[1] }}</small>
@@ -254,30 +259,30 @@ async function remove() {
         <div v-for="k in NUMBER_KEYS" :key="k">
           <label :for="fid(k)">{{ ROLE_SETTING_INFO[k][0] }}</label>
           <input :id="fid(k)" v-model="settings[k]" type="number" :disabled="locked" :step="BOUNDS[k].step" :min="BOUNDS[k].min" :max="BOUNDS[k].max">
-          <small>{{ ROLE_SETTING_INFO[k][1] }} Blank: {{ global[k] }}.</small>
+          <small>{{ ROLE_SETTING_INFO[k][1] }} {{ t('Blank: {value}.', { value: global[k] }) }}</small>
         </div>
       </div>
     </section>
 
     <section v-if="policy.models.length && allowed.length" class="set-group">
-      <header><h3>Per model</h3><p>For one model, over the settings above. Blank keeps the value above.</p></header>
+      <header><h3>{{ t('Per model') }}</h3><p>{{ t('For one model, over the settings above. Blank keeps the value above.') }}</p></header>
       <div class="set-grid">
         <div>
-          <label :for="fid('pm')">Model</label>
+          <label :for="fid('pm')">{{ t('Model') }}</label>
           <select :id="fid('pm')" v-model="pickedModel">
-            <option v-for="m in allowed" :key="m" :value="m">{{ m }}{{ filledCount(m) ? ` (${plural(filledCount(m), 'setting')})` : '' }}</option>
+            <option v-for="m in allowed" :key="m" :value="m">{{ filledCount(m) ? (filledCount(m) === 1 ? t('{model} (1 setting)', { model: m }) : t('{model} ({n} settings)', { model: m, n: filledCount(m) })) : m }}</option>
           </select>
-          <small>The model the settings below apply to. Models with settings show how many.</small>
+          <small>{{ t('The model the settings below apply to. Models with settings show how many.') }}</small>
         </div>
         <div class="span-2">
           <label :for="fid('pm-prompt')">{{ ROLE_SETTING_INFO.systemPrompt[0] }}</label>
           <textarea :id="fid('pm-prompt')" v-model="picked.systemPrompt" rows="4" :disabled="locked" />
-          <small>Replaces the prompt for this role on {{ pickedModel }}. Blank: {{ inherits('systemPrompt') }}.</small>
+          <small>{{ t('Replaces the prompt for this role on {model}. Blank: {fallback}.', { model: pickedModel, fallback: inherits('systemPrompt') }) }}</small>
         </div>
         <div>
           <label :for="fid('pm-approval')">{{ ROLE_SETTING_INFO.toolApproval[0] }}</label>
           <select :id="fid('pm-approval')" v-model="picked.toolApproval" :disabled="locked">
-            <option value="">Keep ({{ inherits('toolApproval') }})</option>
+            <option value="">{{ t('Keep ({value})', { value: inherits('toolApproval') }) }}</option>
             <option v-for="[v, l] in TOOL_APPROVALS" :key="v" :value="v">{{ l }}</option>
           </select>
           <small>{{ ROLE_SETTING_INFO.toolApproval[1] }}</small>
@@ -285,75 +290,75 @@ async function remove() {
         <div v-for="k in MODEL_NUMBER_KEYS" :key="k">
           <label :for="fid('pm', k)">{{ ROLE_SETTING_INFO[k][0] }}</label>
           <input :id="fid('pm', k)" v-model="picked[k]" type="number" :disabled="locked" :step="BOUNDS[k].step" :min="BOUNDS[k].min" :max="BOUNDS[k].max">
-          <small>Blank: {{ inherits(k) }}.</small>
+          <small>{{ t('Blank: {fallback}.', { fallback: inherits(k) }) }}</small>
         </div>
         <div v-if="filledCount(pickedModel)" class="span-2">
-          <button type="button" class="adm-quiet" :disabled="locked" @click="clearModel">Clear {{ pickedModel }}'s settings</button>
+          <button type="button" class="adm-quiet" :disabled="locked" @click="clearModel">{{ t("Clear {model}'s settings", { model: pickedModel }) }}</button>
         </div>
       </div>
     </section>
 
     <section class="set-group">
-      <header><h3>Deep Research</h3><p>Models and ceilings for this role. Blank uses mode defaults; numeric limits only lower ceilings, except daily quota.</p></header>
+      <header><h3>Deep Research</h3><p>{{ t('Models and ceilings for this role. Blank uses mode defaults; numeric limits only lower ceilings, except daily quota.') }}</p></header>
       <div class="set-grid">
         <div>
-          <label :for="fid('res-deep')">Allow deep mode</label>
+          <label :for="fid('res-deep')">{{ t('Allow deep mode') }}</label>
           <span class="set-switch">
             <input :id="fid('res-deep')" v-model="researchPolicy.allowDeep" type="checkbox" role="switch" :disabled="locked">
             <span class="switch-track" />
           </span>
-          <small>Off restricts this role to Standard mode.</small>
+          <small>{{ t('Off restricts this role to Standard mode.') }}</small>
         </div>
         <div>
-          <label :for="fid('res-model')">Research model</label>
+          <label :for="fid('res-model')">{{ t('Research model') }}</label>
           <select v-if="policy.models.length" :id="fid('res-model')" v-model="researchPolicy.model" :disabled="locked">
-            <option value="">Default model</option>
+            <option value="">{{ t('Default model') }}</option>
             <option v-for="m in modelChoices" :key="m" :value="m">{{ m }}</option>
           </select>
           <input v-else :id="fid('res-model')" v-model="researchPolicy.model" spellcheck="false" :disabled="locked">
-          <small>Used for planning, writing, and checking.</small>
+          <small>{{ t('Used for planning, writing, and checking.') }}</small>
         </div>
         <div>
-          <label :for="fid('res-reader')">Reader model</label>
+          <label :for="fid('res-reader')">{{ t('Reader model') }}</label>
           <select v-if="policy.models.length" :id="fid('res-reader')" v-model="researchPolicy.readerModel" :disabled="locked">
-            <option value="">Same as research model</option>
+            <option value="">{{ t('Same as research model') }}</option>
             <option v-for="m in modelChoices" :key="m" :value="m">{{ m }}</option>
           </select>
           <input v-else :id="fid('res-reader')" v-model="researchPolicy.readerModel" spellcheck="false" :disabled="locked">
-          <small>Used to read web pages and extract passages.</small>
+          <small>{{ t('Used to read web pages and extract passages.') }}</small>
         </div>
         <div>
-          <label :for="fid('res-daily')">Daily limit</label>
+          <label :for="fid('res-daily')">{{ t('Daily limit') }}</label>
           <input :id="fid('res-daily')" v-model="researchPolicy.daily" type="number" min="0" step="1" :disabled="locked">
-          <small>Starts and follow-ups per UTC day. Blank: {{ RESEARCH_LIMITS.standard.daily }}.</small>
+          <small>{{ t('Starts and follow-ups per UTC day. Blank: {daily}.', { daily: RESEARCH_LIMITS.standard.daily }) }}</small>
         </div>
         <div>
-          <label :for="fid('res-time')">Max time (seconds)</label>
+          <label :for="fid('res-time')">{{ t('Max time (seconds)') }}</label>
           <input :id="fid('res-time')" v-model="researchPolicy.timeSeconds" type="number" min="30" step="30" :disabled="locked">
-          <small>Blank: {{ RESEARCH_LIMITS.standard.timeMs / 1000 }}s standard / {{ RESEARCH_LIMITS.deep.timeMs / 1000 }}s deep.</small>
+          <small>{{ t('Blank: {standard}s standard / {deep}s deep.', { standard: RESEARCH_LIMITS.standard.timeMs / 1000, deep: RESEARCH_LIMITS.deep.timeMs / 1000 }) }}</small>
         </div>
         <div>
-          <label :for="fid('res-searches')">Max searches</label>
+          <label :for="fid('res-searches')">{{ t('Max searches') }}</label>
           <input :id="fid('res-searches')" v-model="researchPolicy.searches" type="number" min="1" step="1" :disabled="locked">
-          <small>Blank: {{ RESEARCH_LIMITS.standard.searches }} standard / {{ RESEARCH_LIMITS.deep.searches }} deep.</small>
+          <small>{{ t('Blank: {standard} standard / {deep} deep.', { standard: RESEARCH_LIMITS.standard.searches, deep: RESEARCH_LIMITS.deep.searches }) }}</small>
         </div>
         <div>
-          <label :for="fid('res-pages')">Max pages</label>
+          <label :for="fid('res-pages')">{{ t('Max pages') }}</label>
           <input :id="fid('res-pages')" v-model="researchPolicy.pages" type="number" min="1" step="1" :disabled="locked">
-          <small>Blank: {{ RESEARCH_LIMITS.standard.pages }} standard / {{ RESEARCH_LIMITS.deep.pages }} deep.</small>
+          <small>{{ t('Blank: {standard} standard / {deep} deep.', { standard: RESEARCH_LIMITS.standard.pages, deep: RESEARCH_LIMITS.deep.pages }) }}</small>
         </div>
         <div>
-          <label :for="fid('res-tokens')">Max tokens</label>
+          <label :for="fid('res-tokens')">{{ t('Max tokens') }}</label>
           <input :id="fid('res-tokens')" v-model="researchPolicy.tokens" type="number" min="1000" step="1000" :disabled="locked">
-          <small>Blank: {{ RESEARCH_LIMITS.standard.tokens }} standard / {{ RESEARCH_LIMITS.deep.tokens }} deep.</small>
+          <small>{{ t('Blank: {standard} standard / {deep} deep.', { standard: RESEARCH_LIMITS.standard.tokens, deep: RESEARCH_LIMITS.deep.tokens }) }}</small>
         </div>
       </div>
     </section>
 
     <div class="adm-role-bar">
-      <button type="submit" class="primary" :disabled="locked || saving">Save changes</button>
-      <button type="button" @click="emit('cancel')">Cancel</button>
-      <button v-if="!role.builtin" type="button" class="adm-quiet adm-delete" :disabled="locked" @click="remove">Delete role</button>
+      <button type="submit" class="primary" :disabled="locked || saving">{{ t('Save changes') }}</button>
+      <button type="button" @click="emit('cancel')">{{ t('Cancel') }}</button>
+      <button v-if="!role.builtin" type="button" class="adm-quiet adm-delete" :disabled="locked" @click="remove">{{ t('Delete role') }}</button>
     </div>
     <div v-if="msg" class="usage adm-err" role="alert">{{ msg }}</div>
   </form>

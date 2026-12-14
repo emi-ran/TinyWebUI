@@ -1,6 +1,7 @@
 ﻿import { defineStore } from 'pinia';
 import { reactive } from 'vue';
 import { api, type ApiError } from '../core/api.ts';
+import { t } from '../i18n/i18n.ts';
 import type { FilePagesReply } from '../../../shared/api.ts';
 
 type Job = { done: number, total: number, error: string, active: boolean };
@@ -21,7 +22,7 @@ export const useFileProcessing = defineStore('file-processing', () => {
         // Another tab can finish after this tab read the page count.
         const completed = (e as ApiError).status === 409 && await api.get<FilePagesReply>(`/api/files/${encodeURIComponent(id)}/pages`).then(state => state.file.pageCount !== null, () => false);
         if (completed) delete jobs[id];
-        else { job.error = e instanceof Error ? e.message : 'Could not read PDF.'; job.active = false; }
+        else { job.error = e instanceof Error ? e.message : t('Could not read PDF.'); job.active = false; }
       }
     } finally { controllers.delete(id); }
   }

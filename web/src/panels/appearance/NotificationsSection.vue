@@ -2,6 +2,7 @@
 /** Notifications, for this browser. Applies as it is switched; there is no Save. */
 import { onMounted, ref } from 'vue';
 import { disablePush, enablePush, pushEnabled, pushSupported } from '../../core/push.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const on = ref(false);
 const busy = ref(false);
@@ -23,8 +24,8 @@ async function toggle(e: Event) {
 
 <template>
   <section v-if="pushSupported" class="set-group mine">
-    <header><h3>Notifications</h3></header>
-    <label class="theme-share"><input type="checkbox" :checked="on" :disabled="busy" @change="toggle"> Notify me when an answer is ready</label>
+    <header><h3>{{ t('Notifications') }}</h3></header>
+    <label class="theme-share"><input type="checkbox" :checked="on" :disabled="busy" @change="toggle"> {{ t('Notify me when an answer is ready') }}</label>
     <span class="pw-msg" role="status">{{ error }}</span>
   </section>
 </template>

@@ -10,6 +10,7 @@ import { useSession } from '../../stores/session.ts';
 import { useConfig } from '../../stores/config.ts';
 import { useChat } from '../../stores/chat.ts';
 import { levelName } from './levels.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const emit = defineEmits<{ close: [] }>();
 const session = useSession();
@@ -66,7 +67,7 @@ function onEnter() {
   choose((models.value || []).some((m) => m.id === q) ? q : first || q);
 }
 
-const whoSets = computed(() => (session.personal ? 'set by your administrator' : 'fixed for this model'));
+const whoSets = computed(() => (session.personal ? t('set by your administrator') : t('fixed for this model')));
 
 onMounted(async () => {
   if (lockedOut.value) return;
@@ -84,27 +85,27 @@ onMounted(async () => {
 
 <template>
   <div v-if="thinking" class="pop-think">
-    <div class="pop-label">Thinking</div>
+    <div class="pop-label">{{ t('Thinking') }}</div>
     <div v-if="thinking.choices.length < 2" class="pop-note">{{ levelName(thinking.default) }} · {{ whoSets }}</div>
     <template v-else>
-      <div class="think-seg" role="radiogroup" aria-label="Thinking level">
+      <div class="think-seg" role="radiogroup" :aria-label="t('Thinking level')">
         <button v-for="level in thinking.choices" :key="level" type="button" role="radio" :aria-checked="level === session.thinkingPick"
                 @click="session.setThinkingPick(level)">{{ levelName(level) }}</button>
       </div>
-      <div class="pop-note">Default leaves it to the provider. Deeper thinking answers harder questions better, and takes longer. Some models ignore it.</div>
+      <div class="pop-note">{{ t('Default leaves it to the provider. Deeper thinking answers harder questions better, and takes longer. Some models ignore it.') }}</div>
     </template>
     <hr class="pop-sep">
   </div>
   <div v-if="lockedOut" class="pop-note">
-    {{ config.readOnly ? 'The model is managed by your administrator.' : 'The model is set in code and cannot be switched here.' }}
+    {{ config.readOnly ? t('The model is managed by your administrator.') : t('The model is set in code and cannot be switched here.') }}
   </div>
   <template v-else>
     <!-- Not before the catalog is known: whether there is a search box depends on it, and showing it first made it vanish again. -->
-    <input v-if="models !== null && searchable" ref="searchEl" v-model="query" class="pop-search" type="search" aria-label="Search models"
-           :placeholder="closed ? 'Search models' : 'Search models or type an id'" @keydown.enter.prevent="onEnter">
-    <div v-else class="pop-label">{{ models?.length === 1 ? 'Model' : 'Models' }}</div>
+    <input v-if="models !== null && searchable" ref="searchEl" v-model="query" class="pop-search" type="search" :aria-label="t('Search models')"
+           :placeholder="closed ? t('Search models') : t('Search models or type an id')" @keydown.enter.prevent="onEnter">
+    <div v-else class="pop-label">{{ models?.length === 1 ? t('Model') : t('Models') }}</div>
     <div ref="listEl" class="pop-scroll">
-      <div v-if="models === null" class="pop-note">Loading models…</div>
+      <div v-if="models === null" class="pop-note">{{ t('Loading models…') }}</div>
       <div v-else-if="only" class="pop-item pop-model pop-only">
         <span class="pop-name">{{ only.name }}</span><span v-if="only.description" class="pop-meta">{{ only.description }}</span>
       </div>
@@ -114,9 +115,9 @@ onMounted(async () => {
           <span class="pop-name">{{ closed ? m.name : m.id }}</span>
           <span v-if="closed ? m.description : m.name" class="pop-meta">{{ closed ? m.description : m.name }}</span>
         </button>
-        <button v-if="typed" type="button" class="pop-item" @click="choose(typed)">Use "{{ typed }}"</button>
+        <button v-if="typed" type="button" class="pop-item" @click="choose(typed)">{{ t('Use "{id}"', { id: typed }) }}</button>
         <div v-if="!hits.length && !typed" class="pop-note">
-          {{ supported ? 'No models match.' : 'This provider does not list its models. Type a model id and press Enter.' }}
+          {{ supported ? t('No models match.') : t('This provider does not list its models. Type a model id and press Enter.') }}
         </div>
       </template>
     </div>

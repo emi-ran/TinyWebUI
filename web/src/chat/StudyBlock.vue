@@ -4,6 +4,7 @@ import type { StudyBlock } from '../core/study.ts';
 import { renderInlineMath } from '../core/md.ts';
 import { useViewer } from '../stores/viewer.ts';
 import Icon from '../ui/Icon.vue';
+import { t } from '../i18n/i18n.ts';
 import { findStudyResult, studyQuizKey, writeStudyResult } from '../../../shared/study_results.ts';
 
 const props = withDefaults(defineProps<{
@@ -41,7 +42,7 @@ async function copy(text: string) {
 }
 const imageSrc = computed(() => props.block.type === 'svg' ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(props.block.text)}` : '');
 function openImage() {
-  if (props.block.type === 'svg') viewer.show([{ kind: 'image', name: props.block.title || 'Figure', src: imageSrc.value }]);
+  if (props.block.type === 'svg') viewer.show([{ kind: 'image', name: props.block.title || t('Figure'), src: imageSrc.value }]);
 }
 const quiz = computed(() => props.block.type === 'quiz' ? props.block.quiz : null);
 const quizKey = computed(() => quiz.value && props.identity ? studyQuizKey(props.identity, quiz.value) : '');
@@ -52,7 +53,7 @@ const sendError = ref(false);
 const announcement = ref('');
 const result = computed(() => quiz.value && quizKey.value ? findStudyResult(props.sentResults, props.queuedResults, quizKey.value, quiz.value) : null);
 watch(() => result.value?.status, (status) => {
-  if (status) announcement.value = status === 'queued' ? 'Results queued' : 'Results sent';
+  if (status) announcement.value = status === 'queued' ? t('Results queued') : t('Results sent');
 });
 // Parsing a growing answer creates new quiz objects even when this block did
 // not change. Only reload selections when the quiz's content actually does.
@@ -70,7 +71,14 @@ const score = computed(() => quiz.value?.questions.filter((q, i) => answers.valu
 function choose(i: number, option: number) {
   if (!props.interactive || answers.value[i] !== null || result.value) return;
   answers.value[i] = option;
-  announcement.value = `Question ${i + 1}: ${quiz.value?.questions[i].answer === option ? 'Correct' : 'Incorrect'}.${answered.value === quiz.value?.questions.length ? ` Score: ${score.value} of ${quiz.value.questions.length}.` : ''}`;
+  const correct = quiz.value?.questions[i].answer === option;
+  if (answered.value === quiz.value?.questions.length) {
+    announcement.value = correct
+      ? t('Question {n}: Correct. Score: {score} of {total}.', { n: i + 1, score: score.value, total: quiz.value.questions.length })
+      : t('Question {n}: Incorrect. Score: {score} of {total}.', { n: i + 1, score: score.value, total: quiz.value.questions.length });
+  } else {
+    announcement.value = correct ? t('Question {n}: Correct.', { n: i + 1 }) : t('Question {n}: Incorrect.', { n: i + 1 });
+  }
   try { if (quizKey.value) localStorage.setItem(storageKey.value, JSON.stringify(answers.value)); } catch { /* storage can be disabled */ }
 }
 async function submit() {
@@ -100,31 +108,31 @@ async function submit() {
       </StudyBlock>
     </li>
   </component>
-  <div v-else-if="block.type === 'pending'" class="study-pending" role="status">Preparing {{ block.kind }}…</div>
+  <div v-else-if="block.type === 'pending'" class="study-pending" role="status">{{ t('Preparing {kind}…', { kind: block.kind }) }}</div>
   <div v-else-if="block.type === 'code'" class="study-code">
-    <div class="study-head"><span>{{ block.lang || 'text' }}</span><button type="button" @click="copy(block.text)"><Transition name="study-copy" mode="out-in"><Icon :key="copied ? 'check' : 'copy'" :name="copied ? 'check' : 'copy'" /></Transition> {{ copied ? 'Copied' : 'Copy' }}</button></div>
-    <pre><code>{{ block.text }}</code></pre><div v-if="copyError" class="study-error" role="status">Could not copy. Select the text and copy it.</div>
+    <div class="study-head"><span>{{ block.lang || 'text' }}</span><button type="button" @click="copy(block.text)"><Transition name="study-copy" mode="out-in"><Icon :key="copied ? 'check' : 'copy'" :name="copied ? 'check' : 'copy'" /></Transition> {{ copied ? t('Copied') : t('Copy') }}</button></div>
+    <pre><code>{{ block.text }}</code></pre><div v-if="copyError" class="study-error" role="status">{{ t('Could not copy. Select the text and copy it.') }}</div>
   </div>
   <figure v-else-if="block.type === 'svg'" class="study-figure">
-    <div class="study-image"><img :src="imageSrc" :alt="block.title || 'Figure'" /></div>
-    <figcaption class="study-head"><span>{{ block.title || 'Figure' }}</span><button type="button" @click="openImage">Open</button></figcaption>
+    <div class="study-image"><img :src="imageSrc" :alt="block.title || t('Figure')" /></div>
+    <figcaption class="study-head"><span>{{ block.title || t('Figure') }}</span><button type="button" @click="openImage">{{ t('Open') }}</button></figcaption>
   </figure>
   <div v-else-if="block.type === 'cards'" class="study-cards">
     <article v-for="(card, i) in block.cards" :key="i" class="study-card"><h4><span>{{ card.label }}</span></h4><slot name="card-body" :html="renderInlineMath(card.body)">{{ card.body }}</slot></article>
   </div>
-  <section v-else-if="block.type === 'quiz' && quiz" class="study-quiz" :aria-label="quiz.title || 'Quiz'">
-    <header class="study-head"><strong><slot name="card-body" :html="renderInlineMath(quiz.title || 'Quiz')">{{ quiz.title || 'Quiz' }}</slot></strong><span>{{ answered }} of {{ quiz.questions.length }} answered</span></header>
+  <section v-else-if="block.type === 'quiz' && quiz" class="study-quiz" :aria-label="quiz.title || t('Quiz')">
+    <header class="study-head"><strong><slot name="card-body" :html="renderInlineMath(quiz.title || t('Quiz'))">{{ quiz.title || t('Quiz') }}</slot></strong><span>{{ t('{answered} of {total} answered', { answered, total: quiz.questions.length }) }}</span></header>
     <span class="visually-hidden" role="status">{{ announcement }}</span>
     <div v-for="(question, i) in quiz.questions" :key="i" class="study-question">
       <strong>{{ i + 1 }}. <slot name="card-body" :html="renderInlineMath(question.question)">{{ question.question }}</slot></strong>
       <div class="study-options">
         <button v-for="(option, j) in question.options" :key="j" type="button" class="study-option" :class="{ correct: answers[i] !== null && j === question.answer, chosen: answers[i] === j }" :aria-disabled="!interactive || answers[i] !== null ? 'true' : undefined" @click="choose(i, j)">
-          <span><slot name="card-body" :html="renderInlineMath(option)">{{ option }}</slot></span><span v-if="answers[i] !== null && (j === question.answer || j === answers[i])" class="study-option-status"><Icon :name="j === question.answer ? 'check' : 'x'" /> {{ j === question.answer ? (j === answers[i] ? 'Correct' : 'Correct answer') : 'Your answer' }}</span>
+          <span><slot name="card-body" :html="renderInlineMath(option)">{{ option }}</slot></span><span v-if="answers[i] !== null && (j === question.answer || j === answers[i])" class="study-option-status"><Icon :name="j === question.answer ? 'check' : 'x'" /> {{ j === question.answer ? (j === answers[i] ? t('Correct') : t('Correct answer')) : t('Your answer') }}</span>
         </button>
       </div>
       <div class="study-expand" :class="{ open: answers[i] !== null && !!question.explanation }"><div><p v-if="question.explanation"><slot name="card-body" :html="renderInlineMath(question.explanation)">{{ question.explanation }}</slot></p></div></div>
     </div>
-    <div class="study-expand" :class="{ open: answered === quiz.questions.length }"><div><div v-if="answered === quiz.questions.length" class="study-score"><strong>Score: {{ score }} of {{ quiz.questions.length }}</strong><button v-if="interactive" type="button" class="primary" :disabled="!!result || sending || !sendResult" @click="submit">{{ result ? (result.status === 'queued' ? 'Results queued' : 'Results sent') : sending ? 'Sending…' : (quiz.submitLabel || 'Send results') }}</button><span v-if="sendError" class="study-error">Could not send results.</span></div></div></div>
+    <div class="study-expand" :class="{ open: answered === quiz.questions.length }"><div><div v-if="answered === quiz.questions.length" class="study-score"><strong>{{ t('Score: {score} of {total}', { score, total: quiz.questions.length }) }}</strong><button v-if="interactive" type="button" class="primary" :disabled="!!result || sending || !sendResult" @click="submit">{{ result ? (result.status === 'queued' ? t('Results queued') : t('Results sent')) : sending ? t('Sending…') : (quiz.submitLabel || t('Send results')) }}</button><span v-if="sendError" class="study-error">{{ t('Could not send results.') }}</span></div></div></div>
   </section>
 </template>
 

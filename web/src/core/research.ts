@@ -2,6 +2,7 @@
  * Pure helpers for Deep Research: safe URL handling, formatting, labels,
  * citation preprocessing for Markdown, and plain-Markdown report export.
  */
+import { locale, t } from '../i18n/i18n.ts';
 import type {
   ResearchBadge,
   ResearchLimit,
@@ -25,41 +26,41 @@ export function isActiveStatus(status: ResearchStatus): boolean {
 }
 
 export const STATUS_LABEL: Record<ResearchStatus, string> = {
-  planning: 'Drafting plan',
-  awaiting_start: 'Plan ready',
-  reviewing: 'Reviewing evidence',
-  researching: 'Researching',
-  writing: 'Writing report',
-  checking: 'Checking citations',
-  correcting: 'Refining report',
-  completed: 'Completed',
-  stopped: 'Stopped',
-  interrupted: 'Interrupted',
-  failed: 'Failed'
+  planning: t('Drafting plan'),
+  awaiting_start: t('Plan ready'),
+  reviewing: t('Reviewing evidence'),
+  researching: t('Researching'),
+  writing: t('Writing report'),
+  checking: t('Checking citations'),
+  correcting: t('Refining report'),
+  completed: t('Completed'),
+  stopped: t('Stopped'),
+  interrupted: t('Interrupted'),
+  failed: t('Failed')
 };
 
 export const LIMIT_LABEL: Record<ResearchLimit, string> = {
-  time: 'Time limit reached',
-  searches: 'Search limit reached',
-  pages: 'Page limit reached',
-  tokens: 'Token budget reached',
-  no_new_evidence: 'Stopped after no new evidence was found'
+  time: t('Time limit reached'),
+  searches: t('Search limit reached'),
+  pages: t('Page limit reached'),
+  tokens: t('Token budget reached'),
+  no_new_evidence: t('Stopped after no new evidence was found')
 };
 
 export const BADGE_LABEL: Record<ResearchBadge, string> = {
-  primary: 'Primary source',
-  independent: 'Independently confirmed',
-  single_source: 'Single source',
-  abstract_only: 'Abstract only',
-  conflicting: 'Conflicting',
-  inference: 'Inference'
+  primary: t('Primary source'),
+  independent: t('Independently confirmed'),
+  single_source: t('Single source'),
+  abstract_only: t('Abstract only'),
+  conflicting: t('Conflicting'),
+  inference: t('Inference')
 };
 
 export type ProviderWarningCode = 'tinyfish_not_configured' | 'tavily_not_configured';
 
 const PROVIDER_WARNING_TEXT: Record<ProviderWarningCode, string> = {
-  tinyfish_not_configured: 'TinyFish search is not configured. Ask an administrator to add a TinyFish API key or switch search provider.',
-  tavily_not_configured: 'Tavily search is not configured. Ask an administrator to add a Tavily API key or switch search provider.'
+  tinyfish_not_configured: t('TinyFish search is not configured. Ask an administrator to add a TinyFish API key or switch search provider.'),
+  tavily_not_configured: t('Tavily search is not configured. Ask an administrator to add a Tavily API key or switch search provider.')
 };
 
 export function formatProgressDetail(detail: string | undefined): string {
@@ -109,20 +110,20 @@ export function formatDuration(ms: number): string {
   if (mins >= 60) {
     const hours = Math.floor(mins / 60);
     const remMins = mins % 60;
-    return `${hours}h ${remMins}m`;
+    return t('{hours}h {mins}m', { hours, mins: remMins });
   }
-  return mins > 0 ? `${mins}m ${String(secs).padStart(2, '0')}s` : `${secs}s`;
+  return mins > 0 ? t('{mins}m {secs}s', { mins, secs: String(secs).padStart(2, '0') }) : t('{secs}s', { secs });
 }
 
 export function formatMinutes(ms: number): string {
   const mins = Math.round(ms / 60_000);
-  return mins === 1 ? '1 min' : `${mins} min`;
+  return t('{mins} min', { mins });
 }
 
 export function formatTime(ts: number): string {
   if (!ts) return '';
   try {
-    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return new Date(ts).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   } catch {
     return '';
   }

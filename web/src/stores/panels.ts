@@ -8,6 +8,7 @@
 import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
 import { FEATURE } from '../../../shared/features.ts';
+import { t } from '../i18n/i18n.ts';
 import { useUi } from './ui.ts';
 import { useSession } from './session.ts';
 
@@ -39,23 +40,23 @@ export type SettingsSection = { panel: PanelName, label: string, icon: string, g
 
 /** The settings dialog's sections, in rail order: what is yours, then what runs the place. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  { panel: PANEL.ACCOUNT, label: 'Account', icon: 'account', group: 'you',
+  { panel: PANEL.ACCOUNT, label: t('Account'), icon: 'account', group: 'you',
     visible: (s) => Boolean(s.me.customize?.includes('instructions') || s.me.hasPassword) },
-  { panel: PANEL.APPEARANCE, label: 'Appearance', icon: 'appearance', group: 'you', visible: (s) => s.settingsVisible },
-  { panel: PANEL.AUTOMATIONS, label: 'Automations', icon: 'automations', group: 'you', visible: (s) => s.can(FEATURE.AUTOMATIONS) },
-  { panel: PANEL.STATISTICS, label: 'Usage', icon: 'statistics', group: 'you', visible: (s) => s.can(FEATURE.STATISTICS) },
-  { panel: PANEL.MEMORY, label: 'Memory', icon: 'data', group: 'you', visible: (s) => s.can(FEATURE.MEMORY) },
-  { panel: PANEL.DATA, label: 'Data', icon: 'data', group: 'you', visible: (s) => s.can(FEATURE.CHAT) },
-  { panel: PANEL.MODELS, label: 'Models', icon: 'models', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
-  { panel: PANEL.MODEL_DEFAULTS, label: 'Model defaults', icon: 'defaults', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
-  { panel: PANEL.CHAT, label: 'Chat behaviour', icon: 'chat', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
+  { panel: PANEL.APPEARANCE, label: t('Appearance'), icon: 'appearance', group: 'you', visible: (s) => s.settingsVisible },
+  { panel: PANEL.AUTOMATIONS, label: t('Automations'), icon: 'automations', group: 'you', visible: (s) => s.can(FEATURE.AUTOMATIONS) },
+  { panel: PANEL.STATISTICS, label: t('Usage'), icon: 'statistics', group: 'you', visible: (s) => s.can(FEATURE.STATISTICS) },
+  { panel: PANEL.MEMORY, label: t('Memory'), icon: 'data', group: 'you', visible: (s) => s.can(FEATURE.MEMORY) },
+  { panel: PANEL.DATA, label: t('Data'), icon: 'data', group: 'you', visible: (s) => s.can(FEATURE.CHAT) },
+  { panel: PANEL.MODELS, label: t('Models'), icon: 'models', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
+  { panel: PANEL.MODEL_DEFAULTS, label: t('Model defaults'), icon: 'defaults', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
+  { panel: PANEL.CHAT, label: t('Chat behaviour'), icon: 'chat', group: 'workspace', visible: (s) => s.can(FEATURE.SETTINGS) },
   { panel: PANEL.RESEARCH, label: 'Deep Research', icon: 'research', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
-  { panel: PANEL.EMBEDDINGS, label: 'Embeddings', icon: 'defaults', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
-  { panel: PANEL.STORAGE, label: 'Storage', icon: 'files', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
-  { panel: PANEL.DOCUMENTS, label: 'Documents', icon: 'files', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
-  { panel: PANEL.ADMIN, label: 'People & roles', icon: 'admin', group: 'workspace', visible: (s) => s.can(FEATURE.ADMIN) }
+  { panel: PANEL.EMBEDDINGS, label: t('Embeddings'), icon: 'defaults', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
+  { panel: PANEL.STORAGE, label: t('Storage'), icon: 'files', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
+  { panel: PANEL.DOCUMENTS, label: t('Documents'), icon: 'files', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
+  { panel: PANEL.ADMIN, label: t('People & roles'), icon: 'admin', group: 'workspace', visible: (s) => s.can(FEATURE.ADMIN) }
 ];
-const GROUP_TITLES: Record<SettingsGroup, string> = { you: 'You', workspace: 'Workspace' };
+const GROUP_TITLES: Record<SettingsGroup, string> = { you: t('You'), workspace: t('Workspace') };
 const IN_SETTINGS = new Set<PanelName>(SETTINGS_SECTIONS.map((s) => s.panel));
 export const inSettings = (name: PanelName | null) => name !== null && IN_SETTINGS.has(name);
 

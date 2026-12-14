@@ -97,9 +97,9 @@ public final class MainActivity extends Activity {
 
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (!request.isForMainFrame() || isFinishing() || isDestroyed()) return;
-                new AlertDialog.Builder(MainActivity.this).setMessage("Peyk’e bağlanılamadı.")
-                    .setPositiveButton("Tekrar dene", (dialog, which) -> view.loadUrl(PeykView.ORIGIN.toString()))
-                    .setNegativeButton("Kapat", (dialog, which) -> finish()).show();
+                new AlertDialog.Builder(MainActivity.this).setMessage(getString(R.string.error_connect))
+                    .setPositiveButton(getString(R.string.action_retry), (dialog, which) -> view.loadUrl(PeykView.ORIGIN.toString()))
+                    .setNegativeButton(getString(R.string.action_close), (dialog, which) -> finish()).show();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {

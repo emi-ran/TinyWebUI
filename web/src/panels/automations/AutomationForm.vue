@@ -5,6 +5,7 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { api } from '../../core/api.ts';
+import { t } from '../../i18n/i18n.ts';
 import { useChats } from '../../stores/chats.ts';
 import { DAYS, WEEK, buildCron, parseCron } from './cron.ts';
 import type { AutomationView } from '../../../../shared/api.ts';
@@ -83,7 +84,7 @@ async function submit() {
 }
 
 async function remove() {
-  if (!props.existing || !confirm(`Delete “${props.existing.name}”? This can't be undone.`)) return;
+  if (!props.existing || !confirm(t("Delete “{name}”? This can't be undone.", { name: props.existing.name }))) return;
   try { await api.del(`/api/automations/${encodeURIComponent(props.existing.id)}`); } catch (err) { error.value = err.message; return; }
   emit('done');
 }
@@ -99,43 +100,43 @@ onMounted(() => { nextTick(autosize); if (!props.existing) nameEl.value?.focus()
 <template>
   <form class="automation-editor" @submit.prevent="submit" @keydown="onKey">
     <div class="automation-row">
-      <label class="automation-field"><span class="automation-label">Name</span>
-        <input ref="nameEl" v-model="name" required maxlength="120" placeholder="e.g. Morning news digest"></label>
-      <label class="automation-field"><span class="automation-label">Post results to</span>
+      <label class="automation-field"><span class="automation-label">{{ t('Name') }}</span>
+        <input ref="nameEl" v-model="name" required maxlength="120" :placeholder="t('e.g. Morning news digest')"></label>
+      <label class="automation-field"><span class="automation-label">{{ t('Post results to') }}</span>
         <select v-model="chatId" required>
           <option v-for="c in chats" :key="c.id" :value="c.id">{{ c.title || c.id }}</option>
           <!-- The server creates a fresh chat, named here. -->
-          <option :value="NEW_CHAT">+ New chat…</option>
+          <option :value="NEW_CHAT">{{ t('+ New chat…') }}</option>
         </select></label>
-      <label v-if="chatId === NEW_CHAT" class="automation-field"><span class="automation-label">New chat name</span>
-        <input v-model="newChatName" maxlength="120" placeholder="Name for the new chat" required></label>
+      <label v-if="chatId === NEW_CHAT" class="automation-field"><span class="automation-label">{{ t('New chat name') }}</span>
+        <input v-model="newChatName" maxlength="120" :placeholder="t('Name for the new chat')" required></label>
     </div>
     <div class="automation-row">
-      <label class="automation-field"><span class="automation-label">Repeats</span>
+      <label class="automation-field"><span class="automation-label">{{ t('Repeats') }}</span>
         <select v-model="preset">
-          <option value="hourly">Every hour</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option>
-          <option value="weekly">Once a week</option><option value="monthly">Once a month</option><option value="custom">Custom (cron)</option>
+          <option value="hourly">{{ t('Every hour') }}</option><option value="daily">{{ t('Every day') }}</option><option value="weekdays">{{ t('Weekdays') }}</option>
+          <option value="weekly">{{ t('Once a week') }}</option><option value="monthly">{{ t('Once a month') }}</option><option value="custom">{{ t('Custom (cron)') }}</option>
         </select></label>
-      <label v-if="showTime" class="automation-field"><span class="automation-label">At</span><input v-model="time" type="time"></label>
-      <label v-if="preset === 'hourly'" class="automation-field"><span class="automation-label">Minute</span><input v-model.number="minute" type="number" min="0" max="59"></label>
-      <label v-if="preset === 'weekly'" class="automation-field"><span class="automation-label">On</span>
+      <label v-if="showTime" class="automation-field"><span class="automation-label">{{ t('At') }}</span><input v-model="time" type="time"></label>
+      <label v-if="preset === 'hourly'" class="automation-field"><span class="automation-label">{{ t('Minute') }}</span><input v-model.number="minute" type="number" min="0" max="59"></label>
+      <label v-if="preset === 'weekly'" class="automation-field"><span class="automation-label">{{ t('On') }}</span>
         <select v-model.number="day"><option v-for="d in WEEK" :key="d" :value="d">{{ DAYS[d] }}</option></select></label>
-      <label v-if="preset === 'monthly'" class="automation-field"><span class="automation-label">Day</span><input v-model.number="dom" type="number" min="1" max="28"></label>
-      <label v-if="preset === 'custom'" class="automation-field"><span class="automation-label">Cron</span>
+      <label v-if="preset === 'monthly'" class="automation-field"><span class="automation-label">{{ t('Day') }}</span><input v-model.number="dom" type="number" min="1" max="28"></label>
+      <label v-if="preset === 'custom'" class="automation-field"><span class="automation-label">{{ t('Cron') }}</span>
         <input v-model="cron" class="mono" required spellcheck="false" placeholder="0 9 * * 1-5"></label>
-      <label class="automation-field"><span class="automation-label">Timezone</span>
+      <label class="automation-field"><span class="automation-label">{{ t('Timezone') }}</span>
         <input v-model="zone" required spellcheck="false" list="automation-zones"></label>
       <datalist id="automation-zones"><option v-for="z in ZONES" :key="z" :value="z" /></datalist>
     </div>
-    <label class="automation-field"><span class="automation-label">Instructions</span>
-      <textarea ref="promptEl" v-model="prompt" required maxlength="12000" placeholder="What should the assistant do each time this runs?" /></label>
+    <label class="automation-field"><span class="automation-label">{{ t('Instructions') }}</span>
+      <textarea ref="promptEl" v-model="prompt" required maxlength="12000" :placeholder="t('What should the assistant do each time this runs?')" /></label>
     <div v-if="error" class="automation-error" role="alert">{{ error }}</div>
     <div class="automation-actions">
-      <button v-if="existing" type="button" class="danger" @click="remove">Delete</button>
-      <label class="automation-enabled-row"><input v-model="enabled" type="checkbox"> Enabled</label>
+      <button v-if="existing" type="button" class="danger" @click="remove">{{ t('Delete') }}</button>
+      <label class="automation-enabled-row"><input v-model="enabled" type="checkbox"> {{ t('Enabled') }}</label>
       <span class="grow" />
-      <button type="button" @click="emit('cancel')">Cancel</button>
-      <button type="submit" class="primary" :disabled="saving">{{ existing ? 'Save' : 'Create' }}</button>
+      <button type="button" @click="emit('cancel')">{{ t('Cancel') }}</button>
+      <button type="submit" class="primary" :disabled="saving">{{ existing ? t('Save') : t('Create') }}</button>
     </div>
   </form>
 </template>

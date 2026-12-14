@@ -1,4 +1,5 @@
 ﻿import type { FilePageInfo } from '../../../shared/api.ts';
+import { t } from '../i18n/i18n.ts';
 
 /** Existing page metadata is enough to decide which page must be sent again. */
 export function missingPages(count: number, pages: FilePageInfo[]): number[] {
@@ -15,7 +16,7 @@ export function needsPageImage(text: string): boolean {
 }
 
 export function fitImage(width: number, height: number, max = 2048): { width: number, height: number } {
-  if (!(width > 0 && height > 0)) throw new Error('Image has invalid dimensions.');
+  if (!(width > 0 && height > 0)) throw new Error(t('Image has invalid dimensions.'));
   const scale = Math.min(1, max / Math.max(width, height));
   return { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
 }
@@ -57,5 +58,5 @@ export async function downloadBytes(load: () => Promise<Response>, wait: (ms: nu
     } else await res.body?.cancel().catch(() => {});
     if (attempt < DOWNLOAD_ATTEMPTS) await wait(300 * attempt);
   }
-  throw new Error(DOWNLOAD_FAILED);
+  throw new Error(t(DOWNLOAD_FAILED));
 }

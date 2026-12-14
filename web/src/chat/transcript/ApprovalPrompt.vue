@@ -8,6 +8,7 @@
 import { ref } from 'vue';
 import type { Approval, ToolStep } from '../../model/turn_model.ts';
 import { useChat } from '../../stores/chat.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ pending: Approval, step?: ToolStep }>();
 const chat = useChat();
@@ -24,19 +25,19 @@ const short = (name: string) => name.replace(/^[^_]+__/, '');
 </script>
 
 <template>
-  <div class="prompt-card approval" role="group" :aria-label="`Approve ${short(pending.name)}`">
+  <div class="prompt-card approval" role="group" :aria-label="t('Approve {name}', { name: short(pending.name) })">
     <div class="prompt-head">
-      <span class="prompt-kicker">Needs your approval</span>
-      <span class="prompt-title"><code>{{ short(pending.name) }}</code> wants to run</span>
+      <span class="prompt-kicker">{{ t('Needs your approval') }}</span>
+      <span class="prompt-title"><code>{{ short(pending.name) }}</code> {{ t('wants to run') }}</span>
     </div>
     <details v-if="step" class="prompt-args">
-      <summary>{{ step.arg || 'arguments' }}</summary>
+      <summary>{{ step.arg || t('arguments') }}</summary>
       <pre>{{ step.args }}</pre>
     </details>
     <div class="prompt-actions">
-      <button type="button" class="primary" :disabled="locked" @click="decide('allow')">Allow</button>
-      <button type="button" :disabled="locked" @click="decide('always')">Always allow this tool</button>
-      <button type="button" class="quiet" :disabled="locked" @click="decide('deny')">Deny</button>
+      <button type="button" class="primary" :disabled="locked" @click="decide('allow')">{{ t('Allow') }}</button>
+      <button type="button" :disabled="locked" @click="decide('always')">{{ t('Always allow this tool') }}</button>
+      <button type="button" class="quiet" :disabled="locked" @click="decide('deny')">{{ t('Deny') }}</button>
     </div>
   </div>
 </template>

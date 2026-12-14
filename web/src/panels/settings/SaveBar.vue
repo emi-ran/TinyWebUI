@@ -6,15 +6,16 @@
  * draft pages too.
  */
 import { useSettingsDraft } from './draft_store.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const store = useSettingsDraft();
 </script>
 
 <template>
   <div v-if="store.dirty && !store.saveDisabled" class="save-bar">
-    <span class="save-bar-text">Unsaved changes</span>
+    <span class="save-bar-text">{{ t('Unsaved changes') }}</span>
     <span v-if="store.saveMsg" class="save-bar-err" role="alert">{{ store.saveMsg }}</span>
-    <button type="button" @click="store.reset()">Discard</button>
-    <button type="button" class="primary" @click="store.save()">Save changes</button>
+    <button type="button" @click="store.reset()">{{ t('Discard') }}</button>
+    <button type="button" class="primary" @click="store.save()">{{ t('Save changes') }}</button>
   </div>
 </template>

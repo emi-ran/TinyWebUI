@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_answers">Yanıtlar</string>
+    <string name="error_connect">Peyk’e bağlanılamadı.</string>
+    <string name="action_retry">Tekrar dene</string>
+    <string name="action_close">Kapat</string>
+    <string name="toast_tap_message_box">Önce mesaj kutusuna dokun.</string>
+    <string name="toast_image_unreadable">Görsel okunamadı. En fazla 12 MB PNG, JPEG, WebP veya GIF seç.</string>
+</resources>

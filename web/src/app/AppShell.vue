@@ -4,6 +4,7 @@
  * settings dialog, and the file viewer over everything. The only wiring: stores do nothing until this starts them.
  */
 import { nextTick, onBeforeUnmount, onMounted, watch, watchEffect } from 'vue';
+import { t } from '../i18n/i18n.ts';
 import { FEATURE } from '../../../shared/features.ts';
 import { useSession } from '../stores/session.ts';
 import { useConfig } from '../stores/config.ts';
@@ -104,7 +105,7 @@ onBeforeUnmount(() => { stopNotifications?.(); readAloud.stop();document.removeE
       <!-- The way back to the sidebar, and so out of every panel: on a phone it
            opens the drawer; on a desktop it shows only while the sidebar is
            collapsed, since the open sidebar carries its own toggle. -->
-      <button v-show="ui.narrow || ui.collapsed" id="menu" class="icon-btn" type="button" aria-label="Show sidebar" title="Show sidebar" aria-controls="side"
+      <button v-show="ui.narrow || ui.collapsed" id="menu" class="icon-btn" type="button" :aria-label="t('Show sidebar')" :title="t('Show sidebar')" aria-controls="side"
               :aria-expanded="ui.narrow ? ui.drawerOpen : !ui.collapsed" @click="onMenu">
         <Icon name="sidebar" />
       </button>

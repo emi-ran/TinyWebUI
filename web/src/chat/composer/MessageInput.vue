@@ -6,6 +6,7 @@
  */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useChat } from '../../stores/chat.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const chat = useChat();
 const model = defineModel<string>({ required: true });
@@ -47,7 +48,7 @@ function imageFiles(data: DataTransfer | null): File[] {
 }
 
 function failed() {
-  if (el.value) chat.addError('Could not read the pasted image. Try copying the picture again.');
+  if (el.value) chat.addError(t('Could not read the pasted image. Try copying the picture again.'));
 }
 
 // Local object URLs are allowed as images, not network requests, by the page CSP.

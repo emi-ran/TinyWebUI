@@ -2,13 +2,14 @@
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { FilePagesReply } from '../../../shared/api.ts';
 import { api } from './api.ts';
+import { t } from '../i18n/i18n.ts';
 import { downloadBytes, fitImage, missingPages, needsPageImage } from './file_processing_logic.ts';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
 async function sendImage(url: string, image: Blob, signal: AbortSignal) {
   const res = await fetch(url, { method: 'PUT', headers: { 'content-type': image.type }, body: image, signal });
-  if (!res.ok) { const body = await res.json().catch(() => ({})); throw new Error(body.error || `Status ${res.status}`); }
+  if (!res.ok) { const body = await res.json().catch(() => ({})); throw new Error(body.error ? t(String(body.error)) : t('Status {status}', { status: res.status })); }
 }
 function canvasBlob(canvas: HTMLCanvasElement, mime: string): Promise<Blob | null> {
   return new Promise(resolve => canvas.toBlob(resolve, mime, 0.85));
@@ -26,7 +27,7 @@ export async function extractPdf(id: string, maxPages: number, signal: AbortSign
   signal.addEventListener('abort', abort, { once: true });
   try {
     const pdf = await task.promise;
-    if (pdf.numPages > maxPages) throw new Error(`PDF has ${pdf.numPages} pages; the limit is ${maxPages}.`);
+    if (pdf.numPages > maxPages) throw new Error(t('PDF has {pages} pages; the limit is {limit}.', { pages: pdf.numPages, limit: maxPages }));
     const missing = missingPages(pdf.numPages, state.pages);
     let done = pdf.numPages - missing.length;
     progress(done, pdf.numPages);
@@ -48,7 +49,7 @@ export async function extractPdf(id: string, maxPages: number, signal: AbortSign
             await page.render({ canvas, viewport }).promise;
             let blob = await canvasBlob(canvas, 'image/webp');
             if (!blob || blob.type !== 'image/webp') blob = await canvasBlob(canvas, 'image/jpeg');
-            if (!blob || blob.type !== 'image/jpeg' && blob.type !== 'image/webp') throw new Error('Could not encode the PDF page image.');
+            if (!blob || blob.type !== 'image/jpeg' && blob.type !== 'image/webp') throw new Error(t('Could not encode the PDF page image.'));
             await sendImage(`${root}/pages/${number}/image`, blob, signal);
           } finally { canvas.width = 0; canvas.height = 0; }
         }

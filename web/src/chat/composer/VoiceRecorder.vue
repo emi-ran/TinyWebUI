@@ -7,6 +7,7 @@ import { useConfig } from '../../stores/config.ts';
 import { useSession } from '../../stores/session.ts';
 import Icon from '../../ui/Icon.vue';
 import VoiceWaveform from './VoiceWaveform.vue';
+import { t } from '../../i18n/i18n.ts';
 
 /**
  * The mic and its recording row. In the composer (no `edit`) a transcript is
@@ -65,7 +66,7 @@ async function start() {
   error.value = '';
   state.value = 'starting';
   try {
-    if (!window.isSecureContext) throw new Error('Microphone access requires HTTPS or localhost.');
+    if (!window.isSecureContext) throw new Error(t('Microphone access requires HTTPS or localhost.'));
     const acquired = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (id !== generation) { acquired.getTracks().forEach((track) => track.stop()); return; }
     stream = acquired;
@@ -81,13 +82,13 @@ async function start() {
       bytes += event.data.size;
       if (bytes >= maxBytes && current.state !== 'inactive') current.stop();
     };
-    current.onerror = () => { if (id === generation) { cancel(); error.value = 'Recording failed. Please try again.'; } };
+    current.onerror = () => { if (id === generation) { cancel(); error.value = t('Recording failed. Please try again.'); } };
     current.onstop = () => {
       if (id !== generation) return;
       stopTracks();
       recording = new Blob(chunks, { type: current.mimeType.split(';')[0] });
       chunks = [];
-      if (recording.size > 25 * 1024 * 1024) { cancel(); error.value = 'Recording is too large. Please record a shorter message.'; return; }
+      if (recording.size > 25 * 1024 * 1024) { cancel(); error.value = t('Recording is too large. Please record a shorter message.'); return; }
       state.value = 'ready';
     };
     current.start(1000);
@@ -102,7 +103,7 @@ async function start() {
     if (id !== generation) return;
     cancel();
     const name = err instanceof Error ? err.name : '';
-    error.value = name === 'NotAllowedError' ? 'Microphone permission was denied.' : name === 'NotFoundError' ? 'No microphone was found.' : err instanceof Error ? err.message : 'Could not start the microphone.';
+    error.value = name === 'NotAllowedError' ? t('Microphone permission was denied.') : name === 'NotFoundError' ? t('No microphone was found.') : err instanceof Error ? err.message : t('Could not start the microphone.');
   }
 }
 async function submit() {
@@ -120,9 +121,9 @@ async function submit() {
   try {
     const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': recording.type }, body: recording, signal: controller.signal });
     const out: unknown = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error('Transcription failed. Retry or discard the recording.');
+    if (!res.ok) throw new Error(t('Transcription failed. Retry or discard the recording.'));
     const text = typeof out === 'object' && out !== null && 'text' in out && typeof out.text === 'string' ? out.text.trim() : '';
-    if (!text) throw new Error('No speech was recognised. Retry or discard the recording.');
+    if (!text) throw new Error(t('No speech was recognised. Retry or discard the recording.'));
     if (id !== generation) return;
     if (props.edit || props.delegated) {
       // The edit box appends the text and resubmits; cancel() first so the mic is closed.
@@ -136,7 +137,7 @@ async function submit() {
   } catch (err) {
     if (id !== generation) return;
     state.value = 'ready';
-    error.value = err instanceof Error ? err.message : 'Transcription failed. Retry or discard the recording.';
+    error.value = err instanceof Error ? err.message : t('Transcription failed. Retry or discard the recording.');
   } finally { if (id === generation) { controller = null; submitting = false; } }
 }
 function onKey(event: KeyboardEvent) { if (event.key === 'Escape' && active.value) { event.preventDefault(); cancel(); } }
@@ -151,14 +152,14 @@ defineExpose({ active, state, submit });
   <Transition name="voice-row">
   <div v-if="active || error" class="voice-status" role="status" aria-live="polite">
     <span v-if="active" class="voice-dot" aria-hidden="true" />
-    <span v-if="state === 'starting'">Opening microphone…</span>
-    <span v-else-if="state === 'recording'">Recording <span aria-hidden="true">{{ elapsed }}</span></span>
-    <span v-else-if="state === 'ready'">Recording ready · {{ elapsed }}</span>
-    <span v-else-if="state === 'transcribing'">Transcribing…</span>
+    <span v-if="state === 'starting'">{{ t('Opening microphone…') }}</span>
+    <span v-else-if="state === 'recording'">{{ t('Recording') }} <span aria-hidden="true">{{ elapsed }}</span></span>
+    <span v-else-if="state === 'ready'">{{ t('Recording ready · {elapsed}', { elapsed }) }}</span>
+    <span v-else-if="state === 'transcribing'">{{ t('Transcribing…') }}</span>
     <VoiceWaveform v-if="state === 'recording'" :stream="live" />
     <span v-if="error" class="voice-error">{{ error }}</span>
-    <button v-if="active" type="button" class="icon-btn voice-cancel" aria-label="Discard recording" title="Discard recording" @click="cancel"><Icon name="x" /></button>
+    <button v-if="active" type="button" class="icon-btn voice-cancel" :aria-label="t('Discard recording')" :title="t('Discard recording')" @click="cancel"><Icon name="x" /></button>
   </div>
   </Transition>
-  <button v-if="offered" type="button" class="icon-btn voice-mic" aria-label="Record voice message" title="Record voice message" @click="start"><Icon name="mic" /></button>
+  <button v-if="offered" type="button" class="icon-btn voice-mic" :aria-label="t('Record voice message')" :title="t('Record voice message')" @click="start"><Icon name="mic" /></button>
 </template>

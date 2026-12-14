@@ -18,6 +18,7 @@ import AttachmentTray from '../composer/AttachmentTray.vue';
 import VoiceRecorder from '../composer/VoiceRecorder.vue';
 import { preserveStudyMarker, stripStudyMarker } from '../../../../shared/study_results.ts';
 import { DOCUMENT_ONLY, IMAGE_ONLY, isAttachmentOnly } from '../../../../shared/attachment_only.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ item: UserItem }>();
 const chat = useChat();
@@ -48,7 +49,7 @@ const viewer = useViewer();
 function view(kind: 'doc' | 'image', i: number) {
   const list: ViewItem[] = [
     ...props.item.docs.map((d): ViewItem => ({ kind: 'document', name: d.filename, id: d.id })),
-    ...props.item.images.map((img, j): ViewItem => ({ kind: 'image', name: img.filename || `image ${j + 1}`, src: src(img), edit: {} }))
+    ...props.item.images.map((img, j): ViewItem => ({ kind: 'image', name: img.filename || t('image {n}', { n: j + 1 }), src: src(img), edit: {} }))
   ];
   viewer.show(list, kind === 'doc' ? i : props.item.docs.length + i);
 }
@@ -122,32 +123,32 @@ function onKey(e: KeyboardEvent) {
     <div v-if="!editing && written" class="body">{{ written }}</div>
     <div v-if="!editing && item.docs.length" class="msg-attachments">
       <button v-for="(d, i) in item.docs" :key="d.id" type="button" class="attachment-chip" :class="{ uploading: isUploading(d) }"
-              :disabled="isUploading(d)" :title="isUploading(d) ? `Uploading ${d.filename}…` : `Open ${d.filename}`" @click="view('doc', i)">
+              :disabled="isUploading(d)" :title="isUploading(d) ? t('Uploading {name}…', { name: d.filename }) : t('Open {name}', { name: d.filename })" @click="view('doc', i)">
         <span v-if="isUploading(d)" class="chip-spinner" aria-hidden="true" /><Icon v-else name="doc" size=".9rem" />{{ d.filename }}
-        <span v-if="isUploading(d)" class="visually-hidden">(uploading)</span>
+        <span v-if="isUploading(d)" class="visually-hidden">{{ t('(uploading)') }}</span>
       </button>
     </div>
     <div v-if="!editing && item.images.length" class="msg-images">
-      <button v-for="(img, i) in item.images" :key="i" type="button" class="msg-image-btn" :title="`Open ${img.filename || 'image'}`" @click="view('image', i)">
-        <img class="msg-image-thumb" :src="src(img)" :alt="img.filename || 'attached image'">
+      <button v-for="(img, i) in item.images" :key="i" type="button" class="msg-image-btn" :title="t('Open {name}', { name: img.filename || t('image') })" @click="view('image', i)">
+        <img class="msg-image-thumb" :src="src(img)" :alt="img.filename || t('attached image')">
       </button>
     </div>
     <form v-if="editing" class="composer composer-inline" :class="{ 'voice-live': voice?.active }" @submit.prevent="voice?.active ? voice.submit() : save()" @dragover.prevent @dragenter.prevent
           @drop.prevent="bar?.stageAll($event.dataTransfer?.files)">
       <div v-if="item.docs.length || item.images.length" class="edit-artifacts">
         <button v-for="d in item.docs" :key="d.id" type="button" class="attachment-chip removable" :class="{ removed: !keptDocs.has(d.id) }"
-                title="Click to drop this document from the resubmitted message" @click="toggle(keptDocs, d.id)">{{ d.filename }}</button>
+                :title="t('Click to drop this document from the resubmitted message')" @click="toggle(keptDocs, d.id)">{{ d.filename }}</button>
         <button v-for="(img, i) in item.images" :key="i" type="button" class="attachment-chip attachment-chip-image removable"
-                :class="{ removed: !keptImages.has(i) }" title="Click to drop this image from the resubmitted message" @click="toggle(keptImages, i)">
-          <img class="attachment-thumb" :src="src(img)" :alt="img.filename || 'attached image'">
+                :class="{ removed: !keptImages.has(i) }" :title="t('Click to drop this image from the resubmitted message')" @click="toggle(keptImages, i)">
+          <img class="attachment-thumb" :src="src(img)" :alt="img.filename || t('attached image')">
         </button>
       </div>
       <AttachmentTray lane="edit" />
-      <MessageInput ref="area" v-model="text" class="composer-input" :rows="rows" aria-label="Edit question" @keydown="onKey" @paste="bar?.onPaste($event)" @files="bar?.stageAll($event)" />
+      <MessageInput ref="area" v-model="text" class="composer-input" :rows="rows" :aria-label="t('Edit question')" @keydown="onKey" @paste="bar?.onPaste($event)" @files="bar?.stageAll($event)" />
       <ComposerBar ref="bar" lane="edit">
         <VoiceRecorder ref="voice" edit @transcript="onDictated" />
-        <button type="button" class="edit-cancel" @click="cancel">Cancel</button>
-        <button type="submit" class="primary composer-send" aria-label="Resubmit" :title="voice?.active ? 'Transcribe and resubmit' : 'Resubmit (Enter)'"
+        <button type="button" class="edit-cancel" @click="cancel">{{ t('Cancel') }}</button>
+        <button type="submit" class="primary composer-send" :aria-label="t('Resubmit')" :title="voice?.active ? t('Transcribe and resubmit') : t('Resubmit (Enter)')"
                 :disabled="(!voice?.active && !text.trim() && !keepsFiles) || voice?.state === 'starting' || voice?.state === 'transcribing'">
           <Icon name="send" />
         </button>
@@ -155,15 +156,15 @@ function onKey(e: KeyboardEvent) {
     </form>
     <!-- One that has not been saved yet (the one being sent right now) gets no controls. -->
     <div v-if="item.seq != null && !editing" class="msg-tools">
-      <button v-if="written" type="button" class="icon-btn" :title="copied ? 'Copied' : 'Copy question'" aria-label="Copy question" @click="copy">
+      <button v-if="written" type="button" class="icon-btn" :title="copied ? t('Copied') : t('Copy question')" :aria-label="t('Copy question')" @click="copy">
         <Icon :name="copied ? 'check' : 'copy'" size="1rem" /></button>
-      <button type="button" class="icon-btn" title="Edit: rewrite this question and answer it again" aria-label="Edit question"
+      <button type="button" class="icon-btn" :title="t('Edit: rewrite this question and answer it again')" :aria-label="t('Edit question')"
               :disabled="chat.busy" @click="beginEdit"><Icon name="edit" size="1rem" /></button>
-      <button type="button" class="icon-btn" title="Retry: answer this question again from scratch" aria-label="Retry question"
+      <button type="button" class="icon-btn" :title="t('Retry: answer this question again from scratch')" :aria-label="t('Retry question')"
               :disabled="chat.busy" @click="retry"><Icon name="retry" size="1rem" /></button>
-      <button type="button" class="icon-btn" title="Fork: a new chat from here, listed under this one" aria-label="Fork from this question"
+      <button type="button" class="icon-btn" :title="t('Fork: a new chat from here, listed under this one')" :aria-label="t('Fork from this question')"
               :disabled="chat.busy" @click="fork"><Icon name="fork" size="1rem" /></button>
-      <button type="button" class="icon-btn" title="Delete this question and everything after it" aria-label="Delete question"
+      <button type="button" class="icon-btn" :title="t('Delete this question and everything after it')" :aria-label="t('Delete question')"
               :disabled="chat.busy" @click="remove"><Icon name="trash" size="1rem" /></button>
     </div>
   </div>

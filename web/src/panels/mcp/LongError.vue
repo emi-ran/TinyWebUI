@@ -5,6 +5,7 @@
  * a tap away, so one failed server does not push every card below off screen.
  */
 import { computed, ref } from 'vue';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ text: string, mono?: boolean }>();
 // About two lines on a phone.
@@ -14,7 +15,7 @@ const open = ref(false);
 
 <template>
   <details v-if="long" class="long-err" :class="{ mono }" @toggle="open = ($event.target as HTMLDetailsElement).open">
-    <summary><span class="long-err-text">{{ text }}</span><span class="long-err-more">{{ open ? 'Hide details' : 'Show details' }}</span></summary>
+    <summary><span class="long-err-text">{{ text }}</span><span class="long-err-more">{{ open ? t('Hide details') : t('Show details') }}</span></summary>
   </details>
   <div v-else class="long-err" :class="{ mono }"><span class="long-err-text">{{ text }}</span></div>
 </template>

@@ -7,6 +7,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { api } from '../../core/api.ts';
+import { t } from '../../i18n/i18n.ts';
 import { useChat } from '../../stores/chat.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
@@ -33,10 +34,10 @@ const content = ref<HTMLElement>();
 
 const title = computed(() => {
   const e = editing.value;
-  if (view.value === 'endpoint') return 'Default connection';
-  if (view.value === 'connector' && e) return e.label || e.id || 'New connection';
-  if (view.value === 'model' && e) return e.label || e.id || 'New model';
-  return 'Models';
+  if (view.value === 'endpoint') return t('Default connection');
+  if (view.value === 'connector' && e) return e.label || e.id || t('New connection');
+  if (view.value === 'model' && e) return e.label || e.id || t('New model');
+  return t('Models');
 });
 
 function show(next: View, item: ConnectorDraft | ModelDraft | null = null) {
@@ -94,10 +95,10 @@ watch(() => store.draft, (d) => {
 });
 
 async function testDefault() {
-  testMsg.value = 'testing…';
+  testMsg.value = t('testing…');
   try {
     const out = await api.post('/api/connectors/test', { id: 'default', baseUrl: draft.value?.form.baseUrl.trim(), apiKey: draft.value?.form.apiKey });
-    testMsg.value = out.ok ? `reachable${out.models != null ? ` · ${out.models} models` : ''}` : out.error || `status ${out.status}`;
+    testMsg.value = out.ok ? (out.models != null ? t('reachable · {n} models', { n: out.models }) : t('reachable')) : out.error || t('status {status}', { status: out.status });
   } catch (err) { testMsg.value = err.message; }
 }
 
@@ -111,7 +112,7 @@ const { isOpen } = usePanel(PANEL.MODELS, {
 </script>
 
 <template>
-  <section :id="PANEL.MODELS" class="set-panel" :class="{ open: isOpen }" aria-label="Models">
+  <section :id="PANEL.MODELS" class="set-panel" :class="{ open: isOpen }" :aria-label="t('Models')">
     <SettingsHead :title="title" :back="view !== 'home'" @back="back" />
     <div v-if="draft" ref="content" class="settings-content">
       <ModelsHome v-if="view === 'home'" :draft="draft" :catalog-locked="catalogLocked" :model-locked="locked('model')"
@@ -119,16 +120,16 @@ const { isOpen } = usePanel(PANEL.MODELS, {
                   @add-model="newModel" @add-connector="newConnector" />
 
       <section v-else-if="view === 'endpoint'" class="set-group">
-        <header><h3>Connection</h3><p>The OpenAI-compatible API used by every model that does not name a connection.</p></header>
+        <header><h3>{{ t('Connection') }}</h3><p>{{ t('The OpenAI-compatible API used by every model that does not name a connection.') }}</p></header>
         <div class="set-grid">
-          <div class="span-2"><label for="baseUrl">API URL</label>
+          <div class="span-2"><label for="baseUrl">{{ t('API URL') }}</label>
             <input id="baseUrl" v-model="draft.form.baseUrl" spellcheck="false" placeholder="http://localhost:11434/v1" :disabled="locked('baseUrl')" :title="why('baseUrl')"></div>
-          <div class="span-2"><label for="apiKey">API key</label>
+          <div class="span-2"><label for="apiKey">{{ t('API key') }}</label>
             <!-- new-password, not off: browsers ignore off on password fields and fill in the saved login. -->
             <input id="apiKey" v-model="draft.form.apiKey" type="password" autocomplete="new-password" spellcheck="false" :disabled="locked('apiKey')" :title="why('apiKey')"
-                   :placeholder="draft.defaultKey.set ? `set (…${draft.defaultKey.hint}) — blank keeps it` : 'optional'">
-            <small>{{ draft.defaultKey.set ? 'Write-only. Blank keeps the current key.' : 'Optional: leave blank for a server that needs none.' }}</small></div>
-          <div class="cfg-actions span-2"><button type="button" :disabled="locked('baseUrl')" @click="testDefault">Test connection</button><span class="head-status">{{ testMsg }}</span></div>
+                   :placeholder="draft.defaultKey.set ? t('set (…{hint}) — blank keeps it', { hint: draft.defaultKey.hint }) : t('optional')">
+            <small>{{ draft.defaultKey.set ? t('Write-only. Blank keeps the current key.') : t('Optional: leave blank for a server that needs none.') }}</small></div>
+          <div class="cfg-actions span-2"><button type="button" :disabled="locked('baseUrl')" @click="testDefault">{{ t('Test connection') }}</button><span class="head-status">{{ testMsg }}</span></div>
         </div>
       </section>
 

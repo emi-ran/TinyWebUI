@@ -1,13 +1,14 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api, type ApiError } from '../core/api.ts';
+import { t } from '../i18n/i18n.ts';
 import type { TtsStatusReply, TtsPrepareReply } from '../../../shared/api.ts';
 
 // How many chunks are being generated at once, counting the one playing.
 const AHEAD = 3;
 
 export const useReadAloud = defineStore('read-aloud', () => {
-  const status = ref<TtsStatusReply>({ available: false, ready: false, reason: 'Checking read aloud availability.' });
+  const status = ref<TtsStatusReply>({ available: false, ready: false, reason: t('Checking read aloud availability.') });
   const active = ref<string | null>(null);
   const phase = ref<'idle' | 'loading' | 'playing'>('idle');
   const error = ref('');
@@ -19,7 +20,7 @@ export const useReadAloud = defineStore('read-aloud', () => {
   let generation = 0;
   async function init() {
     try { status.value = await api.get<TtsStatusReply>('/api/tts/status'); }
-    catch { status.value = { available: false, ready: false, reason: 'Read aloud is unavailable.' }; }
+    catch { status.value = { available: false, ready: false, reason: t('Read aloud is unavailable.') }; }
   }
   function stop() {
     generation++;
@@ -57,7 +58,7 @@ export const useReadAloud = defineStore('read-aloud', () => {
         await new Promise<void>((resolve, reject) => {
           finishPlayback = resolve;
           audio!.onended = () => resolve();
-          audio!.onerror = () => reject(new Error('Audio playback failed.'));
+          audio!.onerror = () => reject(new Error(t('Audio playback failed.')));
           audio!.play().then(() => { if (current === generation) phase.value = 'playing'; }, reject);
         });
         if (current !== generation) return;
@@ -68,7 +69,7 @@ export const useReadAloud = defineStore('read-aloud', () => {
       if (current === generation) stop();
     } catch (err) {
       if (current !== generation) return;
-      stop(); errorFor.value = id; error.value = err instanceof Error ? err.message : 'Read aloud failed.';
+      stop(); errorFor.value = id; error.value = err instanceof Error ? err.message : t('Read aloud failed.');
       if ((err as ApiError)?.status && (err as ApiError).status! >= 500) status.value = { available: false, ready: false, reason: error.value };
     }
   }

@@ -6,6 +6,7 @@
  * a blank key field means "keep it".
  */
 import { newId } from '../../core/id.ts';
+import { t } from '../../i18n/i18n.ts';
 import * as SETTING from '../../../../shared/settings.ts';
 import { RESEARCH_SEARCH_PROVIDERS } from '../../../../shared/research.ts';
 import { LEVEL_NAMES } from '../../chat/composer/levels.ts';
@@ -21,27 +22,27 @@ const options = <T extends string>(values: readonly T[], labels: Record<T, strin
   values.map((v) => [v, labels[v]]);
 
 export const CACHE_MODES = options(SETTING.CACHE_MODES, {
-  auto: 'Automatic', implicit: 'Stable prefix only', explicit: 'Anthropic cache_control', rolling: 'OpenRouter automatic', off: 'Off'
+  auto: t('Automatic'), implicit: t('Stable prefix only'), explicit: t('Anthropic cache_control'), rolling: t('OpenRouter automatic'), off: t('Off')
 });
-export const CACHE_TTLS = options(SETTING.CACHE_TTLS, { '5m': '5 minutes', '1h': '1 hour' });
+export const CACHE_TTLS = options(SETTING.CACHE_TTLS, { '5m': t('5 minutes'), '1h': t('1 hour') });
 export const REASONING_REPLAY = options(SETTING.REASONING_REPLAYS, {
-  auto: 'Automatic', omit: 'Never', reasoning_content: 'reasoning_content', reasoning_details: 'reasoning_details'
+  auto: t('Automatic'), omit: t('Never'), reasoning_content: 'reasoning_content', reasoning_details: 'reasoning_details'
 });
 export const LEVELS = options(SETTING.THINKING_CHOICES, LEVEL_NAMES);
-export const TOOL_APPROVALS = options(SETTING.TOOL_APPROVALS, { writes: 'MCP tools that write', all: 'Every MCP tool call', off: 'Never ask' });
-export const IMAGE_SIZES = options(SETTING.IMAGE_SIZES, { auto: 'Automatic', '1024x1024': '1024 × 1024', '1536x1024': '1536 × 1024', '1024x1536': '1024 × 1536' });
-export const IMAGE_QUALITIES = options(SETTING.IMAGE_QUALITIES, { auto: 'Automatic', low: 'Low', medium: 'Medium', high: 'High', standard: 'Standard', hd: 'HD' });
-export const IMAGE_BACKGROUNDS = options(SETTING.IMAGE_BACKGROUNDS, { auto: 'Automatic', transparent: 'Transparent', opaque: 'Opaque' });
-export const IMAGE_DETAILS = options(SETTING.IMAGE_DETAILS, { auto: 'Automatic', low: 'Low', high: 'High' });
+export const TOOL_APPROVALS = options(SETTING.TOOL_APPROVALS, { writes: t('MCP tools that write'), all: t('Every MCP tool call'), off: t('Never ask') });
+export const IMAGE_SIZES = options(SETTING.IMAGE_SIZES, { auto: t('Automatic'), '1024x1024': '1024 × 1024', '1536x1024': '1536 × 1024', '1024x1536': '1024 × 1536' });
+export const IMAGE_QUALITIES = options(SETTING.IMAGE_QUALITIES, { auto: t('Automatic'), low: t('Low'), medium: t('Medium'), high: t('High'), standard: t('Standard'), hd: 'HD' });
+export const IMAGE_BACKGROUNDS = options(SETTING.IMAGE_BACKGROUNDS, { auto: t('Automatic'), transparent: t('Transparent'), opaque: t('Opaque') });
+export const IMAGE_DETAILS = options(SETTING.IMAGE_DETAILS, { auto: t('Automatic'), low: t('Low'), high: t('High') });
 export const IMAGE_FORMATS = options(SETTING.IMAGE_FORMATS, { png: 'PNG', jpeg: 'JPEG', webp: 'WebP' });
-export const RESEARCH_PROVIDERS = options(RESEARCH_SEARCH_PROVIDERS, { tinyfish: 'TinyFish (default)', tavily: 'Tavily' });
+export const RESEARCH_PROVIDERS = options(RESEARCH_SEARCH_PROVIDERS, { tinyfish: t('TinyFish (default)'), tavily: 'Tavily' });
 // How the level reaches the provider; 'auto' guesses from the endpoint (thinkingStyle in harness/provider.ts).
 export const SENDS = options(SETTING.THINKING_SENDS, {
-  auto: 'Auto: guess from the endpoint',
-  effort: 'reasoning_effort (OpenAI, Gemini, Ollama, vLLM)',
-  openrouter: 'reasoning.effort (OpenRouter)',
-  anthropic: 'thinking budget (Anthropic)',
-  switch: 'enable_thinking on/off (Qwen-style local templates)'
+  auto: t('Auto: guess from the endpoint'),
+  effort: t('reasoning_effort (OpenAI, Gemini, Ollama, vLLM)'),
+  openrouter: t('reasoning.effort (OpenRouter)'),
+  anthropic: t('thinking budget (Anthropic)'),
+  switch: t('enable_thinking on/off (Qwen-style local templates)')
 });
 
 /**
@@ -50,14 +51,14 @@ export const SENDS = options(SETTING.THINKING_SENDS, {
  */
 export type OverrideSpec = { key: 'systemPrompt' | 'temperature' | 'maxTokens' | 'maxToolRounds' | 'cacheMode' | 'cacheTtl' | 'reasoningReplay' | 'extraBody', section: string, label: string, type: 'textarea' | 'number' | 'select' | 'json', note?: string, attrs?: Record<string, number>, options?: [string, string][] };
 export const OVERRIDES: OverrideSpec[] = [
-  { key: 'systemPrompt', section: 'Prompt', label: 'System prompt', type: 'textarea', note: 'Replaces the default prompt for this model.' },
-  { key: 'temperature', section: 'Sampling', label: 'Temperature', type: 'number', attrs: { step: 0.1, min: 0, max: 2 } },
-  { key: 'maxTokens', section: 'Sampling', label: 'Max output tokens', type: 'number', attrs: { min: 1 } },
-  { key: 'maxToolRounds', section: 'Tools', label: 'Max tool turns', type: 'number', attrs: { min: 1, max: 50 }, note: 'Tool calls allowed per reply.' },
-  { key: 'cacheMode', section: 'Caching', label: 'Cache style', type: 'select', options: CACHE_MODES },
-  { key: 'cacheTtl', section: 'Caching', label: 'Prompt cache lifetime', type: 'select', options: CACHE_TTLS },
-  { key: 'reasoningReplay', section: 'Advanced', label: 'Replay past reasoning', type: 'select', options: REASONING_REPLAY },
-  { key: 'extraBody', section: 'Advanced', label: 'Extra request body (JSON)', type: 'json', note: 'Merged over the default body.' }
+  { key: 'systemPrompt', section: 'Prompt', label: t('System prompt'), type: 'textarea', note: t('Replaces the default prompt for this model.') },
+  { key: 'temperature', section: 'Sampling', label: t('Temperature'), type: 'number', attrs: { step: 0.1, min: 0, max: 2 } },
+  { key: 'maxTokens', section: 'Sampling', label: t('Max output tokens'), type: 'number', attrs: { min: 1 } },
+  { key: 'maxToolRounds', section: 'Tools', label: t('Max tool turns'), type: 'number', attrs: { min: 1, max: 50 }, note: t('Tool calls allowed per reply.') },
+  { key: 'cacheMode', section: 'Caching', label: t('Cache style'), type: 'select', options: CACHE_MODES },
+  { key: 'cacheTtl', section: 'Caching', label: t('Prompt cache lifetime'), type: 'select', options: CACHE_TTLS },
+  { key: 'reasoningReplay', section: 'Advanced', label: t('Replay past reasoning'), type: 'select', options: REASONING_REPLAY },
+  { key: 'extraBody', section: 'Advanced', label: t('Extra request body (JSON)'), type: 'json', note: t('Merged over the default body.') }
 ];
 export const SECTIONS = ['Prompt', 'Sampling', 'Tools', 'Caching', 'Advanced'];
 
@@ -224,8 +225,8 @@ function readModel(m: ModelDraft) {
     if (spec.type === 'number') out[spec.key] = Number(raw);
     else if (spec.type === 'json') {
       let v;
-      try { v = JSON.parse(raw); } catch (err) { throw new Error(`model "${name}" ${spec.label}: ${err.message}`); }
-      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(`model "${name}" ${spec.label} must be a JSON object`);
+      try { v = JSON.parse(raw); } catch (err) { throw new Error(t('model "{name}" {field}: {error}', { name, field: spec.label, error: err.message })); }
+      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error(t('model "{name}" {field} must be a JSON object', { name, field: spec.label }));
       out[spec.key] = v;
     } else out[spec.key] = spec.key === 'systemPrompt' ? m.overrides[spec.key] : raw;
   }
@@ -323,7 +324,7 @@ export function connectorChoices(d: Draft, current: string): { value: string, la
   const ids = d.connectors.map((c) => c.id.trim()).filter(Boolean);
   const keepDefault = d.defaultEndpoint || (current === '' && !ids.length);
   return [
-    ...(keepDefault ? [{ value: '', label: 'Default connection' }] : []),
+    ...(keepDefault ? [{ value: '', label: t('Default connection') }] : []),
     ...[...new Set([...ids, ...(current && !ids.includes(current) ? [current] : [])])].map((id) => ({ value: id, label: id }))
   ];
 }

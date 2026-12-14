@@ -6,6 +6,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api } from '../core/api.ts';
+import { t } from '../i18n/i18n.ts';
 import { useSession } from './session.ts';
 import type { ConfigReply, McpFileReply, ToolsReply } from '../../../shared/api.ts';
 
@@ -36,8 +37,8 @@ export const useConfig = defineStore('config', () => {
     if (!c) return '';
     const me = useSession().me;
     const bits = [useSession().personal && me.model ? me.modelLabel || me.model : c.modelLabel || c.model].filter(Boolean);
-    if (!c.ready) bits.push('NO MODEL CONNECTED');
-    if (c.mcpErrors?.length) bits.push(`${c.mcpErrors.length} mcp err`);
+    if (!c.ready) bits.push(t('NO MODEL CONNECTED'));
+    if (c.mcpErrors?.length) bits.push(t('{count} mcp err', { count: c.mcpErrors.length }));
     return bits.join(' · ');
   });
 
@@ -46,7 +47,7 @@ export const useConfig = defineStore('config', () => {
       cfg.value = await api.get<ConfigReply>('/api/config');
       loadError.value = '';
     } catch (err) {
-      loadError.value = `Couldn't load settings (${err.message}).`;
+      loadError.value = t("Couldn't load settings ({error}).", { error: err.message });
     }
   }
 
@@ -55,7 +56,7 @@ export const useConfig = defineStore('config', () => {
       tools.value = await api.get<ToolsReply>('/api/tools');
       toolsError.value = '';
     } catch (err) {
-      toolsError.value = `Couldn't load tools (${err.message}).`;
+      toolsError.value = t("Couldn't load tools ({error}).", { error: err.message });
     }
   }
 
@@ -64,7 +65,7 @@ export const useConfig = defineStore('config', () => {
       mcp.value = await api.get<McpFileReply>('/api/mcp');
       mcpError.value = '';
     } catch (err) {
-      mcpError.value = `Couldn't load MCP config (${err.message}).`;
+      mcpError.value = t("Couldn't load MCP config ({error}).", { error: err.message });
     }
   }
 

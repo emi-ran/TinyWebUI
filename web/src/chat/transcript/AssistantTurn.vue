@@ -21,6 +21,7 @@ import { useSession } from '../../stores/session.ts';
 import { useReadAloud } from '../../stores/read_aloud.ts';
 import { FEATURE } from '../../../../shared/features.ts';
 import { citationLabels } from '../../../../shared/citation.ts';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ turn: Turn, questionSeq: number | null }>();
 const chat = useChat();
@@ -37,7 +38,7 @@ const queuedQuizResults = computed(() => chat.model.queue.map((item) => item.con
 const sendQuiz = (text: string) => chat.send(false, text).then((sent) => sent === true);
 const imageSrc = (img: Img) => `data:${img.mime};base64,${img.dataBase64 ?? img.data}`;
 function viewImage(index: number) {
-  const items: ViewItem[] = props.turn.images.map((img, i) => ({ kind: 'image', name: img.alt || img.filename || `Generated image ${i + 1}`, src: imageSrc(img), edit: {} }));
+  const items: ViewItem[] = props.turn.images.map((img, i) => ({ kind: 'image', name: img.alt || img.filename || t('Generated image {n}', { n: i + 1 }), src: imageSrc(img), edit: {} }));
   viewer.show(items, index);
 }
 
@@ -101,45 +102,45 @@ function onKey(e: KeyboardEvent) {
     </template>
     <div v-for="(n, i) in turn.notices" :key="`n${i}`" class="notice">{{ n }}</div>
     <div v-if="turn.images.length" class="msg-images generated-images">
-      <button v-for="(img, i) in turn.images" :key="i" type="button" class="msg-image-btn" :aria-label="`Open ${img.alt || 'generated image'}`" @click="viewImage(i)">
-        <img class="msg-image-thumb" :src="imageSrc(img)" :alt="img.alt || 'Generated image'" />
+      <button v-for="(img, i) in turn.images" :key="i" type="button" class="msg-image-btn" :aria-label="t('Open {name}', { name: img.alt || t('generated image') })" @click="viewImage(i)">
+        <img class="msg-image-thumb" :src="imageSrc(img)" :alt="img.alt || t('Generated image')" />
       </button>
     </div>
     <div v-if="turn.answer && !editing" class="msg assistant answer" :class="{ final: turn.done, streaming: !turn.done }">
       <Markdown :text="turn.answer" :streaming="!turn.done" :identity="quizIdentity" :sent-results="quizResults" :queued-results="queuedQuizResults" :interactive="session.can(FEATURE.CHAT)" :send-result="sendQuiz" />
     </div>
     <form v-if="editing" class="composer composer-inline answer-edit" @submit.prevent="save">
-      <textarea ref="area" v-model="text" class="composer-input" rows="3" aria-label="Edit answer" spellcheck="true"
+      <textarea ref="area" v-model="text" class="composer-input" rows="3" :aria-label="t('Edit answer')" spellcheck="true"
                 @keydown="onKey" @input="fit" />
       <div class="composer-bar">
-        <span class="edit-hint">Markdown · Ctrl+Enter saves · Esc cancels</span>
+        <span class="edit-hint">{{ t('Markdown · Ctrl+Enter saves · Esc cancels') }}</span>
         <span class="grow" />
-        <button type="button" class="edit-cancel" @click="editing = false">Cancel</button>
-        <button type="submit" class="primary edit-save" :disabled="!text.trim()">Save</button>
+        <button type="button" class="edit-cancel" @click="editing = false">{{ t('Cancel') }}</button>
+        <button type="submit" class="primary edit-save" :disabled="!text.trim()">{{ t('Save') }}</button>
       </div>
     </form>
     <div v-for="(e, i) in turn.errors" :key="`e${i}`" class="err">{{ e }}</div>
     <div v-if="turn.done && (turn.answer || rounds || stored) && !editing" class="turn-meta">
-      <button v-if="turn.answer" type="button" class="icon-btn" :title="copied ? 'Copied' : 'Copy answer'" aria-label="Copy answer" @click="copy">
+      <button v-if="turn.answer" type="button" class="icon-btn" :title="copied ? t('Copied') : t('Copy answer')" :aria-label="t('Copy answer')" @click="copy">
         <Icon :name="copied ? 'check' : 'copy'" size="1rem" />
       </button>
       <button v-if="turn.answer && session.can(FEATURE.READ_ALOUD) && (readAloud.status.available || readAloud.errorFor === turn.id)" type="button" class="icon-btn"
               :disabled="!readAloud.status.available" :aria-busy="readAloud.active === turn.id && readAloud.phase === 'loading'"
-              :title="!readAloud.status.available ? readAloud.status.reason : readAloud.active === turn.id ? 'Stop reading' : (readAloud.status.reason || 'Read aloud')"
-              :aria-label="readAloud.active === turn.id ? 'Stop reading' : 'Read aloud'" @click="readAloud.toggle(turn.id, turn.answer)">
+              :title="!readAloud.status.available ? readAloud.status.reason : readAloud.active === turn.id ? t('Stop reading') : (readAloud.status.reason || t('Read aloud'))"
+              :aria-label="readAloud.active === turn.id ? t('Stop reading') : t('Read aloud')" @click="readAloud.toggle(turn.id, turn.answer)">
         <span v-if="readAloud.active === turn.id && readAloud.phase === 'loading'" class="read-spinner" aria-hidden="true" />
         <Icon v-else :name="readAloud.active === turn.id ? 'stopReading' : 'speaker'" size="1rem" />
       </button>
       <span v-if="readAloud.errorFor === turn.id && readAloud.error" role="status">{{ readAloud.error }}</span>
       <template v-if="stored">
-        <button v-if="turn.answer" type="button" class="icon-btn" title="Edit this answer in place" aria-label="Edit answer"
+        <button v-if="turn.answer" type="button" class="icon-btn" :title="t('Edit this answer in place')" :aria-label="t('Edit answer')"
                 :disabled="chat.busy" @click="beginEdit"><Icon name="edit" size="1rem" /></button>
-        <button type="button" class="icon-btn" title="Fork: a new chat up to this answer, listed under this one" aria-label="Fork from this answer"
+        <button type="button" class="icon-btn" :title="t('Fork: a new chat up to this answer, listed under this one')" :aria-label="t('Fork from this answer')"
                 :disabled="chat.busy" @click="fork"><Icon name="fork" size="1rem" /></button>
-        <button type="button" class="icon-btn" title="Delete this answer and everything after it" aria-label="Delete answer"
+        <button type="button" class="icon-btn" :title="t('Delete this answer and everything after it')" :aria-label="t('Delete answer')"
                 :disabled="chat.busy" @click="remove"><Icon name="trash" size="1rem" /></button>
       </template>
-      <UsageLine v-if="rounds" :raws="turn.usage" :label="rounds > 1 ? `${rounds} rounds` : undefined" />
+      <UsageLine v-if="rounds" :raws="turn.usage" :label="rounds > 1 ? t('{count} rounds', { count: rounds }) : undefined" />
     </div>
   </div>
 </template>

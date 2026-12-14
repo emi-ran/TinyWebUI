@@ -14,14 +14,15 @@ const ROOT = join(REPO, 'web', 'src');
 // the server imports too. The transcript model (model/) is pure and stands alone.
 const MAY_USE = {
   shared: [],
+  i18n: [],
   model: ['shared'],
-  core: ['shared'],
-  ui: [],
-  stores: ['core', 'shared', 'model'],
-  chat: ['stores', 'core', 'ui', 'shared', 'model'],
-  auth: ['stores', 'core', 'ui', 'shared'],
-  panels: ['chat', 'stores', 'core', 'ui', 'shared', 'model'],
-  app: ['auth', 'chat', 'panels', 'stores', 'core', 'ui', 'shared', 'model']
+  core: ['shared', 'i18n'],
+  ui: ['i18n'],
+  stores: ['core', 'shared', 'model', 'i18n'],
+  chat: ['stores', 'core', 'ui', 'shared', 'model', 'i18n'],
+  auth: ['stores', 'core', 'ui', 'shared', 'i18n'],
+  panels: ['chat', 'stores', 'core', 'ui', 'shared', 'model', 'i18n'],
+  app: ['auth', 'chat', 'panels', 'stores', 'core', 'ui', 'shared', 'model', 'i18n']
 };
 
 const rel = (abs) => relative(REPO, abs).split(sep).join('/');

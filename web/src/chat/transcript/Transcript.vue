@@ -12,6 +12,7 @@ import Icon from '../../ui/Icon.vue';
 import { useLive } from '../../stores/live.ts';
 import { useResearch } from '../../stores/research.ts';
 import ResearchTranscript from '../research/ResearchTranscript.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const chat = useChat();
 const live = useLive();
@@ -57,7 +58,7 @@ defineExpose({ log });
       <div id="wrap" ref="wrap" class="wrap">
         <template v-for="item in chat.model.items" :key="item.id">
           <UserMessage v-if="item.kind === 'user'" :item="item" />
-          <div v-else-if="item.kind === 'voice-request'" class="voice-request"><Icon name="mic" size="1rem" /><span>Voice request: {{ item.text }}</span></div>
+          <div v-else-if="item.kind === 'voice-request'" class="voice-request"><Icon name="mic" size="1rem" /><span>{{ t('Voice request: {text}', { text: item.text }) }}</span></div>
           <AutomationRun v-else-if="item.kind === 'automation'" :origin="item.origin" />
           <AssistantTurn v-else-if="item.kind === 'turn'" :turn="item" :question-seq="seqs.get(item.id) ?? null" />
           <div v-else class="err">{{ item.text }}</div>
@@ -71,7 +72,7 @@ defineExpose({ log });
     </div>
     <Transition name="fade">
       <button v-if="!pinned && (!live.blank || research.hasContent)" type="button" class="jump-latest" @click="pin">
-        <Icon name="arrowDown" size="1rem" /><span>{{ chat.busy ? 'Jump to latest' : 'Back to bottom' }}</span>
+        <Icon name="arrowDown" size="1rem" /><span>{{ chat.busy ? t('Jump to latest') : t('Back to bottom') }}</span>
       </button>
     </Transition>
   </div>

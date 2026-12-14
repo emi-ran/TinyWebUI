@@ -7,6 +7,7 @@
  * decides on its own.
  */
 import { onMounted, ref, watch } from 'vue';
+import { t } from '../i18n/i18n.ts';
 import { usePanels, inSettings, type PanelName } from '../stores/panels.ts';
 import { useAdmin } from '../stores/admin.ts';
 import { PANEL } from '../stores/panels.ts';
@@ -53,10 +54,10 @@ function onClick(e: MouseEvent) { if (e.target === el.value) panels.closeAll(); 
 <template>
   <dialog id="settingsDialog" ref="el" aria-labelledby="settingsDialogTitle" @cancel="onCancel" @close="onClose" @click="onClick">
     <div class="settings-frame">
-      <nav class="settings-rail" aria-label="Settings sections">
+      <nav class="settings-rail" :aria-label="t('Settings sections')">
         <div class="settings-rail-head">
-          <h2 id="settingsDialogTitle">Settings</h2>
-          <select class="settings-picker" aria-label="Settings section" :value="panels.open" @change="chooseSection">
+          <h2 id="settingsDialogTitle">{{ t('Settings') }}</h2>
+          <select class="settings-picker" :aria-label="t('Settings section')" :value="panels.open" @change="chooseSection">
             <optgroup v-for="g in panels.sectionGroups" :key="g.group" :label="g.title">
               <option v-for="s in g.items" :key="s.panel" :value="s.panel">{{ s.label }}{{ s.panel === PANEL.ADMIN && admin.waiting ? ` (${admin.waiting})` : '' }}</option>
             </optgroup>
@@ -70,7 +71,7 @@ function onClick(e: MouseEvent) { if (e.target === el.value) panels.closeAll(); 
                     @click="panels.openPanel(s.panel)">
               <Icon :name="s.icon" /><span>{{ s.label }}</span>
               <span v-if="s.panel === PANEL.ADMIN && admin.waiting" class="adm-badge"
-                    :title="`${admin.waiting} waiting for approval`">{{ admin.waiting }}</span>
+                    :title="t('{count} waiting for approval', { count: admin.waiting })">{{ admin.waiting }}</span>
             </button>
           </template>
         </div>
@@ -81,7 +82,7 @@ function onClick(e: MouseEvent) { if (e.target === el.value) panels.closeAll(); 
         </template>
       </div>
       <!-- Where a dialog's close is looked for: its top-right corner, over the open section's header. -->
-      <button class="icon-btn settings-close" type="button" aria-label="Close settings" title="Close" @click="panels.closeAll()">
+      <button class="icon-btn settings-close" type="button" :aria-label="t('Close settings')" :title="t('Close')" @click="panels.closeAll()">
         <Icon name="x" />
       </button>
     </div>

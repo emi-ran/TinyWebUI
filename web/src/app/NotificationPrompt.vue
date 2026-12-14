@@ -5,6 +5,7 @@
  * "Don't ask again" was ticked with "Not now".
  */
 import { ref, watch } from 'vue';
+import { t } from '../i18n/i18n.ts';
 import { enablePush, browserPush } from '../core/push.ts';
 import { useChat } from '../stores/chat.ts';
 import Modal from '../ui/Modal.vue';
@@ -55,13 +56,13 @@ async function accept() {
 </script>
 
 <template>
-  <Modal v-if="open" labelledby="notifyTitle" title="Notify you when the answer is ready?" icon="bell" @close="close()">
+  <Modal v-if="open" labelledby="notifyTitle" :title="t('Notify you when the answer is ready?')" icon="bell" @close="close()">
     <form class="modal-body" @submit.prevent="accept">
-      <label class="choice"><input v-model="never" type="checkbox" :disabled="busy"><span>Don't ask again</span></label>
+      <label class="choice"><input v-model="never" type="checkbox" :disabled="busy"><span>{{ t("Don't ask again") }}</span></label>
       <div v-if="error" class="organize-error" role="alert">{{ error }}</div>
       <div class="dialog-actions">
-        <button type="button" :disabled="busy" @click="close(never)">Not now</button>
-        <button type="submit" class="primary" :disabled="busy">Turn on</button>
+        <button type="button" :disabled="busy" @click="close(never)">{{ t('Not now') }}</button>
+        <button type="submit" class="primary" :disabled="busy">{{ t('Turn on') }}</button>
       </div>
     </form>
   </Modal>

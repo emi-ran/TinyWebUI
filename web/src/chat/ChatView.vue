@@ -13,6 +13,7 @@ import LiveVisual from './live/LiveVisual.vue';
 import { useLive } from '../stores/live.ts';
 import { useResearch } from '../stores/research.ts';
 import Icon from '../ui/Icon.vue';
+import { t } from '../i18n/i18n.ts';
 
 const chat = useChat();
 const live = useLive();
@@ -75,7 +76,7 @@ async function commitTitle() {
   try {
     const renamed = await chats.renameChat(id, name);
     if (chat.chatId === id) chat.model.chat.title = renamed;
-  } catch (err) { chat.addError(`Could not rename the chat: ${(err as Error).message}`); }
+  } catch (err) { chat.addError(t('Could not rename the chat: {message}', { message: (err as Error).message })); }
 }
 function onTitleKey(e: KeyboardEvent) {
   if (e.isComposing) return;
@@ -88,21 +89,21 @@ function onTitleKey(e: KeyboardEvent) {
 <template>
   <div v-if="!blank" class="panel-head chat-head" :class="{ tools: chat.chatId || chat.temporary }">
     <h2>
-      <input v-if="editing" ref="field" v-model="draft" class="chat-head-input" maxlength="120" aria-label="Chat title"
+      <input v-if="editing" ref="field" v-model="draft" class="chat-head-input" maxlength="120" :aria-label="t('Chat title')"
              @keydown="onTitleKey" @blur="commitTitle">
-      <button v-else-if="chat.chatId" type="button" class="chat-head-title" :title="`${title} — double-click to rename`"
-              :aria-label="`${title}. Press Enter to rename`" @pointerdown="onTitlePointerDown" @pointermove="onTitlePointerMove" @pointerup="onTitlePointerUp" @pointercancel="onTitlePointerCancel"
+      <button v-else-if="chat.chatId" type="button" class="chat-head-title" :title="t('{title} — double-click to rename', { title })"
+              :aria-label="t('{title}. Press Enter to rename', { title })" @pointerdown="onTitlePointerDown" @pointermove="onTitlePointerMove" @pointerup="onTitlePointerUp" @pointercancel="onTitlePointerCancel"
               @dblclick="onTitleDoubleClick" @keydown.enter.prevent="startEdit" @keydown.space.prevent="startEdit">{{ title }}</button>
       <span v-else :title="title">{{ title }}</span>
     </h2>
   </div>
   <!-- Over the title bar, or over the greeting while the chat has none: the two things a chat can do from here. -->
   <div class="chat-tools">
-    <button v-if="chat.chatId" type="button" class="icon-btn" aria-label="New chat" title="New chat" @click="chat.newChat()"><Icon name="new" /></button>
+    <button v-if="chat.chatId" type="button" class="icon-btn" :aria-label="t('New chat')" :title="t('New chat')" @click="chat.newChat()"><Icon name="new" /></button>
     <button v-if="chat.temporary || (chat.empty && !chat.chatId)" type="button" class="icon-btn" :class="{ active: chat.temporary }"
             :aria-pressed="chat.temporary" :disabled="Boolean(chat.chatId)"
-            :aria-label="chat.temporary ? 'Temporary chat' : 'Start a temporary chat'"
-            :title="chat.chatId ? 'Temporary chat: deleted when you leave it' : chat.temporary ? 'Temporary chat on: click to turn off' : 'Temporary chat: not saved in your history'"
+            :aria-label="chat.temporary ? t('Temporary chat') : t('Start a temporary chat')"
+            :title="chat.chatId ? t('Temporary chat: deleted when you leave it') : chat.temporary ? t('Temporary chat on: click to turn off') : t('Temporary chat: not saved in your history')"
             @click="chat.setTemporary(!chat.temporary)"><Icon name="temporary" /></button>
   </div>
   <Transcript />
@@ -116,8 +117,8 @@ function onTitleKey(e: KeyboardEvent) {
         <LiveVisual :state="live.state" :levels="live.levels" />
         <div class="live-status" aria-live="polite">
           <span>{{ live.status }}</span>
-          <template v-if="!live.error && live.remaining <= 60"><span class="live-ending">Call ends in {{ Math.floor(live.remaining / 60) }}:{{ String(live.remaining % 60).padStart(2, '0') }}</span><button type="button" class="link live-continue" @click="live.renew()">Keep talking</button></template>
-          <template v-if="live.error"><button type="button" class="link" @click="live.start()">Retry</button><button type="button" class="link" @click="live.end()">Close</button></template>
+          <template v-if="!live.error && live.remaining <= 60"><span class="live-ending">{{ t('Call ends in {time}', { time: `${Math.floor(live.remaining / 60)}:${String(live.remaining % 60).padStart(2, '0')}` }) }}</span><button type="button" class="link live-continue" @click="live.renew()">{{ t('Keep talking') }}</button></template>
+          <template v-if="live.error"><button type="button" class="link" @click="live.start()">{{ t('Retry') }}</button><button type="button" class="link" @click="live.end()">{{ t('Close') }}</button></template>
         </div>
       </div>
     </Transition>

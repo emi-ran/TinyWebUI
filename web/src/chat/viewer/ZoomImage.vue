@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ src: string, name: string }>();
 const frame = ref<HTMLDivElement>();
@@ -82,7 +83,7 @@ function move(e: TouchEvent) {
        @pointermove="follow" @touchstart="begin" @touchmove.prevent="move" @touchend="begin" @touchcancel="begin">
     <img ref="picture" :src="src" :alt="name" :class="{ 'is-figure': src.startsWith('data:image/svg+xml'), zoomed: scale > 1 }"
          :style="{ transform: `translate(${x}px, ${y}px) scale(${scale})` }"
-         draggable="false" role="button" tabindex="0" :aria-label="scale > 1 ? 'Fit image' : 'Zoom in'"
+         draggable="false" role="button" tabindex="0" :aria-label="scale > 1 ? t('Fit image') : t('Zoom in')"
          @click="toggle" @keydown.enter.prevent="picture?.click()" @keydown.space.prevent="picture?.click()">
   </div>
 </template>

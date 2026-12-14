@@ -12,6 +12,7 @@ import ToolStep from './ToolStep.vue';
 import UsageLine from './UsageLine.vue';
 import Markdown from '../Markdown.vue';
 import Icon from '../../ui/Icon.vue';
+import { t } from '../../i18n/i18n.ts';
 
 const props = defineProps<{ turn: Turn }>();
 const open = ref(false);
@@ -24,40 +25,45 @@ const steps = computed(() => props.turn.activity.filter((e) => e.kind !== 'usage
 
 // A duration under a tenth of a second is replayed events landing together
 // (a rejoin, a reload), not a real timing: it says nothing.
-const secs = (a: number | null, b: number | null) => (a && b && b - a >= 100 ? `${((b - a) / 1000).toFixed(1)}s` : '');
+const secs = (a: number | null, b: number | null) => (a && b && b - a >= 100 ? t('{n}s', { n: ((b - a) / 1000).toFixed(1) }) : '');
 const thoughtLabel = (e: { startedAt: number | null, endedAt: number | null }) => {
-  if (!e.endedAt && working.value) return 'Thinking…';
+  if (!e.endedAt && working.value) return t('Thinking…');
   const took = secs(e.startedAt, e.endedAt);
-  return took ? `Thought for ${took}` : 'Reasoning';
+  return took ? t('Thought for {took}', { took }) : t('Reasoning');
 };
 const recap = computed(() => {
-  const t = props.turn;
+  const turn = props.turn;
   const bits: string[] = [];
-  if (tools.value) bits.push(`${tools.value} tool${tools.value === 1 ? '' : 's'}`);
-  const thoughts = t.activity.filter((e) => e.kind === 'reasoning');
-  if (thoughts.length && !tools.value) bits.push('reasoning');
-  const notes = t.activity.filter((e) => e.kind === 'note').length;
-  if (notes && !tools.value && !thoughts.length) bits.push(`${notes} note${notes === 1 ? '' : 's'}`);
+  if (tools.value) bits.push(tools.value === 1 ? t('{count} tool', { count: tools.value }) : t('{count} tools', { count: tools.value }));
+  const thoughts = turn.activity.filter((e) => e.kind === 'reasoning');
+  if (thoughts.length && !tools.value) bits.push(t('reasoning'));
+  const notes = turn.activity.filter((e) => e.kind === 'note').length;
+  if (notes && !tools.value && !thoughts.length) bits.push(notes === 1 ? t('{count} note', { count: notes }) : t('{count} notes', { count: notes }));
   // Elapsed time is real only for a turn that was watched.
-  const took = secs(t.startedAt, t.finishedAt);
+  const took = secs(turn.startedAt, turn.finishedAt);
   if (took) bits.push(took);
   return bits.join(' · ');
 });
+
+function statusText(status: string): string {
+  const m = /^(Reading|Using) (.+)…$/.exec(status);
+  return m ? t(`${m[1]} {name}…`, { name: m[2]! }) : t(status);
+}
 </script>
 
 <template>
   <div class="activity" :class="{ open, live, working }">
     <button type="button" class="activity-row" :aria-expanded="open" :disabled="!steps"
-            :aria-label="live ? `${turn.status || 'Working'} — show activity` : 'Show activity'" @click="open = !open">
+            :aria-label="live ? t('{status} — show activity', { status: turn.status ? statusText(turn.status) : t('Working') }) : t('Show activity')" @click="open = !open">
       <template v-if="live">
         <span class="status-dot" aria-hidden="true" />
-        <span class="status-line" role="status" aria-live="polite">{{ turn.status || 'Working…' }}</span>
-        <span v-if="steps" class="activity-count">{{ steps }} step{{ steps === 1 ? '' : 's' }}</span>
+        <span class="status-line" role="status" aria-live="polite">{{ turn.status ? statusText(turn.status) : t('Working…') }}</span>
+        <span v-if="steps" class="activity-count">{{ steps === 1 ? t('{count} step', { count: steps }) : t('{count} steps', { count: steps }) }}</span>
       </template>
       <template v-else>
         <span v-if="working" class="status-dot small" aria-hidden="true" />
         <Icon v-else name="steps" size=".95rem" />
-        <span class="activity-label">Activity</span>
+        <span class="activity-label">{{ t('Activity') }}</span>
         <span class="activity-count">{{ recap }}</span>
       </template>
       <Icon v-if="steps" class="chev" name="chevronRight" size=".875rem" />
