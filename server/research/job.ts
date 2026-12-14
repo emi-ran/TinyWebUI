@@ -4,6 +4,8 @@ import { AUX_KIND } from '../store/index.ts';
 import { object, provider, restrict, settings, type Owner, type ResearchDeps, type Stage } from './model.ts';
 
 export class BudgetExceeded extends Error {}
+/** Writing is never cut by the research clock; this only frees a hung request. */
+const WRITE_HANG_MS = 600_000;
 const outputCaps: Record<Stage, number> = { plan: 900, read: 750, review: 450, write: 2400, check: 900, correct: 2400 };
 
 /** Wake queued researchers on cancellation too. Only researchers occupy these slots. */
@@ -55,8 +57,9 @@ export class Job {
   }
 
   private timeLeft() {
+    // timeMs is an emergency ceiling for research; collection normally ends softly at targetMs.
     const { limits, counters, phase } = this.run;
-    return Math.floor(limits.timeMs * (phase === 'write' ? 1 : 0.75)) - counters.elapsedMs;
+    return phase === 'write' ? WRITE_HANG_MS : limits.timeMs - counters.elapsedMs;
   }
 
   phase(phase: ResearchRun['phase'], status: ResearchStatus) {
@@ -103,6 +106,12 @@ export class Job {
     this.event('limit', reason);
   }
 
+  /** True once the soft time target passed: finish what is open, start nothing new. */
+  hurry() {
+    this.tick();
+    return this.run.counters.elapsedMs >= this.run.limits.targetMs;
+  }
+
   guard() {
     this.signal.throwIfAborted();
     this.tick();
@@ -141,7 +150,7 @@ export class Job {
       const modelCfg = stage === 'read' ? cfg.reader : cfg.main;
       const system = attempt === 0 ? baseSystem : baseSystem + ' Output ONLY a single valid raw JSON object with no surrounding text.';
       const estimate = Math.ceil((Buffer.byteLength(system) + Buffer.byteLength(input)) / 3) + 128;
-      const maxTokens = Math.floor(Math.min(outputCaps[stage], modelCfg.maxTokens ?? Infinity, Math.min(cap, this.remaining()) - estimate));
+      const maxTokens = Math.floor(Math.min(outputCaps[stage] * (this.run.mode === 'deep' && ['write', 'correct', 'check'].includes(stage) ? 2 : 1), modelCfg.maxTokens ?? Infinity, Math.min(cap, this.remaining()) - estimate));
       if (maxTokens < 64) throw new BudgetExceeded('tokens');
       const { run, deps } = this;
       const reserved = estimate + maxTokens;

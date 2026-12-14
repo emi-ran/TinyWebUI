@@ -28,7 +28,7 @@ export const when = (ts: number | null | undefined) => (ts ? new Date(ts).toLoca
 // admin feature is not among them: it belongs to the admin role alone.
 export const FEATURE_INFO: Record<string, [string, string]> = {
   [FEATURE.CHAT]: [t('Chat'), t('Talk to the models')],
-  [FEATURE.DEEP_RESEARCH]: ['Deep Research', t('Run multi-step web and academic research with cited reports')],
+  [FEATURE.DEEP_RESEARCH]: [t('Deep Research'), t('Run multi-step web and academic research with cited reports')],
   [FEATURE.ATTACHMENTS]: [t('Attach files'), t('Add documents to a chat')],
   [FEATURE.IMAGES]: [t('Images'), t('Send pictures to models that can see')],
   [FEATURE.TRANSCRIPTION]: [t('Voice transcription'), t('Transcribe voice messages and audio attachments')],

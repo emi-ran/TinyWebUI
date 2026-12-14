@@ -15,7 +15,7 @@ export function draft(value: unknown): PlanDraft | null {
 export async function plan(job: Job) {
   const { run } = job;
   job.phase('plan', 'planning');
-  const answer = await job.ask('plan', 'Plan this research. Apply the requested edit if present. Return {"questions":["2-6 focused search questions in the question language"],"counterQuery":"one search query in the question language looking for contradictory evidence, limitations, or exceptions","sourceTypes":["preferred source types ordered by relevance"]}. Prefer primary, official or peer reviewed sources. Include academic studies when useful.',
+  const answer = await job.ask('plan', 'Plan this research. Apply the requested edit if present. Return {"questions":["' + (run.mode === 'deep' ? '5-8' : '2-5') + ' focused search questions in the question language"],"counterQuery":"one search query in the question language looking for contradictory evidence, limitations, or exceptions","sourceTypes":["preferred source types ordered by relevance"]}. Prefer primary, official or peer reviewed sources. Include academic studies when useful.',
     { question: run.question, previous: run.plans.at(-1), edit: run.instruction });
   const next = draft(answer);
   if (!next) throw new Error('Invalid plan');
@@ -136,7 +136,7 @@ async function research(job: Job, task: ResearchTask, seen: Set<string>) {
   let count = 0;
   for (const hit of hits.sort((a, b) => prioritize(b, preferences) - prioritize(a, preferences))) {
     job.guard();
-    if (run.counters.pages >= run.limits.pages || count >= 3) break;
+    if (run.counters.pages >= run.limits.pages || count >= 3 || (count && job.hurry())) break;
     const url = link(hit.openAccessUrl || hit.url);
     if (!url || seen.has(url)) continue;
     seen.add(url);
@@ -168,6 +168,21 @@ function tasksFor(run: ResearchRun, web: boolean) {
   if (!academic) add(queries[0], false, true);
 }
 
+async function followUps(job: Job) {
+  const { run } = job;
+  const answer = await job.ask('review', 'What is still missing, unverified or contested? Return {"queries":["up to 4 new focused search queries in the question language"]}. Return an empty list if the evidence already answers the question well.',
+    { question: run.question, searched: run.tasks.map(t => t.query).slice(-24), findings: run.evidence.slice(-40).map(e => e.claim) });
+  const done = new Set(run.tasks.map(t => normalize(t.query)));
+  const queries = strings(answer.queries, 4, 300).filter(q => !done.has(normalize(q)));
+  const web = run.tasks.some(t => t.provider === 'web');
+  for (const query of queries) {
+    run.tasks.push({ id: 't' + (run.tasks.length + 1), query, counter: false, provider: web ? 'web' : 'scholar',
+      status: 'pending', attempts: 0, evidenceIds: [] });
+  }
+  job.save();
+  return queries.length > 0;
+}
+
 export async function collect(job: Job, pool: ResearchPool) {
   const { run } = job;
   job.phase('search', 'researching');
@@ -177,16 +192,19 @@ export async function collect(job: Job, pool: ResearchPool) {
     tasksFor(run, Boolean(apiKey));
   }
   const seen = new Set(run.sources.map(s => s.url));
-  const tasks = run.tasks.slice(run.taskOffset);
   for (;;) {
     job.guard();
-    if (run.counters.elapsedMs >= run.limits.targetMs) return job.limit('time');
+    if (job.hurry()) return job.limit('time');
     if (run.emptyRounds >= 2) return job.limit('no_new_evidence');
     if (run.counters.pages >= run.limits.pages) return job.limit('pages');
     if (run.counters.searches >= run.limits.searches) return job.limit('searches');
     if (job.remaining() < 1024) return job.limit('tokens');
-    const batch = tasks.filter(t => t.status === 'pending' || t.status === 'running').slice(0, 2);
-    if (!batch.length) return;
+    const batch = run.tasks.slice(run.taskOffset).filter(t => t.status === 'pending' || t.status === 'running').slice(0, 2);
+    if (!batch.length) {
+      // Deep mode keeps digging: ask what is still missing until a limit or an empty answer ends it.
+      if (run.mode !== 'deep' || run.gap !== undefined || !(await followUps(job))) return;
+      continue;
+    }
     const before = run.evidence.length;
     const results = await Promise.allSettled(batch.map(t => pool.use(job.signal, async () => {
       try { await research(job, t, seen); }

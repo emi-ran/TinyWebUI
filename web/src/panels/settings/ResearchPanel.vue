@@ -29,8 +29,8 @@ const { isOpen } = usePanel(PANEL.RESEARCH, {
 </script>
 
 <template>
-  <section :id="PANEL.RESEARCH" class="set-panel" :class="{ open: isOpen }" aria-label="Deep Research">
-    <SettingsHead title="Deep Research" />
+  <section :id="PANEL.RESEARCH" class="set-panel" :class="{ open: isOpen }" :aria-label="t('Deep Research')">
+    <SettingsHead :title="t('Deep Research')" />
     <div v-if="draft" class="settings-content">
       <section class="set-group">
         <header>

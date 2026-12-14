@@ -391,7 +391,7 @@ function rowKey(e: KeyboardEvent, go: () => void) {
         <button id="new" ref="newEl" class="nav-item" type="button" :class="{ active: onNewChat && !research.enabled }"
                 :aria-current="onNewChat && !research.enabled ? 'page' : undefined" @click="newChat"><Icon name="new" /><span>{{ t('New chat') }}</span></button>
         <button v-if="research.available" id="new-research" class="nav-item" type="button" :class="{ active: onNewChat && research.enabled }"
-                :aria-current="onNewChat && research.enabled ? 'page' : undefined" @click="newResearch"><Icon name="research" /><span>Deep Research</span></button>
+                :aria-current="onNewChat && research.enabled ? 'page' : undefined" @click="newResearch"><Icon name="research" /><span>{{ t('Deep Research') }}</span></button>
         <button v-if="showFiles" id="toggle-files" class="nav-item" type="button"
                 :class="{ active: panels.open === PANEL.FILES }" @click="panels.toggle(PANEL.FILES)">
           <Icon name="files" /><span>{{ t('Space') }}</span>

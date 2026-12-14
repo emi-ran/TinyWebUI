@@ -114,7 +114,7 @@ function doStop() {
         </div>
 
         <div class="res-plan-limits">
-          <span>{{ t('Target {target} (max {max})', { target: formatMinutes(run.limits.targetMs), max: formatMinutes(run.limits.timeMs) }) }}</span>
+          <span>{{ t('About {target}', { target: formatMinutes(run.limits.targetMs) }) }}</span>
           <span>{{ t('Up to {count} searches', { count: run.limits.searches }) }}</span>
           <span>{{ t('Up to {count} pages', { count: run.limits.pages }) }}</span>
         </div>

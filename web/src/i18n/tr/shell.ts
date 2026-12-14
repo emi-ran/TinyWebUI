@@ -177,7 +177,7 @@ export default {
   "couldn't stop: {error}": 'durdurulamadı: {error}',
   "couldn't remove queued message: {error}": 'sıradaki mesaj kaldırılamadı: {error}',
   'Some queued attachments could not be restored; their messages remain queued.': 'Sıradaki bazı ekler geri yüklenemedi; mesajları sırada kaldı.',
-  'Daily Deep Research limit reached.': 'Günlük Deep Research sınırına ulaşıldı.',
+  'Daily Deep Research limit reached.': 'Günlük Derin Araştırma sınırına ulaşıldı.',
 
   // Server error messages (exact-match keys)
   'a chat you own is required': 'sana ait bir sohbet gerekiyor',

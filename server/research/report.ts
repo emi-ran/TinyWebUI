@@ -171,7 +171,7 @@ export async function writeReport(job: Job): Promise<ResearchReport> {
   job.phase('write', 'writing');
   const question = run.followUp || run.question;
   const queries = run.tasks.slice(run.taskOffset).filter(t => t.attempts).map(t => t.query);
-  const evidence = context(run, Math.min(24_000, Math.floor(job.remaining() * 0.19)));
+  const evidence = context(run, Math.min(run.mode === 'deep' ? 60_000 : 24_000, Math.floor(job.remaining() * 0.19)));
   const input = { original: run.question, question, evidence };
   let checked = validate(run, null, evidence);
   let unresolved: string[] = [];

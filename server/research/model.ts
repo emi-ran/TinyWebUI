@@ -33,7 +33,8 @@ export function settings(deps: ResearchDeps, owner: Owner, mode: ResearchMode) {
   for (const key of ['timeMs', 'tokens', 'pages', 'searches'] as const)
     limits[key] = Math.min(limits[key], policy[key] ?? Infinity);
   limits.daily = policy.daily ?? limits.daily;
-  limits.targetMs = Math.min(limits.targetMs, limits.timeMs);
+  // The soft target must come before the hard ceiling when a role lowers the ceiling.
+  limits.targetMs = Math.min(limits.targetMs, Math.floor(limits.timeMs * 0.75));
   const allowed = modelsFor(cfg, role);
   const main = policy.model ?? deps.modelFor(owner, role);
   function resolve(key: string): Config {

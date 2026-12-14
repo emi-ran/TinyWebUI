@@ -299,7 +299,7 @@ async function remove() {
     </section>
 
     <section class="set-group">
-      <header><h3>Deep Research</h3><p>{{ t('Models and ceilings for this role. Blank uses mode defaults; numeric limits only lower ceilings, except daily quota.') }}</p></header>
+      <header><h3>{{ t('Deep Research') }}</h3><p>{{ t('Models and ceilings for this role. Blank uses mode defaults; numeric limits only lower ceilings, except daily quota.') }}</p></header>
       <div class="set-grid">
         <div>
           <label :for="fid('res-deep')">{{ t('Allow deep mode') }}</label>

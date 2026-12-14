@@ -6,8 +6,8 @@ export interface ResearchLimits {
   targetMs: number; timeMs: number; searches: number; pages: number; tokens: number; daily: number;
 }
 export const RESEARCH_LIMITS: Record<ResearchMode, ResearchLimits> = {
-  standard: { targetMs: 300_000, timeMs: 600_000, searches: 12, pages: 24, tokens: 120_000, daily: 5 },
-  deep: { targetMs: 720_000, timeMs: 900_000, searches: 24, pages: 48, tokens: 240_000, daily: 5 }
+  standard: { targetMs: 300_000, timeMs: 1_200_000, searches: 12, pages: 24, tokens: 120_000, daily: 5 },
+  deep: { targetMs: 1_200_000, timeMs: 2_400_000, searches: 48, pages: 100, tokens: 500_000, daily: 5 }
 };
 /** access.roles.<role>.research. Numeric overrides only lower the mode ceilings, except daily. */
 export interface ResearchPolicy {
