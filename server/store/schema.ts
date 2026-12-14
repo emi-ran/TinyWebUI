@@ -89,6 +89,25 @@ CREATE TABLE IF NOT EXISTS research_daily (
   PRIMARY KEY(owner, day, kind)
 );
 
+-- What people send the admins (bug reports and requests), with screenshots.
+CREATE TABLE IF NOT EXISTS feedback (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK(kind IN ('bug', 'request')),
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  read_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS feedback_newest ON feedback(created_at DESC);
+CREATE TABLE IF NOT EXISTS feedback_images (
+  id TEXT PRIMARY KEY,
+  feedback_id TEXT NOT NULL REFERENCES feedback(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_images_of ON feedback_images(feedback_id, position);
+
 -- Requests made on a chat's behalf that are not turns of it (an LLM
 -- checkpoint summary): billed, so counted in usage, never shown as messages.
 CREATE TABLE IF NOT EXISTS aux_usage (
@@ -402,7 +421,7 @@ const SUPERSEDE_CLEANUP = `
  * database. Stored in SQLite's user_version, so deployments can see where a
  * file stands and run migrations deliberately (`tinywebui migrate`).
  */
-export const SCHEMA_VERSION = 28;
+export const SCHEMA_VERSION = 29;
 
 /**
  * Adds a column if it isn't already there. `CREATE TABLE IF NOT EXISTS` is a

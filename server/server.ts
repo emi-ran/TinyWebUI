@@ -29,6 +29,7 @@ import { createRemoteEmbedder, type Embedder } from './retrieval/embedding.ts';
 import type { ChatRow } from './store/chats.ts';
 import { createResearch, type Research } from './research/index.ts';
 import { researchRoutes } from './routes/research.ts';
+import { feedbackRoutes } from './routes/feedback.ts';
 import { createRuns, type Runs } from './chat/runs.ts';
 import { createScheduler, type Scheduler } from './automations/scheduler.ts';
 import type { UserRole } from './store/users.ts';
@@ -143,7 +144,7 @@ function routeTable(app: App): Route[] {
   return [
     ...pushRoutes(deps), ...authRoutes(deps), ...settingsRoutes(deps), ...mcpRoutes(deps), ...fileRoutes(deps), ...filePageRoutes(deps), ...libraryRoutes(deps),
     ...automationRoutes(deps), ...documentRoutes(deps), ...imageRoutes(deps), ...transcriptionRoutes(deps), ...ttsRoutes(() => app.cfg), ...liveRoutes(deps), ...chatRoutes(deps), ...adminRoutes(deps),
-    ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps), ...researchRoutes(deps)
+    ...integrationsRoutes(deps), ...themeRoutes(deps), ...transferRoutes(deps), ...memoryRoutes(deps), ...researchRoutes(deps), ...feedbackRoutes(deps)
   ];
 }
 

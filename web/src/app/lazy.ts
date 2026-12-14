@@ -26,6 +26,7 @@ const LOADERS: Record<PanelName, Loader> = {
   [PANEL.PROJECT]: () => import('../panels/projects/ProjectPanel.vue'),
   [PANEL.ADMIN]: () => import('../panels/admin/AdminPanel.vue'),
   [PANEL.MCP]: () => import('../panels/mcp/McpPanel.vue'),
+  [PANEL.FEEDBACK]: () => import('../panels/feedback/FeedbackPanel.vue'),
   [PANEL.FILES]: () => import('../panels/files/FilesPanel.vue')
 };
 

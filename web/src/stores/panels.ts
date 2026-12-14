@@ -29,6 +29,7 @@ export const PANEL = Object.freeze({
   DOCUMENTS: 'documents',
   PROJECT: 'project',
   ADMIN: 'admin',
+  FEEDBACK: 'feedback',
   MCP: 'mcp',
   FILES: 'files'
 } as const);
@@ -54,7 +55,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { panel: PANEL.EMBEDDINGS, label: t('Embeddings'), icon: 'defaults', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
   { panel: PANEL.STORAGE, label: t('Storage'), icon: 'files', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
   { panel: PANEL.DOCUMENTS, label: t('Documents'), icon: 'files', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin) },
-  { panel: PANEL.ADMIN, label: t('People & roles'), icon: 'admin', group: 'workspace', visible: (s) => s.can(FEATURE.ADMIN) }
+  { panel: PANEL.ADMIN, label: t('People & roles'), icon: 'admin', group: 'workspace', visible: (s) => s.can(FEATURE.ADMIN) },
+  { panel: PANEL.FEEDBACK, label: t('Feedback'), icon: 'feedback', group: 'workspace', visible: (s) => Boolean(s.me.isAdmin && s.me.user) }
 ];
 const GROUP_TITLES: Record<SettingsGroup, string> = { you: t('You'), workspace: t('Workspace') };
 const IN_SETTINGS = new Set<PanelName>(SETTINGS_SECTIONS.map((s) => s.panel));

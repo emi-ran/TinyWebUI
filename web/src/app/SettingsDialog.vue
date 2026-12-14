@@ -10,15 +10,17 @@ import { onMounted, ref, watch } from 'vue';
 import { t } from '../i18n/i18n.ts';
 import { usePanels, inSettings, type PanelName } from '../stores/panels.ts';
 import { useAdmin } from '../stores/admin.ts';
+import { useFeedback } from '../stores/feedback.ts';
 import { PANEL } from '../stores/panels.ts';
 import Icon from '../ui/Icon.vue';
 import { LAZY } from './lazy.ts';
 
 const SECTIONS = [PANEL.ACCOUNT, PANEL.APPEARANCE, PANEL.AUTOMATIONS, PANEL.STATISTICS, PANEL.MEMORY, PANEL.DATA,
-  PANEL.MODELS, PANEL.MODEL_DEFAULTS, PANEL.CHAT, PANEL.RESEARCH, PANEL.EMBEDDINGS, PANEL.STORAGE, PANEL.DOCUMENTS, PANEL.ADMIN] as const;
+  PANEL.MODELS, PANEL.MODEL_DEFAULTS, PANEL.CHAT, PANEL.RESEARCH, PANEL.EMBEDDINGS, PANEL.STORAGE, PANEL.DOCUMENTS, PANEL.ADMIN, PANEL.FEEDBACK] as const;
 
 const panels = usePanels();
 const admin = useAdmin();
+const feedback = useFeedback();
 const el = ref<HTMLDialogElement>();
 
 async function chooseSection(event: Event) {
@@ -59,7 +61,7 @@ function onClick(e: MouseEvent) { if (e.target === el.value) panels.closeAll(); 
           <h2 id="settingsDialogTitle">{{ t('Settings') }}</h2>
           <select class="settings-picker" :aria-label="t('Settings section')" :value="panels.open" @change="chooseSection">
             <optgroup v-for="g in panels.sectionGroups" :key="g.group" :label="g.title">
-              <option v-for="s in g.items" :key="s.panel" :value="s.panel">{{ s.label }}{{ s.panel === PANEL.ADMIN && admin.waiting ? ` (${admin.waiting})` : '' }}</option>
+              <option v-for="s in g.items" :key="s.panel" :value="s.panel">{{ s.label }}{{ s.panel === PANEL.ADMIN && admin.waiting ? ` (${admin.waiting})` : '' }}{{ s.panel === PANEL.FEEDBACK && feedback.unread ? ` (${feedback.unread})` : '' }}</option>
             </optgroup>
           </select>
         </div>
@@ -72,6 +74,8 @@ function onClick(e: MouseEvent) { if (e.target === el.value) panels.closeAll(); 
               <Icon :name="s.icon" /><span>{{ s.label }}</span>
               <span v-if="s.panel === PANEL.ADMIN && admin.waiting" class="adm-badge"
                     :title="t('{count} waiting for approval', { count: admin.waiting })">{{ admin.waiting }}</span>
+              <span v-if="s.panel === PANEL.FEEDBACK && feedback.unread" class="adm-badge red"
+                    :title="t('{count} unread', { count: feedback.unread })">{{ feedback.unread }}</span>
             </button>
           </template>
         </div>

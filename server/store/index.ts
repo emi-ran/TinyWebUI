@@ -7,6 +7,7 @@ import { MessageStore } from './messages.ts';
 import { AutomationStore } from './automations.ts';
 import { UsageStore } from './usage.ts';
 import { ResearchStore } from './research.ts';
+import { FeedbackStore } from './feedback.ts';
 import { DocumentStore } from './documents.ts';
 import { EmbeddingStore } from './embeddings.ts';
 import { TurnStore } from './turns.ts';
@@ -75,6 +76,7 @@ export class Store {
   turns: TurnStore;
   usage: UsageStore;
   research: ResearchStore;
+  feedback: FeedbackStore;
   search: SearchStore;
   users: UserStore;
   push: PushStore;
@@ -117,6 +119,7 @@ export class Store {
     this.turns = new TurnStore(db, { chats: this.chats });
     this.usage = new UsageStore(db);
     this.research = new ResearchStore(db);
+    this.feedback = new FeedbackStore(db);
     this.search = new SearchStore(db);
     this.users = new UserStore(db);
     this.push = new PushStore(db);

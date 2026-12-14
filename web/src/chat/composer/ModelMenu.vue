@@ -51,12 +51,17 @@ const typed = computed(() => {
 async function choose(id: string | undefined) {
   emit('close');
   if (!id || id === current.value) return;
+  // The chip says the new model at once; saving and re-reading happen behind it.
+  const picked = models.value?.find((m) => m.id === id);
+  const label = (closed.value && picked?.name) || id;
+  if (session.personal) Object.assign(session.me, { model: id, modelLabel: label });
+  else if (config.cfg) Object.assign(config.cfg, { model: id, modelLabel: label });
   try {
     if (session.personal) await api.post('/api/me/prefs', { model: id });
     else await api.post('/api/config', { model: id });
-  } catch (err) { chat.addError(err.message); return; }
-  await config.load();
-  await session.loadAccess(); // the new model's capabilities and thinking levels
+  } catch (err) { chat.addError(err.message); }
+  // The new model's capabilities and thinking levels; after a refusal, the model still in use.
+  await Promise.all([config.load(), session.loadAccess()]);
 }
 
 function onEnter() {

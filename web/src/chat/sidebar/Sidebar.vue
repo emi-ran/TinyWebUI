@@ -19,6 +19,8 @@ import { usePanels, PANEL } from '../../stores/panels.ts';
 import { useUi } from '../../stores/ui.ts';
 import { useResearch } from '../../stores/research.ts';
 import { useAdmin } from '../../stores/admin.ts';
+import { useFeedback } from '../../stores/feedback.ts';
+import FeedbackDialog from '../feedback/FeedbackDialog.vue';
 import Icon from '../../ui/Icon.vue';
 import Popover from '../../ui/Popover.vue';
 import ChatItem from './ChatItem.vue';
@@ -31,6 +33,7 @@ const chat = useChat();
 const panels = usePanels();
 const ui = useUi();
 const admin = useAdmin();
+const feedback = useFeedback();
 const research = useResearch();
 
 const sideEl = ref<HTMLElement>();
@@ -71,9 +74,21 @@ const user = computed(() => session.me.user);
 const accountName = computed(() => user.value?.name || user.value?.email || t('Settings'));
 const initial = computed(() => (user.value?.name || user.value?.email || '?').trim().charAt(0).toUpperCase());
 const hasSettings = computed(() => panels.sections.length > 0);
+// Feedback goes from one person to the admins, so it needs people with accounts.
+const canSendFeedback = computed(() => Boolean(user.value) && session.can(FEATURE.CHAT));
+const hasInbox = computed(() => panels.sections.some((s) => s.panel === PANEL.FEEDBACK));
+const writingFeedback = ref(false);
 // With nothing but settings behind it, the button opens them straight away.
-const hasMenu = computed(() => session.canLogout);
+const hasMenu = computed(() => session.canLogout || canSendFeedback.value);
 const showAccount = computed(() => hasSettings.value || hasMenu.value);
+
+let stopWatching: (() => void) | undefined;
+watch(hasInbox, (on) => { stopWatching?.(); stopWatching = on ? feedback.watch() : undefined; }, { immediate: true });
+onBeforeUnmount(() => stopWatching?.());
+
+function writeFeedback() { accountOpen.value = false; ui.closeDrawer(); writingFeedback.value = true; }
+function openInbox() { accountOpen.value = false; void panels.openPanel(PANEL.FEEDBACK); }
+function onFeedbackSent() { if (hasInbox.value) void feedback.refresh(); }
 
 function onAccount() {
   if (hasMenu.value) accountOpen.value = !accountOpen.value;
@@ -507,8 +522,15 @@ function rowKey(e: KeyboardEvent, go: () => void) {
           <Icon name="settings" /><span class="pop-name">{{ t('Settings') }}</span>
           <span v-if="admin.waiting" class="adm-badge" :title="t('{count} waiting for approval', { count: admin.waiting })">{{ admin.waiting }}</span>
         </button>
-        <hr v-if="hasSettings" class="pop-sep">
-        <button id="logout" type="button" class="pop-item" role="menuitem" @click="session.logout()">
+        <button v-if="hasInbox" id="openFeedback" type="button" class="pop-item" role="menuitem" @click="openInbox">
+          <Icon name="feedback" /><span class="pop-name">{{ t('Feedback') }}</span>
+          <span v-if="feedback.unread" class="adm-badge red" :title="t('{count} unread', { count: feedback.unread })">{{ feedback.unread }}</span>
+        </button>
+        <button v-if="canSendFeedback" id="sendFeedback" type="button" class="pop-item" role="menuitem" @click="writeFeedback">
+          <Icon name="edit" /><span class="pop-name">{{ t('Send feedback') }}</span>
+        </button>
+        <hr v-if="hasSettings || canSendFeedback" class="pop-sep">
+        <button v-if="session.canLogout" id="logout" type="button" class="pop-item" role="menuitem" @click="session.logout()">
           <Icon name="logout" /><span class="pop-name">{{ t('Log out') }}</span>
         </button>
       </Popover>
@@ -520,11 +542,15 @@ function rowKey(e: KeyboardEvent, go: () => void) {
         <Icon v-else name="settings" />
         <span class="account-name">{{ accountName }}</span>
         <span v-if="admin.waiting" class="adm-badge" :title="t('{count} waiting for approval', { count: admin.waiting })">{{ admin.waiting }}</span>
+        <span v-if="hasInbox && feedback.unread" class="red-dot account-dot" role="img" :aria-label="t('{count} unread', { count: feedback.unread })" />
       </button>
     </div>
     <div id="side-resize" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="t('Resize chat history')"
          :title="t('Drag to resize, double-click to reset')" @pointerdown="startResize" @dblclick="resetSideWidth" @keydown="resizeKey" />
     <Transition name="folder-dialog"><FolderDialog v-if="folderDialog" :folder="folderDialog.folder" :mode="folderDialog.mode" @close="folderDialog = undefined" /></Transition>
+    <Teleport to="body">
+      <FeedbackDialog v-if="writingFeedback" @sent="onFeedbackSent" @close="writingFeedback = false" />
+    </Teleport>
   </aside>
 </template>
 

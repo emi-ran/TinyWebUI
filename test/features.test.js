@@ -70,7 +70,7 @@ test('every route declares the feature it needs', () => {
   // Dispatch and permission are one table: each entry must state a feature
   // (null meaning any signed-in caller) and only name features that exist.
   const known = new Set([null, 'settings', 'model-picker', 'tools', 'mcp', 'search', 'statistics', 'folders',
-    'automations', 'memory', 'attachments', 'images', 'transcription', 'read-aloud', 'live-voice', 'chat', 'admin', 'oversight', 'integrations']);
+    'automations', 'memory', 'attachments', 'images', 'transcription', 'read-aloud', 'live-voice', 'chat', 'admin', 'oversight', 'integrations', 'deep-research']);
   assert.ok(API_ROUTES.length > 30);
   for (const [method, re, feature] of API_ROUTES) {
     assert.ok(['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(method), `${method} ${re}`);

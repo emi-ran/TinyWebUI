@@ -12,6 +12,7 @@ import { useChats } from '../stores/chats.ts';
 import { useChat } from '../stores/chat.ts';
 import { usePanels, PANEL } from '../stores/panels.ts';
 import { useUi } from '../stores/ui.ts';
+import { useFeedback } from '../stores/feedback.ts';
 import { useTheme } from '../stores/theme.ts';
 import Icon from '../ui/Icon.vue';
 import Sidebar from '../chat/sidebar/Sidebar.vue';
@@ -33,6 +34,7 @@ const readAloud = useReadAloud();
 const research = useResearch();
 const panels = usePanels();
 const ui = useUi();
+const feedback = useFeedback();
 const viewer = useViewer();
 watch(() => chat.chatId, () => { if (viewer.docked) viewer.close(); readAloud.stop(); });
 watch(() => config.cfg, () => { if (session.can(FEATURE.READ_ALOUD)) readAloud.init(); });
@@ -108,6 +110,7 @@ onBeforeUnmount(() => { stopNotifications?.(); readAloud.stop();document.removeE
       <button v-show="ui.narrow || ui.collapsed" id="menu" class="icon-btn" type="button" :aria-label="t('Show sidebar')" :title="t('Show sidebar')" aria-controls="side"
               :aria-expanded="ui.narrow ? ui.drawerOpen : !ui.collapsed" @click="onMenu">
         <Icon name="sidebar" />
+        <span v-if="feedback.unread" class="red-dot" role="img" :aria-label="t('{count} unread', { count: feedback.unread })" />
       </button>
       <component :is="LAZY[PANEL.PROJECT]" v-if="panels.seen.has(PANEL.PROJECT)" />
       <component :is="LAZY[PANEL.FILES]" v-if="panels.seen.has(PANEL.FILES)" />
