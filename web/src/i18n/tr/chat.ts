@@ -1,8 +1,9 @@
 /** Turkish for the chat strings: English source -> Turkish. */
 export default {
   'Deep Research': 'Derin Araştırma',
-  'About 5 minutes. Checks the main sources; enough for most questions.': 'Yaklaşık 5 dakika. Ana kaynaklara bakar; çoğu soru için yeter.',
-  'About 20 minutes. Asks more questions and goes back for what is missing; for comparisons and detailed topics.': 'Yaklaşık 20 dakika. Daha çok soru sorar, eksik kalanları tekrar araştırır; karşılaştırma ve ayrıntılı konular için.',
+  'About {count} min': 'Yaklaşık {count} dk',
+  'For most questions': 'Çoğu soru için',
+  'For comparisons and detail': 'Karşılaştırma ve ayrıntı',
   'About {target}': 'Yaklaşık {target}',
   '(attached document)': '(ekli belge)',
   '(uploading)': '(yükleniyor)',
@@ -31,7 +32,7 @@ export default {
   'Arguments': 'Argümanlar',
   'Artifacts': 'Ekler',
   'Ask a follow-up question…': 'Takip sorusu sor…',
-  'Ask a question that needs several sources. You get a plan to approve, then a report with citations you can check.': 'Birden fazla kaynak gerektiren bir soru sor. Önce onaylaman için bir plan, ardından kontrol edebileceğin kaynakçalı bir rapor alırsın.',
+  'Ask a question, approve the plan, get a report with sources.': 'Sorunu yaz, planı onayla, kaynaklı raporunu al.',
   'Ask again': 'Tekrar sor',
   'Ask anything, or attach files to get started.': 'Başlamak için bir şey sor veya dosya ekle.',
   'Ask anything…': 'Bir şey sor…',

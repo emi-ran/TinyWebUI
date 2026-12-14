@@ -26,15 +26,19 @@ const folder = computed(() => (chat.draftFolder && chats.folders.includes(chat.d
     <template v-if="research.enabled">
       <Icon class="hello-research-icon" name="research" size="2.75rem" />
       <h2>{{ t('Deep Research') }}</h2>
-      <p class="hello-research-text">{{ t('Ask a question that needs several sources. You get a plan to approve, then a report with citations you can check.') }}</p>
-      <div v-if="research.allowDeep" class="res-mode-switch" role="group" :aria-label="t('Research depth')">
-        <button type="button" :class="{ active: research.mode === 'standard' }" :aria-pressed="research.mode === 'standard'" @click="research.setMode('standard')">{{ t('Standard') }}</button>
-        <button type="button" :class="{ active: research.mode === 'deep' }" :aria-pressed="research.mode === 'deep'" @click="research.setMode('deep')">{{ t('Deep') }}</button>
+      <p class="hello-research-text">{{ t('Ask a question, approve the plan, get a report with sources.') }}</p>
+      <div v-if="research.allowDeep" class="hello-research-modes" role="group" :aria-label="t('Research depth')">
+        <button type="button" :class="{ active: research.mode === 'standard' }" :aria-pressed="research.mode === 'standard'" @click="research.setMode('standard')">
+          <strong>{{ t('Standard') }}</strong>
+          <span class="hello-research-time">{{ t('About {count} min', { count: 5 }) }}</span>
+          <span>{{ t('For most questions') }}</span>
+        </button>
+        <button type="button" :class="{ active: research.mode === 'deep' }" :aria-pressed="research.mode === 'deep'" @click="research.setMode('deep')">
+          <strong>{{ t('Deep') }}</strong>
+          <span class="hello-research-time">{{ t('About {count} min', { count: 20 }) }}</span>
+          <span>{{ t('For comparisons and detail') }}</span>
+        </button>
       </div>
-      <ul class="hello-research-modes">
-        <li :class="{ active: research.mode === 'standard' }"><strong>{{ t('Standard') }}</strong> {{ t('About 5 minutes. Checks the main sources; enough for most questions.') }}</li>
-        <li v-if="research.allowDeep" :class="{ active: research.mode === 'deep' }"><strong>{{ t('Deep') }}</strong> {{ t('About 20 minutes. Asks more questions and goes back for what is missing; for comparisons and detailed topics.') }}</li>
-      </ul>
     </template>
     <template v-else>
     <img class="hello-mascot" src="/favicon.svg" alt="" aria-hidden="true">

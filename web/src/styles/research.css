@@ -26,10 +26,19 @@
 .res-mode-switch button.active { background: var(--accent); color: #fff; }
 .hello-research-icon { display: block; margin: 0 auto .875rem; color: var(--accent); }
 #hello p.hello-research-text { max-width: 24rem; margin: 0 auto; }
-#hello .res-mode-switch { margin-top: 1rem; }
-.hello-research-modes { max-width: 24rem; margin: .875rem auto 0; padding: 0; list-style: none; display: grid; gap: .375rem; color: var(--muted); font-size: var(--fs-small); }
-.hello-research-modes li.active, .hello-research-modes strong { color: var(--fg); }
-#hello .res-mode-switch button { min-height: 2.25rem; padding: 0 1.125rem; font-size: var(--fs-small); }
+.hello-research-modes { display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; max-width: 24rem; margin: 1.25rem auto 0; }
+#hello .hello-research-modes button {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .125rem;
+  min-height: 0; padding: .75rem .875rem; text-align: left; line-height: 1.35;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel);
+  color: var(--muted); font-size: var(--fs-meta);
+  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+}
+#hello .hello-research-modes button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.hello-research-modes strong { color: var(--fg); font-size: var(--fs-ui); font-weight: 600; }
+.hello-research-time { color: var(--faint); }
+.hello-research-modes button.active .hello-research-time { color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { #hello .hello-research-modes button { transition: none; } }
 .res-chip-remove {
   display: grid; place-items: center; flex: none;
   width: 1.75rem; height: 1.75rem; min-height: 0; padding: 0;
