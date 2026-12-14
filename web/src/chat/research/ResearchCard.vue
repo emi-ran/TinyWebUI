@@ -8,11 +8,8 @@ import type { ResearchRun } from '../../../../shared/research.ts';
 import {
   formatDuration,
   formatMinutes,
-  formatProgressDetail,
   isActiveStatus,
-  LIMIT_LABEL,
   providerWarningFor,
-  reportToMarkdown,
   STATUS_LABEL
 } from '../../core/research.ts';
 import { PANEL, usePanels } from '../../stores/panels.ts';
@@ -28,36 +25,19 @@ const session = useSession();
 const panels = usePanels();
 
 const confirmStop = ref(false);
-const copied = ref(false);
 
 const active = computed(() => isActiveStatus(props.run.status));
 const busy = computed(() => Boolean(research.busyRunIds[props.run.id]));
 const latestPlan = computed(() => props.run.plans.at(-1) ?? null);
 const latestReport = computed(() => props.run.reports.at(-1) ?? null);
-const latestEvent = computed(() => props.run.events.at(-1) ?? null);
-const latestDetail = computed(() => formatProgressDetail(latestEvent.value?.detail));
 const providerWarning = computed(() => providerWarningFor(props.run));
 const isEditing = computed(() => research.editingRunId === props.run.id);
 const canWriteFromExisting = computed(() =>
   (props.run.sources.length > 0 || props.run.evidence.length > 0) &&
   (props.run.status === 'interrupted' || props.run.status === 'stopped' || props.run.status === 'failed')
 );
-const limitReason = computed(() => {
-  const code = latestReport.value?.limit ?? props.run.limit;
-  return code ? LIMIT_LABEL[code] : '';
-});
 const elapsedLabel = computed(() => formatDuration(research.elapsedMs(props.run)));
 const modeLabel = computed(() => (props.run.mode === 'deep' ? t('Deep') : t('Standard')));
-
-async function copyReport() {
-  const report = latestReport.value;
-  if (!report) return;
-  try {
-    await navigator.clipboard.writeText(reportToMarkdown(report, props.run.sources));
-    copied.value = true;
-    window.setTimeout(() => { copied.value = false; }, 1800);
-  } catch { /* clipboard unavailable */ }
-}
 
 function doStop() {
   confirmStop.value = false;
@@ -116,8 +96,6 @@ function doStop() {
         <div class="res-plan-limits">
           <span>{{ t('About {target}', { target: formatMinutes(run.limits.targetMs) }) }}</span>
           <span v-if="run.models?.asked">{{ run.models.asked }}</span>
-          <span>{{ t('Up to {count} searches', { count: run.limits.searches }) }}</span>
-          <span>{{ t('Up to {count} pages', { count: run.limits.pages }) }}</span>
         </div>
       </div>
 
@@ -140,7 +118,6 @@ function doStop() {
             <span> · {{ elapsedLabel }}</span>
             <span> · {{ run.sources.length === 1 ? t('{count} source read', { count: run.sources.length }) : t('{count} sources read', { count: run.sources.length }) }}</span>
           </p>
-          <p v-if="latestDetail" class="res-detail">{{ latestDetail }}</p>
         </div>
       </div>
       <div v-if="providerWarning" class="res-banner" role="alert">
@@ -222,7 +199,6 @@ function doStop() {
             <span v-if="latestReport"> · {{ formatDuration(latestReport.counters.elapsedMs) }}</span>
             <span v-if="latestReport"> · {{ latestReport.usedSourceIds.length === 1 ? t('{count} source', { count: latestReport.usedSourceIds.length }) : t('{count} sources', { count: latestReport.usedSourceIds.length }) }}</span>
           </p>
-          <p v-if="limitReason" class="res-notice">{{ limitReason }}</p>
         </div>
       </header>
       <div v-if="providerWarning" class="res-banner" role="alert">
@@ -233,7 +209,6 @@ function doStop() {
       </div>
       <div class="res-card-actions">
         <button type="button" class="primary" @click="research.openPanel(run.id, 'report')">{{ t('Open report') }}</button>
-        <button v-if="latestReport" type="button" @click="copyReport">{{ copied ? t('Copied') : t('Copy Markdown') }}</button>
         <button type="button" @click="research.beginFollowUp(run.id)">{{ t('Follow up') }}</button>
         <button type="button" class="res-btn-quiet" @click="research.openPanel(run.id, 'progress')">{{ t('Trace') }}</button>
       </div>

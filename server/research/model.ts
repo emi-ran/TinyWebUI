@@ -15,7 +15,7 @@ export interface ResearchDeps {
   model?: ResearchModel;
   web?: Pick<typeof import('./web/index.ts'), 'searchWeb' | 'searchScholar' | 'readPage'>;
 }
-export type Stage = 'plan' | 'read' | 'review' | 'write' | 'check' | 'correct';
+export type Stage = 'plan' | 'read' | 'review' | 'write' | 'check';
 export interface ModelRequest {
   stage: Stage; model: string; system: string; input: string; maxTokens: number; signal: AbortSignal;
 }
@@ -154,7 +154,7 @@ export function provider(cfg: Config): ResearchModel {
       }
       const body = object(await response.json());
       const choice = Array.isArray(body.choices) ? object(body.choices[0]) : {};
-      const content = clean(object(choice.message).content, 64_000);
+      const content = clean(object(choice.message).content, 400_000);
       return { data: parseModelJson(content), usage: object(body.usage) };
     }
   };

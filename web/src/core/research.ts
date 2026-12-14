@@ -1,10 +1,11 @@
 /**
  * Pure helpers for Deep Research: safe URL handling, formatting, labels,
- * citation preprocessing for Markdown, and plain-Markdown report export.
+ * citation numbering, and plain-Markdown report export.
  */
 import { locale, t } from '../i18n/i18n.ts';
 import type {
   ResearchBadge,
+  ResearchEvidence,
   ResearchLimit,
   ResearchReport,
   ResearchRun,
@@ -142,72 +143,52 @@ export function isQuotaError(err: unknown): boolean {
   return status === 429 || /\b(quota|daily limit|rate limit)\b/i.test(msg);
 }
 
-/**
- * Turns inline `[n]` citation markers in a report into `[n](rcite:n)` links so
- * the app's existing Markdown renderer turns them into accessible buttons without
- * touching fenced code blocks, inline code spans, or existing markdown links.
- */
-export function prepareReportMarkdown(text: string, citationCount: number): string {
-  if (!text || citationCount <= 0) return text;
-  const lines = text.split('\n');
-  let inFence = false;
-  let fenceChar = '';
-  const out = lines.map((line) => {
-    const fence = /^\s*(`{3,}|~{3,})/.exec(line);
-    if (fence) {
-      const ch = fence[1][0];
-      if (!inFence) { inFence = true; fenceChar = ch; }
-      else if (ch === fenceChar) { inFence = false; fenceChar = ''; }
-      return line;
+export interface CitedClaim {
+  text: string; section: string; inference: boolean;
+  refs: { num: number; evidence: ResearchEvidence[] }[];
+}
+
+/** Citations are shown per source: [1] is the first source the report leans on. */
+export function citedReport(report: ResearchReport, run: ResearchRun): { claims: CitedClaim[]; sources: ResearchSource[] } {
+  const sourceById = new Map(run.sources.map((s) => [s.id, s]));
+  const evidenceById = new Map(run.evidence.map((e) => [e.id, e]));
+  const sources: ResearchSource[] = [];
+  const claims = report.claims.map((claim) => {
+    const refs = new Map<number, ResearchEvidence[]>();
+    for (const n of claim.citations) {
+      const evidence = evidenceById.get(report.citations[n - 1]);
+      const source = evidence && sourceById.get(evidence.sourceId);
+      if (!evidence || !source) continue;
+      if (!sources.includes(source)) sources.push(source);
+      const num = sources.indexOf(source) + 1;
+      refs.set(num, [...(refs.get(num) ?? []), evidence]);
     }
-    if (inFence) return line;
-    return replaceCitationsInLine(line, citationCount);
+    return {
+      text: claim.text,
+      section: claim.section ?? '',
+      inference: claim.badges.includes('inference'),
+      refs: [...refs].map(([num, evidence]) => ({ num, evidence })).sort((a, b) => a.num - b.num)
+    };
   });
-  return out.join('\n');
+  return { claims, sources };
 }
 
-function replaceCitationsInLine(line: string, citationCount: number): string {
-  // Split around inline code spans so `[1]` inside backticks stays literal.
-  const parts = line.split(/(`+[^`]*`+)/g);
-  return parts.map((part, idx) => {
-    if (idx % 2 === 1) return part;
-    // Match `[n]` not preceded by `]` or `\` and not followed by `(` or `[` (which would be a markdown link).
-    return part.replace(/(?<![\\\]])\[(\d+)\](?![(\[])/g, (full, rawNum: string) => {
-      const n = Number(rawNum);
-      if (!Number.isInteger(n) || n < 1 || n > citationCount) return full;
-      return `[${n}](rcite:${n})`;
-    });
-  }).join('');
-}
-
-/** Builds a clean Markdown copy of a research report including sources and stats. */
-export function reportToMarkdown(report: ResearchReport, sources: ResearchSource[]): string {
-  const byId = new Map(sources.map((s) => [s.id, s]));
-  const lines: string[] = [report.text.trim()];
-  const used = report.usedSourceIds.map((id) => byId.get(id)).filter((s): s is ResearchSource => Boolean(s));
-  const unused = report.unusedSourceIds.map((id) => byId.get(id)).filter((s): s is ResearchSource => Boolean(s));
-
-  if (used.length) {
-    lines.push('', '## Sources');
-    used.forEach((s, i) => {
+/** Plain Markdown copy of a research report, numbered the same way as on screen. */
+export function reportToMarkdown(report: ResearchReport, run: ResearchRun): string {
+  const { claims, sources } = citedReport(report, run);
+  const lines: string[] = [`# ${report.question}`];
+  if (!claims.length) lines.push('', report.text.trim());
+  claims.forEach((claim, i) => {
+    if (claim.section && claim.section !== claims[i - 1]?.section) lines.push('', `## ${claim.section}`);
+    lines.push('', `${claim.text} ${claim.refs.map((r) => `[${r.num}]`).join('')}`);
+  });
+  if (sources.length) {
+    lines.push('', `## ${t('Sources')}`);
+    sources.forEach((s, i) => {
       const safe = safeHttpUrl(s.url);
       const label = s.title || hostOf(s.url) || s.url;
-      const meta = [s.venue || hostOf(s.url), s.publishedAt].filter(Boolean).join(' · ');
-      lines.push(`${i + 1}. ${safe ? `[${label}](${safe})` : label}${meta ? ` — ${meta}` : ''}`);
+      lines.push(`${i + 1}. ${safe ? `[${label}](${safe})` : label}`);
     });
   }
-  if (unused.length) {
-    lines.push('', '## Read but not used');
-    unused.forEach((s) => {
-      const safe = safeHttpUrl(s.url);
-      const label = s.title || hostOf(s.url) || s.url;
-      lines.push(`- ${safe ? `[${label}](${safe})` : label}`);
-    });
-  }
-  lines.push(
-    '',
-    '---',
-    `Duration: ${formatDuration(report.counters.elapsedMs)} · Searches: ${report.counters.searches} · Pages read: ${report.counters.pages}`
-  );
   return lines.join('\n');
 }

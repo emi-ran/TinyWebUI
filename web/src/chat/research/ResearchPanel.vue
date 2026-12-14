@@ -69,7 +69,7 @@ onBeforeUnmount(() => {
     <div class="viewer-frame res-frame">
       <header class="viewer-head res-pane-head">
         <Icon name="research" />
-        <h2 id="researchPanelTitle" :title="run.question">{{ run.question }}</h2>
+        <h2 id="researchPanelTitle" :title="run.question">{{ t('Deep Research') }}</h2>
         <div v-if="hasReport" class="viewer-switch" role="group" :aria-label="t('Research view')">
           <button type="button" :aria-pressed="research.panelTab === 'report'" @click="research.panelTab = 'report'">{{ t('Report') }}</button>
           <button type="button" :aria-pressed="research.panelTab === 'progress'" @click="research.panelTab = 'progress'">{{ t('Trace') }}</button>

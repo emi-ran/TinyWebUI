@@ -35,26 +35,21 @@ export async function review(job: Job) {
   job.save();
 }
 
-const unsafe = /(?:[a-z][\w+.-]*:\/\/|\bwww\.[\p{L}\d-]+|\b[\p{L}\d-]+\.(?:com|org|edu|gov|io|co|mil|int|info|biz|tr|uk|de|fr|jp|cn|au|ca)\b|\b[\p{L}\d-]+\.[a-z]{2,}\/\S|\[[^\]]*\]\s*\([^)]*\)|\[\s*\d+\s*\]|<\/?[a-z][\w:-]*(?:\s[^>]*)?>)/iu;
-const plain = (value: unknown) => {
-  const text = clean(value, 800);
+/** Web content may not smuggle links or markup into a report; stray citation markers are just dropped. */
+const unsafe = /(?:[a-z][\w+.-]*:\/\/|\bwww\.[\p{L}\d-]+|\]\s*\(|<\/?(?:script|img|a|iframe|style)\b[^>]*>)/iu;
+const plain = (value: unknown, max = 2000) => {
+  const text = clean(value, max).replace(/\s*\[\s*(?:e?\d+\s*,?\s*)+\]/g, '');
   return unsafe.test(text) ? '' : text;
 };
 
-const MONTHS: Record<string, string> = {
-  january: 'm:01', jan: 'm:01', ocak: 'm:01', oca: 'm:01',
-  february: 'm:02', feb: 'm:02', şubat: 'm:02', şub: 'm:02',
-  march: 'm:03', mar: 'm:03', mart: 'm:03',
-  april: 'm:04', apr: 'm:04', nisan: 'm:04', nis: 'm:04',
-  may: 'm:05', mayıs: 'm:05',
-  june: 'm:06', jun: 'm:06', haziran: 'm:06', haz: 'm:06',
-  july: 'm:07', jul: 'm:07', temmuz: 'm:07', tem: 'm:07',
-  august: 'm:08', aug: 'm:08', ağustos: 'm:08', ağu: 'm:08',
-  september: 'm:09', sep: 'm:09', sept: 'm:09', eylül: 'm:09', eyl: 'm:09',
-  october: 'm:10', oct: 'm:10', ekim: 'm:10', eki: 'm:10',
-  november: 'm:11', nov: 'm:11', kasım: 'm:11', kas: 'm:11',
-  december: 'm:12', dec: 'm:12', aralık: 'm:12', ara: 'm:12'
-};
+/** Full names only for Turkish: its abbreviations are ordinary words ("ara", "kas", "eki"). */
+const MONTHS: Record<string, string> = Object.fromEntries([
+  'january jan ocak', 'february feb şubat', 'march mar mart', 'april apr nisan', 'may mayıs', 'june jun haziran',
+  'july jul temmuz', 'august aug ağustos', 'september sept sep eylül', 'october oct ekim', 'november nov kasım', 'december dec aralık'
+].flatMap((names, i) => names.split(' ').map(name => [name, 'm:' + String(i + 1).padStart(2, '0')])));
+const MONTH_NAMES = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
+/** A month counts only next to a number: "May 2026", "12 Mayıs" — never the verb "may". */
+const MONTH_PATTERN = new RegExp(`(?<=\\d(?:st|nd|rd|th|\\.)?\\s{1,2})(?:${MONTH_NAMES})(?!\\p{L})|(?<!\\p{L})(?:${MONTH_NAMES})(?=[\\s,]{1,3}\\d)`, 'gu');
 
 const UNIT_ALIASES: Record<string, string> = {
   $: 'usd', usd: 'usd', '€': 'eur', eur: 'eur', '£': 'gbp', gbp: 'gbp',
@@ -93,11 +88,7 @@ function facts(text: string, expandSupport = false): string[] {
       if (Number(d) >= 1 && Number(d) <= 31) out.push(String(Number(d)));
     }
   }
-  // Canonicalize month names across English and Turkish.
-  for (const m of lower.matchAll(/\b(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec|ocak|oca|şubat|şub|mart|nisan|nis|mayıs|haziran|haz|temmuz|tem|ağustos|ağu|eylül|eyl|ekim|eki|kasım|kas|aralık|ara)\b/gu)) {
-    const code = MONTHS[m[1]];
-    if (code) out.push(code);
-  }
+  for (const m of lower.matchAll(MONTH_PATTERN)) out.push(MONTHS[m[0]]);
   // Canonicalize numbers with optional currency/percent prefix and unit suffix (skipping already-split date strings).
   const strippedDates = lower.replace(/\b\d{4}[-/]\d{1,2}(?:[-/]\d{1,2})?\b|\b\d{1,2}[./-]\d{1,2}[./-]\d{4}\b/g, ' ');
   for (const m of strippedDates.matchAll(/(?:([%$€£₺]|yüzde)\s*)?(\d+(?:[.,]\d+)*)(?:\s*(%|‰|°[cf]|(?:kg|mg|g|km|cm|mm|m|ml|l|kw|kwh|mw|gb|mb|hz|usd|eur|gbp|try|tl|million|billion|thousand|milyon|milyar|bin|mn|bn|percent)(?!\p{L})))?/gu)) {
@@ -129,118 +120,98 @@ function badges(run: ResearchRun, entries: ResearchEvidence[], inference: boolea
 }
 
 interface PendingFactClaim {
-  index: number; text: string; ids: string[]; entries: ResearchEvidence[]; inference: boolean; mismatches: string[];
+  claim: ResearchClaim; ids: string[];
 }
+interface Row { section: string; text: string; ids: string[]; inference: boolean }
 
-function validate(run: ResearchRun, raw: unknown, evidence: ResearchEvidence[], allowPendingFacts = false) {
-  const claims: ResearchClaim[] = [], citations: string[] = [], issues: string[] = [], pending: PendingFactClaim[] = [];
-  const rows = object(raw).claims;
-  for (const [i, value] of (Array.isArray(rows) ? rows.slice(0, 24) : []).entries()) {
-    const row = object(value), text = plain(row.text);
-    const ids = [...new Set(strings(row.evidenceIds, 8, 40))];
-    const entries = evidence.filter(e => ids.includes(e.id));
-    if (!text || !entries.length || entries.length !== ids.length || !Array.isArray(row.evidenceIds)
-      || row.evidenceIds.some(id => !ids.includes(id))) {
-      issues.push('Claim ' + (i + 1) + ' omitted: invalid text or citation.');
-      continue;
+/** The model answers in sections; a flat claim list is accepted too. */
+function rows(run: ResearchRun, raw: unknown, evidence: ResearchEvidence[]) {
+  const data = object(raw);
+  const sections = Array.isArray(data.sections) ? data.sections : [{ heading: '', paragraphs: data.claims }];
+  const out: Row[] = [];
+  let invalid = 0;
+  for (const value of sections.slice(0, 12)) {
+    const section = object(value);
+    const heading = plain(section.heading, 120);
+    for (const item of Array.isArray(section.paragraphs) ? section.paragraphs.slice(0, 12) : []) {
+      const row = object(item), text = plain(row.text);
+      // Unknown ids are ignored; a paragraph with no real source is dropped.
+      const ids = [...new Set(strings(row.evidenceIds, 12, 40))].filter(id => evidence.some(e => e.id === id));
+      if (text && ids.length) out.push({ section: heading, text, ids, inference: row.inference === true });
+      else invalid++;
     }
-    const supported = new Set(entries.flatMap(e => facts(e.passage, true)));
-    const mismatches = [...new Set(facts(text).filter(x => !supported.has(x)))];
-    if (mismatches.length) {
-      if (allowPendingFacts) {
-        pending.push({ index: i + 1, text, ids, entries, inference: row.inference === true, mismatches });
-      } else {
-        issues.push('Claim ' + (i + 1) + ' omitted: number, unit or date mismatch.');
-      }
-      continue;
-    }
-    const refs = ids.map(id => {
-      if (!citations.includes(id)) citations.push(id);
-      return citations.indexOf(id) + 1;
-    });
-    claims.push({ text, citations: refs, badges: badges(run, entries, row.inference === true) });
   }
-  if (!claims.length && !pending.length) issues.push('No verifiable claims.');
-  return { claims, citations, issues, pending };
+  return { rows: out.slice(0, 60), invalid };
 }
 
-const writePrompt = 'Write a coherent report as ordered short plain-text paragraphs. Cite only supplied evidence IDs. Every factual claim must be directly supported by verbatim passages. Preserve numbers, units, dates, uncertainty, conflicts, preprint and abstract limitations. Mark inferences. Return {"claims":[{"text":"paragraph without links or brackets","evidenceIds":["e1"],"inference":false}]}. Return empty claims if insufficient.';
+/** Split paragraphs whose numbers and dates stand in their sources from those an auditor must confirm. */
+function validate(run: ResearchRun, raw: unknown, evidence: ResearchEvidence[]) {
+  const parsed = rows(run, raw, evidence);
+  const pending: PendingFactClaim[] = [];
+  const items = parsed.rows.map(row => {
+    const entries = evidence.filter(e => row.ids.includes(e.id));
+    const sources = run.sources.filter(s => entries.some(e => e.sourceId === s.id));
+    const supported = new Set([
+      ...entries.flatMap(e => facts(e.passage, true)),
+      ...sources.flatMap(s => facts(s.title + ' ' + (s.publishedAt ?? ''), true)),
+      ...facts(run.question + ' ' + (run.followUp ?? ''), true)
+    ]);
+    const mismatches = [...new Set(facts(row.text).filter(x => !supported.has(x)))];
+    const claim: ResearchClaim = { text: row.text, citations: [], badges: badges(run, entries, row.inference), ...(row.section ? { section: row.section } : {}) };
+    const item = { claim, ids: entries.map(e => e.id) };
+    if (mismatches.length) pending.push(item);
+    return { ...item, mismatches };
+  });
+  return { items, pending, invalid: parsed.invalid };
+}
+
+const writePrompt = 'Write a thorough, well organised research report from the evidence, not a short summary. Open with a section that has an empty heading and answers the question directly in 1-2 paragraphs. Then 3-7 sections with short headings, each with 2-5 paragraphs of 3-6 sentences: concrete names, figures, comparisons, disagreements between sources, limitations and what remains unknown. Use as much of the relevant evidence as you can, without repeating yourself. Length: LENGTH words. Each paragraph cites the evidence IDs that support it; cite only supplied IDs and keep numbers, units and dates exactly as the passages give them. Set inference true for your own conclusions. Return {"sections":[{"heading":"","paragraphs":[{"text":"plain text without links, brackets or markdown","evidenceIds":["e1"],"inference":false}]}]}. Return empty sections if the evidence is insufficient.';
 
 export async function writeReport(job: Job): Promise<ResearchReport> {
   const { run } = job;
   job.phase('write', 'writing');
   const question = run.followUp || run.question;
+  const deep = run.mode === 'deep';
   const queries = run.tasks.slice(run.taskOffset).filter(t => t.attempts).map(t => t.query);
-  const evidence = context(run, Math.min(run.mode === 'deep' ? 60_000 : 24_000, Math.floor(job.remaining() * 0.19)));
+  const evidence = context(run, Math.min(deep ? 140_000 : 60_000, Math.floor(job.remaining() * 0.6)));
   const input = { original: run.question, question, evidence };
-  let checked = validate(run, null, evidence);
-  let unresolved: string[] = [];
+  const claims: ResearchClaim[] = [], citations: string[] = [];
+  let omitted = 0, unverified = false;
   if (evidence.length) {
-    try {
-      const draft = await job.ask('write', writePrompt, input, Math.floor(job.remaining() * 0.45));
-      checked = validate(run, draft, evidence, true);
-      const draftForCheck = [
-        ...checked.claims.map((c, idx) => ({ index: idx + 1, text: c.text, evidenceIds: c.citations.map(n => checked.citations[n - 1]), inference: c.badges.includes('inference') })),
-        ...checked.pending.map(p => ({ index: p.index, text: p.text, evidenceIds: p.ids, inference: p.inference, factMismatches: p.mismatches }))
-      ];
-      job.phase('write', 'checking');
-      const audit = await job.ask('check', 'Independently audit the draft against original passages. Check actual support, completeness, copied sources, uncertainty, dates and contradictions. For any item with factMismatches, include its index in supportedFactClaims ONLY if every mismatched number, unit, or date is genuinely supported by its cited passages. Return {"issues":["specific unresolved issue per claim"],"supportedFactClaims":[1]}.',
-        { ...input, draft: draftForCheck, problems: checked.issues });
-      if (!Array.isArray(audit.issues)) throw new Error('Invalid audit');
-      const approvedFacts = new Set(Array.isArray(audit.supportedFactClaims)
-        ? audit.supportedFactClaims.filter((n): n is number => typeof n === 'number' && Number.isSafeInteger(n))
-        : []);
-      for (const p of checked.pending) {
-        if (approvedFacts.has(p.index)) {
-          const refs = p.ids.map(id => {
-            if (!checked.citations.includes(id)) checked.citations.push(id);
-            return checked.citations.indexOf(id) + 1;
-          });
-          checked.claims.push({ text: p.text, citations: refs, badges: badges(run, p.entries, true) });
-          checked.issues.push('Claim ' + p.index + ': number/date phrasing verified by checker (not verbatim).');
-        } else {
-          checked.issues.push('Claim ' + p.index + ' omitted: number, unit or date mismatch.');
-        }
-      }
-      checked.pending = [];
-      if (!checked.claims.length && !checked.issues.includes('No verifiable claims.')) checked.issues.push('No verifiable claims.');
-      unresolved = audit.issues.slice(0, 8).map(x => plain(x) || 'Unclear reviewer concern.');
-      if ((checked.issues.length || unresolved.length) && !run.correctionAttempted) {
-        run.correctionAttempted = true;
-        job.phase('write', 'correcting');
-        const currentDraft = checked.claims.map(c => ({ text: c.text, evidenceIds: c.citations.map(n => checked.citations[n - 1]), inference: c.badges.includes('inference') }));
-        const fixed = await job.ask('correct', writePrompt + ' Correct this draft once using the review. Omit unsupported claims.',
-          { ...input, draft: currentDraft, problems: [...checked.issues, ...unresolved] });
-        const fixedChecked = validate(run, fixed, evidence, false);
-        if (fixedChecked.claims.length || !checked.claims.length) {
-          checked = fixedChecked;
-          // There is no second independent opinion. Retain the review for the reader.
-          unresolved = unresolved.map(issue => 'Review before revision (not rechecked): ' + issue);
-        } else {
-          unresolved = ['Revision produced no verifiable claims; kept previous draft.', ...unresolved];
-        }
-      }
-    } catch (error) {
-      job.controller.signal.throwIfAborted();
-      for (const p of checked.pending) checked.issues.push('Claim ' + p.index + ' omitted: number, unit or date mismatch.');
-      checked.pending = [];
-      if (error instanceof BudgetExceeded || job.signal.aborted) {
-        job.limit(job.signal.aborted ? 'time' : 'tokens');
-        unresolved.push('Writing or verification incomplete.');
-      } else if (!checked.claims.length) {
-        throw error;
-      } else {
-        unresolved.push('Verification incomplete.');
+    const draft = await job.ask('write', writePrompt.replace('LENGTH', deep ? '1500-3000' : '700-1400'), input, Math.floor(job.remaining() * 0.6));
+    const checked = validate(run, draft, evidence);
+    omitted = checked.invalid;
+    let keep = checked.items.filter(item => !item.mismatches.length);
+    if (checked.items.length) {
+      try {
+        job.phase('write', 'checking');
+        const audit = await job.ask('check', 'Independently audit every draft paragraph against the passages it cites. List an index in "unsupported" only if the paragraph states something its passages do not carry or contradict; wording, translation and clearly marked inferences are fine. For an item with factMismatches, list its index in "supportedFactClaims" if every listed number, unit or date is nevertheless correct according to its passages. Return {"unsupported":[],"supportedFactClaims":[]}.',
+          { ...input, draft: checked.items.map((item, i) => ({ index: i + 1, text: item.claim.text, evidenceIds: item.ids, ...(item.mismatches.length ? { factMismatches: item.mismatches } : {}) })) });
+        if (!Array.isArray(audit.unsupported)) throw new Error('Invalid audit');
+        const numbers = (value: unknown) => new Set(Array.isArray(value) ? value.map(Number) : []);
+        const bad = numbers(audit.unsupported), confirmed = numbers(audit.supportedFactClaims);
+        keep = checked.items.filter((item, i) => !bad.has(i + 1) && (!item.mismatches.length || confirmed.has(i + 1)));
+      } catch (error) {
+        job.controller.signal.throwIfAborted();
+        if (error instanceof BudgetExceeded || job.signal.aborted) job.limit(job.signal.aborted ? 'time' : 'tokens');
+        unverified = true;
       }
     }
+    omitted += checked.items.length - keep.length;
+    for (const { claim, ids } of keep) {
+      claim.citations = ids.map(id => {
+        if (!citations.includes(id)) citations.push(id);
+        return citations.indexOf(id) + 1;
+      });
+      claims.push(claim);
+    }
   } else if (run.evidence.length) job.limit('tokens');
-  const { claims, citations } = checked;
-  const used = new Set(evidence.filter(e => citations.includes(e.id)).map(e => e.sourceId));
-  const issues = [...checked.issues, ...unresolved];
+  const used = new Set(citations.map(id => run.evidence.find(e => e.id === id)!.sourceId));
   const text = claims.length
-    ? claims.map(c => c.text + ' ' + c.citations.map(n => '[' + n + ']').join('')).join('\n\n')
+    ? claims.map((c, i) => (c.section && c.section !== claims[i - 1]?.section ? '## ' + c.section + '\n\n' : '')
+      + c.text + ' ' + c.citations.map(n => '[' + n + ']').join('')).join('\n\n')
     : 'Doğrulanabilir bir yanıt bulamadım. ' + (queries.length ? 'Aranan konular: ' + queries.join(' · ') : 'Mevcut kanıtlar yetersiz kaldı.');
   return { version: run.reports.length + 1, planVersion: run.plans.length, question, createdAt: Date.now(),
-    text, claims, citations, issues, notFound: !claims.length, queries, limit: run.limit, counters: { ...run.counters },
+    text, claims, citations, issues: [], omitted, unverified, notFound: !claims.length, queries, limit: run.limit, counters: { ...run.counters },
     usedSourceIds: [...used], unusedSourceIds: run.sources.filter(s => !used.has(s.id)).map(s => s.id) };
 }

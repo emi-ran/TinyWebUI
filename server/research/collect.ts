@@ -9,7 +9,9 @@ export function draft(value: unknown): PlanDraft | null {
   const questions = strings(row.questions, 8, 300);
   const sourceTypes = strings(row.sourceTypes, 6, 100);
   const counterQuery = clean(row.counterQuery, 300) || undefined;
-  return questions.length && sourceTypes.length ? { questions, sourceTypes, ...(counterQuery ? { counterQuery } : {}) } : null;
+  const searches = strings(row.searches, 8, 200);
+  return questions.length && sourceTypes.length ? { questions, sourceTypes, ...(counterQuery ? { counterQuery } : {}),
+    ...(searches.length === questions.length ? { searches } : {}) } : null;
 }
 
 /** Apply models the person named in words; anything outside their list is ignored. */
@@ -31,7 +33,7 @@ export async function plan(job: Job) {
   const { run } = job;
   job.phase('plan', 'planning');
   const available = choosable(job.deps, job.owner);
-  const answer = await job.ask('plan', 'Plan this research. Apply the requested edit if present. Return {"questions":["' + (run.mode === 'deep' ? '5-8' : '2-5') + ' focused search questions in the question language"],"counterQuery":"one search query in the question language looking for contradictory evidence, limitations, or exceptions","sourceTypes":["preferred source types ordered by relevance"]}. Prefer primary, official or peer reviewed sources. Include academic studies when useful. Only if the question or the edit explicitly asks for particular models to do the research, also return "models":{"main":"id","reader":"id"} with ids from availableModels (main plans and writes, reader reads pages; one model for everything means both). Otherwise omit "models".',
+  const answer = await job.ask('plan', 'Plan this research. Apply the requested edit if present. Return {"questions":["' + (run.mode === 'deep' ? '5-8' : '2-5') + ' short, plain sub-questions in the question language"],"searches":["one short keyword web search query (3-8 words) per question, same order; use English for technical or international topics"],"counterQuery":"one short keyword web search query looking for contradictory evidence, limitations, or exceptions","sourceTypes":["preferred source types ordered by relevance"]}. Prefer primary, official or peer reviewed sources. Include academic studies when useful. Only if the question or the edit explicitly asks for particular models to do the research, also return "models":{"main":"id","reader":"id"} with ids from availableModels (main plans and writes, reader reads pages; one model for everything means both). Otherwise omit "models".',
     { question: run.question, previous: run.plans.at(-1), edit: run.instruction, availableModels: available });
   const next = draft(answer);
   if (!next) throw new Error('Invalid plan');
@@ -150,12 +152,14 @@ async function research(job: Job, task: ResearchTask, seen: Set<string>) {
   const hits: ScholarHit[] = task.provider === 'scholar' ? await job.wait(web.searchScholar(task.query, opts))
     : await job.wait(web.searchWeb(task.query, { ...opts, apiKey: cfg.apiKey, provider: cfg.searchProvider }));
   const preferences = run.plans.at(-1)!.sourceTypes.join(' ');
+  // Video and social feeds carry no readable text worth quoting.
+  const unreadable = /(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|pinterest\.com)$/;
   let count = 0;
   for (const hit of hits.sort((a, b) => prioritize(b, preferences) - prioritize(a, preferences))) {
     job.guard();
     if (run.counters.pages >= run.limits.pages || count >= 3 || (count && job.hurry())) break;
     const url = link(hit.openAccessUrl || hit.url);
-    if (!url || seen.has(url)) continue;
+    if (!url || seen.has(url) || unreadable.test(URL.parse(url)?.hostname ?? '')) continue;
     seen.add(url);
     count++;
     await read(job, task, hit, url);
@@ -165,29 +169,31 @@ async function research(job: Job, task: ResearchTask, seen: Set<string>) {
 
 function tasksFor(run: ResearchRun, web: boolean) {
   const plan = run.plans.at(-1)!;
-  const queries = run.gap ? [run.gap] : plan.questions;
+  const asked = run.gap ? [{ query: run.gap, question: run.gap }]
+    : plan.questions.map((question, i) => ({ query: plan.searches?.[i] || question, question }));
   const academic = /academ|akadem|paper|journal|peer|hakem|makale|bilim|scholar|stud(y|ies)|araştırma/i.test(plan.sourceTypes.join(' '));
-  function add(query: string, counter: boolean, scholar = false) {
-    run.tasks.push({ id: 't' + (run.tasks.length + 1), query, counter, provider: scholar || !web ? 'scholar' : 'web',
+  function add({ query, question }: { query: string; question?: string }, counter: boolean, scholar = false) {
+    run.tasks.push({ id: 't' + (run.tasks.length + 1), query, question, counter, provider: scholar || !web ? 'scholar' : 'web',
       status: 'pending', attempts: 0, evidenceIds: [] });
   }
-  add(queries[0], false, academic);
+  add(asked[0], false, academic);
   if (run.gap) {
-    if (web && academic) add(run.gap, false, false);
-    if (!academic) add(run.gap, false, true);
+    if (web && academic) add(asked[0], false, false);
+    if (!academic) add(asked[0], false, true);
     return;
   }
-  const counterQuery = plan.counterQuery || (queries.length > 1 ? queries[queries.length - 1] : queries[0]);
-  add(counterQuery, true, false);
-  const rest = plan.counterQuery ? queries.slice(1) : queries.slice(1, -1);
-  for (const q of rest) add(q, false);
-  if (web && academic) add(queries[0], false, false);
-  if (!academic) add(queries[0], false, true);
+  // Without a dedicated counter query the last question doubles as the counter-check.
+  if (plan.counterQuery) add({ query: plan.counterQuery }, true);
+  else if (asked.length > 1) add(asked.at(-1)!, true);
+  else add(asked[0], true);
+  for (const item of plan.counterQuery ? asked.slice(1) : asked.slice(1, -1)) add(item, false);
+  if (web && academic) add(asked[0], false, false);
+  if (!academic) add(asked[0], false, true);
 }
 
 async function followUps(job: Job) {
   const { run } = job;
-  const answer = await job.ask('review', 'What is still missing, unverified or contested? Return {"queries":["up to 4 new focused search queries in the question language"]}. Return an empty list if the evidence already answers the question well.',
+  const answer = await job.ask('review', 'What is still missing, unverified or contested? Return {"queries":["up to 4 new short keyword search queries"]}. Return an empty list if the evidence already answers the question well.',
     { question: run.question, searched: run.tasks.map(t => t.query).slice(-24), findings: run.evidence.slice(-40).map(e => e.claim) });
   const done = new Set(run.tasks.map(t => normalize(t.query)));
   const queries = strings(answer.queries, 4, 300).filter(q => !done.has(normalize(q)));

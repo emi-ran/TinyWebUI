@@ -6,8 +6,8 @@ export interface ResearchLimits {
   targetMs: number; timeMs: number; searches: number; pages: number; tokens: number; daily: number;
 }
 export const RESEARCH_LIMITS: Record<ResearchMode, ResearchLimits> = {
-  standard: { targetMs: 300_000, timeMs: 1_200_000, searches: 12, pages: 24, tokens: 120_000, daily: 5 },
-  deep: { targetMs: 1_200_000, timeMs: 2_400_000, searches: 48, pages: 100, tokens: 500_000, daily: 5 }
+  standard: { targetMs: 300_000, timeMs: 1_200_000, searches: 12, pages: 24, tokens: 400_000, daily: 5 },
+  deep: { targetMs: 1_200_000, timeMs: 2_400_000, searches: 48, pages: 100, tokens: 1_500_000, daily: 5 }
 };
 /** access.roles.<role>.research. Numeric overrides only lower the mode ceilings, except daily. */
 export interface ResearchPolicy {
@@ -15,7 +15,8 @@ export interface ResearchPolicy {
   searches?: number; pages?: number; tokens?: number; allowDeep?: boolean;
 }
 
-export interface PlanDraft { questions: string[]; sourceTypes: string[]; counterQuery?: string }
+/** `searches[i]` is the short web query for `questions[i]`; `questions` is what the person reads. */
+export interface PlanDraft { questions: string[]; searches?: string[]; sourceTypes: string[]; counterQuery?: string }
 export interface ResearchPlan extends PlanDraft { version: number; createdAt: number }
 export type ResearchStatus = 'planning' | 'awaiting_start' | 'reviewing' | 'researching' | 'writing' |
   'checking' | 'correcting' | 'completed' | 'stopped' | 'interrupted' | 'failed';
@@ -27,7 +28,7 @@ export interface ResearchProgress {
   detail?: string; taskId?: string;
 }
 export interface ResearchTask {
-  id: string; query: string; provider: 'web' | 'scholar'; counter: boolean;
+  id: string; query: string; question?: string; provider: 'web' | 'scholar'; counter: boolean;
   status: 'pending' | 'running' | 'done' | 'failed'; attempts: number; evidenceIds: string[];
 }
 export interface ResearchSource {
@@ -40,12 +41,14 @@ export interface ResearchEvidence {
   page?: number; stance: 'supports' | 'contradicts';
 }
 export type ResearchBadge = 'primary' | 'independent' | 'single_source' | 'abstract_only' | 'conflicting' | 'inference';
-export interface ResearchClaim { text: string; citations: number[]; badges: ResearchBadge[] }
+export interface ResearchClaim { text: string; citations: number[]; badges: ResearchBadge[]; section?: string }
 export interface ResearchReport {
   version: number; planVersion: number; question: string; createdAt: number;
   /** Plain text. [n] resolves via citations[n - 1] -> evidence.id -> sourceId. */
   text: string; citations: string[]; claims: ResearchClaim[]; issues: string[]; notFound: boolean;
   usedSourceIds: string[]; unusedSourceIds: string[];
+  /** Paragraphs dropped because their sources did not carry them; `unverified` = the audit did not finish. */
+  omitted?: number; unverified?: boolean;
   counters: ResearchCounters; limit?: ResearchLimit; queries: string[];
 }
 export interface ResearchSummary {

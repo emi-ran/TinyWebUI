@@ -6,7 +6,8 @@ import { object, provider, restrict, settings, type Owner, type ResearchDeps, ty
 export class BudgetExceeded extends Error {}
 /** Writing is never cut by the research clock; this only frees a hung request. */
 const WRITE_HANG_MS = 600_000;
-const outputCaps: Record<Stage, number> = { plan: 900, read: 750, review: 450, write: 2400, check: 900, correct: 2400 };
+/** Generous on purpose: reasoning models spend part of the completion allowance before answering. */
+const outputCaps: Record<Stage, number> = { plan: 2500, read: 1800, review: 1500, write: 12_000, check: 5000 };
 
 /** Wake queued researchers on cancellation too. Only researchers occupy these slots. */
 export class ResearchPool {
@@ -124,7 +125,8 @@ export class Job {
 
   remaining() {
     const { limits, phase, counters } = this.run;
-    return Math.floor(limits.tokens * (phase === 'write' ? 1 : 0.75)) - counters.tokens;
+    // Collection may not eat the report: a third of the budget is held back for writing and checking.
+    return Math.floor(limits.tokens * (phase === 'write' ? 1 : 0.65)) - counters.tokens;
   }
 
   /** A stalled resolver or adapter may not itself observe cancellation immediately. */
@@ -150,7 +152,7 @@ export class Job {
       const modelCfg = stage === 'read' ? cfg.reader : cfg.main;
       const system = attempt === 0 ? baseSystem : baseSystem + ' Output ONLY a single valid raw JSON object with no surrounding text.';
       const estimate = Math.ceil((Buffer.byteLength(system) + Buffer.byteLength(input)) / 3) + 128;
-      const maxTokens = Math.floor(Math.min(outputCaps[stage] * (this.run.mode === 'deep' && ['write', 'correct', 'check'].includes(stage) ? 2 : 1), modelCfg.maxTokens ?? Infinity, Math.min(cap, this.remaining()) - estimate));
+      const maxTokens = Math.floor(Math.min(outputCaps[stage] * (this.run.mode === 'deep' && ['write', 'check'].includes(stage) ? 2 : 1), modelCfg.maxTokens ?? Infinity, Math.min(cap, this.remaining()) - estimate));
       if (maxTokens < 64) throw new BudgetExceeded('tokens');
       const { run, deps } = this;
       const reserved = estimate + maxTokens;
@@ -178,8 +180,8 @@ export class Job {
         }
         this.save();
       }
+      // An answer already paid for is kept even if it overshot; the next call is refused instead.
       this.guard();
-      if (this.remaining() < 0) throw new BudgetExceeded('tokens');
       if (data && typeof data === 'object' && !Array.isArray(data)) return object(data);
     }
     throw new Error('Invalid model response');
