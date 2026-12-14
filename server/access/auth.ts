@@ -132,9 +132,15 @@ export function getSessionUser(req: IncomingMessage, store: Store, cfg: Pick<Con
   if (!token) return null;
 
   const session = store.users.getSession(sha256(token));
-  if (!session || session.expires_at < Date.now()) return null;
+  const now = Date.now();
+  if (!session || session.expires_at < now) return null;
 
-  return store.users.get(session.user_id);
+  const user = store.users.get(session.user_id);
+  // A session outlives the sign-in by weeks, so "last seen" moves with use.
+  if (user && (!user.last_login_at || now - user.last_login_at > LOGIN_TOUCH_MS)) {
+    return store.users.sync(user.id, { last_login_at: now });
+  }
+  return user;
 }
 
 /* ---------- trusted-header mode ---------- */
