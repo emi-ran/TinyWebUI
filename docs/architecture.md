@@ -229,6 +229,13 @@ when there is no room. While the message field has focus, the page follows
 the visible keyboard boundary on browsers that only resize the visual viewport.
 Layout-resizing browsers use the normal dynamic viewport height.
 
+On phones the composer waits until the initial chat route is resolved. Only a
+fresh chat requests focus and the on-screen keyboard. Browsers may require
+a tap. The Android wrapper checks the focused field's data-start-keyboard
+marker before requesting the IME. Send keeps the field focused during a tap,
+shows pending attachment preparation and ignores a second tap on Stop for
+350 ms after a send tap. Textareas use native field sizing where available.
+
 On touch devices the composer and question editor use a rich editable surface.
 Image files from paste or beforeinput and local images inserted by the keyboard
 join the same attachment queue. The app never reads the clipboard in the

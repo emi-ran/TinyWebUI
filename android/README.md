@@ -2,9 +2,18 @@
 
 Open this directory in Android Studio with SDK Platform 36, a Gradle JDK of 17 or 21 and an Android 8.0+ device (API 26). On Windows run `./gradlew.bat :app:assembleDebug`. The debug APK goes under `app/build/outputs/apk/debug/`.
 
+For Play releases, bump both version fields in `app/build.gradle` and run
+`./gradlew.bat :app:bundleRelease`. Sign the resulting AAB under
+`app/build/outputs/bundle/release/` with the Peyk upload key and verify it with
+`jarsigner -verify` before uploading. The local `android/peyk-upload.p12`
+is ignored by Git. Enter its password at signing time and keep a separate
+secure backup of the key. Firebase Admin credentials belong on the server.
+
 The Android package is `com.cettek.peyk`. Place the matching Firebase Android config in `app/google-services.json` locally. Gradle only applies Google Services when this ignored file exists. Configuration alone does not enable push delivery.
 
 The app opens https://peyk.emirhanc.com in Android System WebView. It uses its own cookie store. Sign in once inside the app. Keep Android System WebView current. The web client is served by the site and is not bundled in the APK. Ordinary external links open outside Peyk.
+
+On initial page load, the app briefly waits for the web client to mark and focus the blank-chat composer, then requests the keyboard. This happens once per app start, only while the window has focus, and touching the page cancels it. This requires the matching web client and should be checked on a device with the installed keyboard.
 
 ## Image input
 

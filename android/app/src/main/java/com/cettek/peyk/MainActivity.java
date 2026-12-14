@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowInsets;
+import android.view.MotionEvent;
 import android.view.WindowInsetsAnimation;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.*;
@@ -28,6 +29,11 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         web = new PeykView(this);
+        web.setOnTouchListener((view, event) -> {
+            // Once the user touches the page, the keyboard is theirs to open.
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) keyboardPending = false;
+            return false;
+        });
         root.addView(web);
         web.setBackgroundColor(0xff0d101a);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -122,10 +128,12 @@ public final class MainActivity extends Activity {
     }
 
     // The page can focus the message box on first open, but only the app can raise the keyboard
-    // without a touch. The box appears after the page has loaded, so look for it for a while.
+    // without a touch. The web client marks the box of a blank chat once it is ready, so look
+    // for that mark for a while.
     private void openKeyboard(int attempts) {
-        if (!keyboardPending || attempts <= 0 || isDestroyed()) return;
-        web.evaluateJavascript("document.activeElement?.id === 'input'", focused -> {
+        if (!keyboardPending || attempts <= 0 || isFinishing() || isDestroyed()) return;
+        web.evaluateJavascript("document.activeElement?.matches('[data-start-keyboard]') === true", focused -> {
+            if (!keyboardPending || isFinishing() || isDestroyed()) return;
             if ("true".equals(focused) && web.hasWindowFocus()) {
                 keyboardPending = false;
                 web.requestFocus();

@@ -20,13 +20,21 @@ const read = () => el.value!.innerText.replace(/\n$/, '');
 function write() {
   if (touch && el.value && read() !== model.value) el.value.textContent = model.value;
 }
-watch(model, () => nextTick(write));
+// Avoid reading innerText (layout) again when Vue echoes our own input.
+let lastInput: string | undefined;
+watch(model, value => {
+  if (value !== lastInput) nextTick(write);
+  lastInput = undefined;
+});
 // A keyboard can insert an image directly into the editor without a paste event.
 let observer: MutationObserver | undefined;
 onMounted(() => {
   write();
   if (!touch || !el.value) return;
-  observer = new MutationObserver(takePictures);
+  observer = new MutationObserver(records => {
+    if (records.some(record => record.type === 'attributes' ||
+      Array.from(record.addedNodes).some(node => node instanceof Element && (node.matches('img') || node.querySelector('img'))))) takePictures();
+  });
   observer.observe(el.value, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
 });
 onBeforeUnmount(() => observer?.disconnect());
@@ -76,9 +84,9 @@ function takePictures() {
 }
 
 function onInput() {
-  takePictures();
   const text = read();
   if (!text) el.value!.textContent = '';
+  lastInput = text;
   model.value = text;
 }
 
@@ -118,7 +126,7 @@ function onBeforeInput(e: InputEvent) {
 function focus() {
   const node = el.value;
   if (!node) return;
-  node.focus();
+  node.focus({ preventScroll: true });
   if (node instanceof HTMLTextAreaElement) node.setSelectionRange(node.value.length, node.value.length);
   else {
     const selection = getSelection();

@@ -17,6 +17,7 @@ export function studyQuizKey(key: string, quiz: StudyResultQuiz): string {
 const MARKER = /^\[Study quiz [^\]\r\n]+; answers \d+(?:,\d+)*\]$/;
 /** Remove only the machine-readable line, preserving the rest as readable text. */
 export function stripStudyMarker(text: string): string {
+  if (!text.includes('[Study quiz ')) return text;
   return text.split('\n').filter((line) => !MARKER.test(line)).join('\n');
 }
 /** Search snippets can contain a marker inline and surround matches with ‹›. */
@@ -27,6 +28,7 @@ export function stripStudySnippet(text: string): string {
 }
 /** An edited result keeps its original identity and answers, hidden from the editor. */
 export function preserveStudyMarker(text: string, original: string): string {
+  if (!original.includes('[Study quiz ')) return text;
   const markers = original.split('\n').filter((line) => MARKER.test(line));
   return markers.length ? `${stripStudyMarker(text)}\n${markers.join('\n')}` : text;
 }

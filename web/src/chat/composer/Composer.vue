@@ -35,23 +35,26 @@ const voice = ref<InstanceType<typeof VoiceRecorder>>();
 
 const stop = computed(() => !voice.value?.active && chat.busy && !chat.draft.trim());
 const canStartLive = computed(() => !live.active && !voice.value?.active && !chat.busy && !chat.loading && !chat.draft.trim() && !attachments.pending.length && session.can(FEATURE.LIVE_VOICE) && Boolean(config.cfg?.liveModel?.trim()));
-const sendLabel = computed(() => canStartLive.value ? 'Start voice conversation' : voice.value?.active ? 'Transcribe and send recording' : stop.value ? 'Stop' : chat.busy ? 'Queue message (Alt+Enter: hold for later)' : 'Send');
+const sendLabel = computed(() => chat.preparing ? 'Preparing attachments' : canStartLive.value ? 'Start voice conversation' : voice.value?.active ? 'Transcribe and send recording' : stop.value ? 'Stop' : chat.busy ? 'Queue message (Alt+Enter: hold for later)' : 'Send');
+// A second tap on the same spot must not immediately stop the turn just sent.
+let stopAfter = 0;
 function submit() {
+  if (chat.preparing || (stop.value && performance.now() < stopAfter)) return;
+  if (!stop.value && !canStartLive.value && !live.active) stopAfter = performance.now() + 350;
   if (live.active) { void live.sendText(); return; }
   if (canStartLive.value) { void live.start(); return; }
   if (voice.value?.active) voice.value.submit(); else void chat.send();
 }
 
+const TOUCH = matchMedia('(pointer: coarse)');
 function autosize() {
   const el = input.value?.el;
   if (!(el instanceof HTMLTextAreaElement)) return;
   el.style.height = 'auto';
   el.style.height = `${Math.min(el.scrollHeight, 190)}px`;
 }
-watch(() => chat.draft, () => nextTick(autosize));
-watch(() => chat.focusTick, () => { if (!ui.narrow) nextTick(() => input.value?.focus()); });
-
-const TOUCH = matchMedia('(pointer: coarse)');
+if (!CSS.supports('field-sizing', 'content')) watch(() => chat.draft, autosize, { flush: 'post' });
+watch(() => chat.focusTick, () => { if (!ui.narrow && !TOUCH.matches) nextTick(() => input.value?.focus()); });
 
 // A tap on send must not take focus from the box: the phone keyboard would close,
 // the page would resize under the finger and the tap would be lost.
@@ -67,16 +70,27 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault();
   if (live.active) { void live.sendText(); return; }
   if (e.altKey && chat.busy) chat.holdInput();
-  else chat.send();
+  else if (!chat.preparing) void chat.send();
 }
 
-// On first open focus the box on every device (phones too, only for a blank chat, so the
-// keyboard comes up ready to type); later focus requests still skip narrow screens.
-onMounted(() => { if (!ui.narrow || chat.empty) input.value?.focus(); });
+// AppShell resolves the initial chat in its own mounted hook, after this child.
+onMounted(async () => {
+  await nextTick();
+  if (!ui.narrow && !TOUCH.matches) { input.value?.focus(); return; }
+  const field = input.value?.el;
+  if (!field || !chat.empty || chat.chatId || ui.drawerOpen || live.active) return;
+  if (document.activeElement !== document.body && document.activeElement !== field) return;
+  field.dataset.startKeyboard = '';
+  field.addEventListener('blur', () => { delete field.dataset.startKeyboard; }, { once: true });
+  input.value?.focus();
+  // Browsers can require user activation. The Android wrapper also sees the marker.
+  const keyboard = (navigator as Navigator & { virtualKeyboard?: { show(): void } }).virtualKeyboard;
+  if (document.activeElement === field) keyboard?.show();
+});
 </script>
 
 <template>
-  <form id="form" class="composer" @submit.prevent="submit" @dragover.prevent @dragenter.prevent @drop.prevent="bar?.stageAll($event.dataTransfer?.files)">
+  <form id="form" class="composer" @click.self="input?.focus()" @submit.prevent="submit" @dragover.prevent @dragenter.prevent @drop.prevent="bar?.stageAll($event.dataTransfer?.files)">
     <QueueBar />
     <AttachmentTray />
     <MessageInput id="input" ref="input" v-model="visibleDraft" class="composer-input" rows="1" aria-label="Message"
@@ -88,9 +102,10 @@ onMounted(() => { if (!ui.narrow || chat.empty) input.value?.focus(); });
         <button class="icon-btn live-mute" type="button" :aria-label="live.muted ? 'Unmute microphone' : 'Mute microphone'" :aria-pressed="live.muted" @click="live.toggleMute"><Icon name="mic" /></button>
         <button class="primary composer-send live-start" type="button" aria-label="End voice conversation" @click="live.end()"><Icon name="x" /></button>
       </template>
-      <button v-else id="send" class="primary composer-send" type="submit" :class="{ stop, 'live-start': canStartLive }" :aria-label="sendLabel" :disabled="voice?.state === 'starting' || voice?.state === 'transcribing'" @mousedown="keepKeyboard"
+      <button v-else id="send" class="primary composer-send" type="submit" :class="{ stop, 'live-start': canStartLive }" :aria-label="sendLabel" :aria-busy="chat.preparing" :disabled="chat.preparing || voice?.state === 'starting' || voice?.state === 'transcribing'" @mousedown="keepKeyboard"
               :title="chat.busy && !stop && !voice?.active ? 'Enter: next step · Alt+Enter: hold for later' : ''">
-        <Transition name="live-icon" mode="out-in"><Icon :key="canStartLive ? 'waveform' : stop ? 'stop' : 'send'" :name="canStartLive ? 'waveform' : stop ? 'stop' : 'send'" /></Transition>
+        <span v-if="chat.preparing" class="send-spinner" aria-hidden="true" />
+        <Icon v-else :name="canStartLive ? 'waveform' : stop ? 'stop' : 'send'" />
       </button>
     </ComposerBar>
   </form>

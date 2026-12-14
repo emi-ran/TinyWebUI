@@ -229,8 +229,20 @@ main.empty-chat .log-area { display: none; }
 .live-visual-enter-active { transition: opacity 420ms cubic-bezier(.22,1,.36,1), transform 420ms cubic-bezier(.22,1,.36,1); }
 .live-visual-leave-active { transition: opacity 240ms ease-in, transform 240ms ease-in; }
 .live-visual-enter-from, .live-visual-leave-to { opacity: 0; transform: scale(.4); }
-.live-icon-enter-active, .live-icon-leave-active { transition: opacity 100ms ease; }
-.live-icon-enter-from, .live-icon-leave-to { opacity: 0; }
+#form textarea.composer-input { field-sizing: content; max-height: min(13rem, 190px); }
+.composer-send { touch-action: manipulation; }
+.composer-send > * { pointer-events: none; }
+button.composer-send:active:not(:disabled) { filter: brightness(.77); }
+@media (prefers-reduced-motion: no-preference) {
+  button.composer-send:active:not(:disabled) { transform: none; transition: none; }
+  .composer-send .ic { transition: transform 140ms ease-out; }
+  button.composer-send:active:not(:disabled) .ic { transform: scale(.8); transition: none; }
+  .send-spinner { animation: spin .75s linear infinite; }
+}
+.send-spinner {
+  width: 1.1rem; height: 1.1rem; border: 2px solid currentColor;
+  border-right-color: transparent; border-radius: 50%;
+}
 .composer-send.live-start { background: #386fe8; border-color: #386fe8; color: white; }
 .live-mute { animation: live-mic-in 250ms ease both; }
 .voice-request { display: flex; align-items: baseline; gap: .4rem; color: var(--muted); font-size: .85rem; margin: .75rem 0; }
@@ -269,7 +281,7 @@ main.empty-chat #hello { display: block; }
   #side:not(.open) { box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .live-slot, .live-visual-enter-active, .live-visual-leave-active, .live-icon-enter-active, .live-icon-leave-active { transition: none; }
+  .live-slot, .live-visual-enter-active, .live-visual-leave-active { transition: none; }
   .live-mute, .live-line { animation: none; }
   .status-line { animation: none; color: var(--muted); background: none; }
   .hello-mascot { animation: none; }

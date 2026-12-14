@@ -53,6 +53,8 @@ export const useChat = defineStore('chat', () => {
   const model = ref<Model>(createModel());
   /** A turn is streaming into this view right now. */
   const busy = ref(false);
+  const preparingFor = ref<Model | null>(null);
+  const preparing = computed(() => preparingFor.value === model.value);
   /** The id of a chat being opened, while its history loads. */
   const loading = ref<string | null>(null);
   const draft = ref('');
@@ -418,10 +420,27 @@ export const useChat = defineStore('chat', () => {
     if (!text && !hasAttachments) return undefined;
     // A message must never go out without an attachment the person thinks is
     // on it: the model would act on the text alone.
-    const invalid = hasAttachments ? await attachments.invalid() : [];
-    if (invalid.length) {
-      addError(`remove ${invalid.map((a) => `"${stagedName(a)}"`).join(', ')} before sending`);
-      return undefined;
+    if (hasAttachments) {
+      if (preparing.value) return undefined;
+      const before = model.value;
+      const originalDraft = draft.value;
+      const pending = [...attachments.pending];
+      preparingFor.value = before;
+      try {
+        const invalid = await attachments.invalid();
+        if (model.value !== before || busy.value) return undefined;
+        if (draft.value !== originalDraft || pending.length !== attachments.pending.length ||
+            pending.some((file, i) => file !== attachments.pending[i])) {
+          addError('The draft or attachments changed during preparation. Review and send again.');
+          return undefined;
+        }
+        if (invalid.length) {
+          addError(`remove ${invalid.map((a) => `"${stagedName(a)}"`).join(', ')} before sending`);
+          return undefined;
+        }
+      } finally {
+        if (preparingFor.value === before) preparingFor.value = null;
+      }
     }
     if (directText === undefined) { draft.value = ''; recoveredVoiceDraft = null; }
     const m = model.value;
@@ -764,7 +783,7 @@ export const useChat = defineStore('chat', () => {
   }
 
   return {
-    model, busy, loading, draft, draftFolder, temporary, focusTick, chatId, empty, heldHere,
+    model, busy, preparing, loading, draft, draftFolder, temporary, focusTick, chatId, empty, heldHere,
     addError, newChat, setTemporary, discardTemporary, refresh, openChat, send, delegate, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
     approve, answer, rewind, init, start,
     action, askAction, cancelAction, confirmAction, editing, beginEdit
