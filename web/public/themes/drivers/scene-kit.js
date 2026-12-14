@@ -53,6 +53,12 @@
    ========================================================================== */
 
 const DONE_FOR = 2.4;
+// A phone pays for every frame in heat and dropped scrolls: half the rate is
+// enough for a slow sky, and a chat being read gets a still one.
+const TOUCH_FRAME_MS = 1000 / 30;
+const REST_AFTER = 3;
+// The keyboard sliding in resizes the page on every frame; reallocate once, after.
+const TOUCH_RESIZE_MS = 150;
 
 export function createScene(spec) {
   const {
@@ -66,6 +72,7 @@ export function createScene(spec) {
 
   const reducedQ = matchMedia('(prefers-reduced-motion: reduce)');
   const darkQ = matchMedia('(prefers-color-scheme: dark)');
+  const touch = matchMedia('(pointer: coarse)').matches;
 
   const canvases = new Map();
   for (const l of layers) {
@@ -283,6 +290,7 @@ export function createScene(spec) {
     wordCache = [];
     wordsAt = -1e4;
     emit('mode', prev);
+    wake();
     if (ctx.reduced) renderOnce();
   }
 
@@ -322,6 +330,7 @@ export function createScene(spec) {
 
   function frame(now) {
     raf = requestAnimationFrame(frame);
+    if (touch && last && now - last < TOUCH_FRAME_MS - 2) return;
     const dt = Math.min(Math.max((now - (last || now)) / 1000, 0), 0.05);
     last = now;
     ctx.t += dt;
@@ -342,6 +351,23 @@ export function createScene(spec) {
 
     update(ctx, dt);
     draw(ctx);
+    if (touch && ctx.mode !== 'empty' && !ctx.live && ctx.modeAge > REST_AFTER) rest();
+  }
+
+  // At rest the scene is the reduced-motion one: a still picture, redrawn only
+  // when something changes, until a new mode or a call wakes it.
+  let resting = false;
+  function rest() {
+    resting = true;
+    stop();
+    ctx.reduced = true;
+    renderOnce();
+  }
+  function wake() {
+    if (!resting) return;
+    resting = false;
+    ctx.reduced = reducedQ.matches;
+    start();
   }
 
   function start() {
@@ -362,10 +388,16 @@ export function createScene(spec) {
 
   /* ========================================================== wiring ==== */
 
-  const onResize = () => resize();
+  let resizeTimer = 0;
+  const onResize = () => {
+    if (!touch) return resize();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(resize, TOUCH_RESIZE_MS);
+  };
   const onVisible = () => (document.hidden ? stop() : start());
   const onScheme = () => { readPalette(); resize(); };
   const onMotion = () => {
+    resting = false;
     ctx.reduced = reducedQ.matches;
     stop();
     if (ctx.reduced) renderOnce(); else start();
@@ -393,7 +425,7 @@ export function createScene(spec) {
   // handles re-measure themselves, but the harvest has to be thrown away.
   const invalidate = () => { wordCache = []; wordsAt = -1e4; };
   const readLive = () => document.documentElement.dataset.live === 'true';
-  const mo = new MutationObserver(() => { invalidate(); syncMode(); ctx.live = readLive(); if (ctx.reduced) renderOnce(); });
+  const mo = new MutationObserver(() => { invalidate(); syncMode(); const live = readLive(); if (live !== ctx.live) { ctx.live = live; ctx.modeAge = 0; wake(); } if (ctx.reduced) renderOnce(); });
   const wrapEl = document.getElementById('wrap');
   if (wrapEl) mo.observe(wrapEl, { childList: true, subtree: true, characterData: true });
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-busy', 'data-empty', 'data-live'] });
@@ -412,6 +444,7 @@ export function createScene(spec) {
      leaves behind has to be indistinguishable from never having run. */
   return () => {
     stop();
+    clearTimeout(resizeTimer);
     removeEventListener('resize', onResize);
     removeEventListener('pointermove', onPointerMove);
     removeEventListener('pointerdown', onPointerDown);

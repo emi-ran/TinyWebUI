@@ -134,7 +134,7 @@ the whole of `mount()`.
 | `ctx.live` | true while a voice call is open (`<html data-live="true">`) |
 | `ctx.anchor(what)` | `transcript` · `scroller` · `composer` · `mascot` (the logo over a fresh chat's greeting) · `live` (a call's picture) · `viewport` → DOMRect\|null |
 | `ctx.words(n)` | up to n perchable word handles in the transcript |
-| `ctx.reduced` | true when the viewer asked for less motion |
+| `ctx.reduced` | true when the viewer asked for less motion, and while a touch screen rests the scene |
 | `ctx.on(evt, fn)` | `mode` · `pointerdown` · `resize` |
 
 ### The modes
@@ -178,6 +178,9 @@ These are not the loader's to enforce. They are what keeps a theme a theme.
 - **Text first.** If your scene sits behind the transcript, put a scrim on the
   reading surfaces. `fall-fairy.css` does this with `color-mix` and a blur; the
   forest is never allowed behind a raw paragraph.
+- **Touch screens get less motion.** The kit draws at 30 frames a second there,
+  and a few seconds into a chat it rests on a still frame until the mode changes
+  or a call opens.
 - **Honour `prefers-reduced-motion`.** The kit already does — it draws one still
   frame and keeps the observers running, so state still changes without
   animating. Don't defeat it.

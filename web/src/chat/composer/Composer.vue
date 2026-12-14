@@ -53,6 +53,12 @@ watch(() => chat.focusTick, () => { if (!ui.narrow) nextTick(() => input.value?.
 
 const TOUCH = matchMedia('(pointer: coarse)');
 
+// A tap on send must not take focus from the box: the phone keyboard would close,
+// the page would resize under the finger and the tap would be lost.
+function keepKeyboard(e: MouseEvent) {
+  if (input.value?.el === document.activeElement) e.preventDefault();
+}
+
 function onKey(e: KeyboardEvent) {
   // On touch devices Enter inserts a newline; the send button sends.
   if (TOUCH.matches && e.key === 'Enter') return;
@@ -78,11 +84,11 @@ onMounted(() => { if (!ui.narrow || chat.empty) input.value?.focus(); });
     <ComposerBar ref="bar" :centred="live.blank" :live="live.active">
       <VoiceRecorder v-if="!live.active" ref="voice" />
       <template v-if="live.active">
-        <button v-if="chat.draft.trim()" class="primary composer-send" type="submit" aria-label="Send"><Icon name="send" /></button>
+        <button v-if="chat.draft.trim()" class="primary composer-send" type="submit" aria-label="Send" @mousedown="keepKeyboard"><Icon name="send" /></button>
         <button class="icon-btn live-mute" type="button" :aria-label="live.muted ? 'Unmute microphone' : 'Mute microphone'" :aria-pressed="live.muted" @click="live.toggleMute"><Icon name="mic" /></button>
         <button class="primary composer-send live-start" type="button" aria-label="End voice conversation" @click="live.end()"><Icon name="x" /></button>
       </template>
-      <button v-else id="send" class="primary composer-send" type="submit" :class="{ stop, 'live-start': canStartLive }" :aria-label="sendLabel" :disabled="voice?.state === 'starting' || voice?.state === 'transcribing'"
+      <button v-else id="send" class="primary composer-send" type="submit" :class="{ stop, 'live-start': canStartLive }" :aria-label="sendLabel" :disabled="voice?.state === 'starting' || voice?.state === 'transcribing'" @mousedown="keepKeyboard"
               :title="chat.busy && !stop && !voice?.active ? 'Enter: next step · Alt+Enter: hold for later' : ''">
         <Transition name="live-icon" mode="out-in"><Icon :key="canStartLive ? 'waveform' : stop ? 'stop' : 'send'" :name="canStartLive ? 'waveform' : stop ? 'stop' : 'send'" /></Transition>
       </button>

@@ -7,7 +7,10 @@
    height straight through. */
 #app { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 /* flex, not 100dvh: body's safe-area padding already takes its share. */
-.boot { flex: 1; background: var(--bg); }
+/* The mark while the app signs in, then the page fades up rather than popping in. */
+.boot { flex: 1; background: var(--bg) url(/favicon.svg) center / 4rem no-repeat; }
+#app > :not(.boot) { animation: app-in .2s ease-out; }
+@keyframes app-in { from { opacity: 0; } }
 
 /* A chat switch keeps the old transcript in place, dimmed only if the next
    one is slow to arrive, rather than flashing an empty page. */

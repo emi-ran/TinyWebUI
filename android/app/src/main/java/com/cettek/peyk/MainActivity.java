@@ -8,9 +8,12 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowInsets;
+import android.view.WindowInsetsAnimation;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.*;
 import android.window.OnBackInvokedDispatcher;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Scanner;
 
 public final class MainActivity extends Activity {
@@ -18,6 +21,8 @@ public final class MainActivity extends Activity {
     private PeykView web;
     private AnswerNotifications notifications;
     private ValueCallback<Uri[]> chooser;
+    private boolean keyboardPending = true;
+    private boolean keyboardMoving;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -28,10 +33,26 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((view, insets) -> {
-                var bars = insets.getInsets(WindowInsets.Type.systemBars()
-                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                // While the keyboard slides, the animation below sets the room frame by frame.
+                if (!keyboardMoving) pad(view, insets);
                 return WindowInsets.CONSUMED;
+            });
+            root.setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(
+                    WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+                @Override public void onPrepare(WindowInsetsAnimation animation) {
+                    if ((animation.getTypeMask() & WindowInsets.Type.ime()) != 0) keyboardMoving = true;
+                }
+
+                @Override public WindowInsets onProgress(WindowInsets insets, List<WindowInsetsAnimation> running) {
+                    if (keyboardMoving) pad(root, insets);
+                    return insets;
+                }
+
+                @Override public void onEnd(WindowInsetsAnimation animation) {
+                    if ((animation.getTypeMask() & WindowInsets.Type.ime()) == 0) return;
+                    keyboardMoving = false;
+                    root.requestApplyInsets();
+                }
             });
         }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -63,7 +84,9 @@ public final class MainActivity extends Activity {
             }
 
             @Override public void onPageFinished(WebView view, String url) {
-                if (PeykView.trusted(Uri.parse(url))) view.evaluateJavascript(script, null);
+                if (!PeykView.trusted(Uri.parse(url))) return;
+                view.evaluateJavascript(script, null);
+                openKeyboard(40);
             }
 
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -87,7 +110,28 @@ public final class MainActivity extends Activity {
         });
         notifications = new AnswerNotifications(this, web);
         setContentView(root);
+        web.requestFocus();
         web.loadUrl(chatUrl(getIntent()));
+    }
+
+    @android.annotation.TargetApi(30)
+    private static void pad(android.view.View view, WindowInsets insets) {
+        var bars = insets.getInsets(WindowInsets.Type.systemBars()
+            | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+        view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+    }
+
+    // The page can focus the message box on first open, but only the app can raise the keyboard
+    // without a touch. The box appears after the page has loaded, so look for it for a while.
+    private void openKeyboard(int attempts) {
+        if (!keyboardPending || attempts <= 0 || isDestroyed()) return;
+        web.evaluateJavascript("document.activeElement?.id === 'input'", focused -> {
+            if ("true".equals(focused) && web.hasWindowFocus()) {
+                keyboardPending = false;
+                web.requestFocus();
+                getSystemService(InputMethodManager.class).showSoftInput(web, InputMethodManager.SHOW_IMPLICIT);
+            } else web.postDelayed(() -> openKeyboard(attempts - 1), 150);
+        });
     }
 
     private String chatUrl(Intent intent) {
