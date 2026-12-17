@@ -1,0 +1,21 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+const source = path => readFileSync(new URL('./app/src/main/'+path, import.meta.url),'utf8');
+const activity = source('java/com/cettek/peyk/MainActivity.java');
+const messages=[];
+const bridge={postMessage(data){messages.push(data); queueMicrotask(()=>bridge.onmessage({data:'ok'}));}};
+class Anchor {click(){throw Error('missed blob download')} hasAttribute(){return true}}
+const location={origin:'https://peyk.emirhanc.com'};
+const window={peykSave:bridge,addEventListener(){}};
+vm.runInNewContext(source('res/raw/attach.js'),{window,location,document:{addEventListener(){}},HTMLAnchorElement:Anchor,URL,fetch,Uint8Array});
+const bytes=Buffer.alloc(280000,42);
+const href=URL.createObjectURL(new Blob([bytes]));
+await Object.assign(new Anchor(),{href,download:'example.bin'}).click();
+URL.revokeObjectURL(href);
+assert.equal(messages[0],'save:example.bin');
+assert.equal(messages.at(-1),'end');
+assert.deepEqual(Buffer.concat(messages.slice(1,-1).map(x=>Buffer.from(x))),bytes);
+for(const token of ['ACTION_IMAGE_CAPTURE','isCaptureEnabled','EXTRA_OUTPUT','RESOURCE_AUDIO_CAPTURE','onPermissionRequestCanceled']) assert.ok(activity.includes(token),token);
+for(const token of ['RECORD_AUDIO','FileProvider']) assert.ok(source('AndroidManifest.xml').includes(token),token);
+console.log('Blob round trip and Android source contracts OK');

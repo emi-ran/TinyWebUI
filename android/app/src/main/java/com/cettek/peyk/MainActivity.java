@@ -19,7 +19,55 @@ import java.util.Scanner;
 
 public final class MainActivity extends Activity {
     private static final int PICK = 10;
+    private static final int MIC = 43;
+    private static final String RECORD = android.Manifest.permission.RECORD_AUDIO;
+    private PermissionRequest pendingMic;
+    private boolean micPrompt;
     private PeykView web;
+    private DocumentSave downloads;
+    private Uri photo;
+    private java.io.File outputPhoto;
+
+    private boolean startPhoto() {
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "photos");
+            if (!dir.isDirectory() && !dir.mkdirs()) return false;
+            outputPhoto = java.io.File.createTempFile("capture-", ".jpg", dir);
+            photo = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".photos", outputPhoto);
+            Intent capture = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+                .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, photo)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            capture.setClipData(android.content.ClipData.newRawUri("photo", photo));
+            startActivityForResult(capture, PICK);
+            return true;
+        } catch (java.io.IOException | RuntimeException e) {
+            finishPhoto(false);
+            return false;
+        }
+    }
+
+    private Uri[] finishPhoto(boolean ok) {
+        if (photo != null) revokeUriPermission(photo, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        Uri[] result = ok && photo != null && outputPhoto.length() > 0 ? new Uri[]{photo} : null;
+        if (result == null && outputPhoto != null) outputPhoto.delete();
+        photo = null;
+        outputPhoto = null;
+        return result;
+    }
+
+    private boolean trustedMic(PermissionRequest request) {
+        String url = web.getUrl();
+        return !isFinishing() && !isDestroyed() && url != null
+            && PeykView.trusted(Uri.parse(url)) && PeykView.trusted(request.getOrigin());
+    }
+
+    private void finishMic(boolean allowed) {
+        PermissionRequest request = pendingMic;
+        pendingMic = null;
+        if (request == null) return;
+        if (allowed && trustedMic(request)) request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        else request.deny();
+    }
     private AnswerNotifications notifications;
     private ValueCallback<Uri[]> chooser;
     private boolean keyboardPending = true;
@@ -77,7 +125,12 @@ public final class MainActivity extends Activity {
             script = scanner.useDelimiter("\\A").next();
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
 
+        downloads = new DocumentSave(this, web);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                downloads.reset();
+                finishMic(false);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (PeykView.trusted(uri)) return false;
@@ -103,12 +156,34 @@ public final class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                String[] resources = request.getResources();
+                if (micPrompt || resources.length != 1 || !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resources[0])
+                        || !trustedMic(request)) {
+                    request.deny();
+                    return;
+                }
+                pendingMic = request;
+                if (checkSelfPermission(RECORD) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    finishMic(true);
+                } else {
+                    micPrompt = true;
+                    requestPermissions(new String[]{RECORD}, MIC);
+                }
+            }
+
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingMic == request) pendingMic = null;
+            }
+
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                        FileChooserParams params) {
                 if (chooser != null || view.getUrl() == null || !PeykView.trusted(Uri.parse(view.getUrl()))) return false;
+                chooser = callback;
+                if (params.isCaptureEnabled() && java.util.Arrays.stream(params.getAcceptTypes())
+                        .anyMatch(type -> type.startsWith("image/")) && startPhoto()) return true;
                 Intent pick = params.createIntent().addCategory(Intent.CATEGORY_OPENABLE)
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
-                chooser = callback;
                 try { startActivityForResult(pick, PICK); }
                 catch (ActivityNotFoundException e) { complete(null); }
                 return true;
@@ -158,6 +233,11 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
+        if (code == MIC) {
+            micPrompt = false;
+            finishMic(names.length == 1 && RECORD.equals(names[0]) && results.length == 1
+                && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED);
+        }
         if (code == AnswerNotifications.REQUEST) notifications.permissionResult();
     }
 
@@ -169,7 +249,15 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == DocumentSave.SAVE) {
+            downloads.result(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (code != PICK) return;
+        if (photo != null) {
+            complete(finishPhoto(result == RESULT_OK));
+            return;
+        }
         Uri[] files = null;
         if (result == RESULT_OK && data != null) {
             if (data.getClipData() != null) {
@@ -204,6 +292,9 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         complete(null);
         if (web.getParent() instanceof android.view.ViewGroup parent) parent.removeView(web);
+        finishMic(false);
+        finishPhoto(false);
+        downloads.destroy();
         web.destroy();
         super.onDestroy();
     }

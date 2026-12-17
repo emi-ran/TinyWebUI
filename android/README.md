@@ -38,4 +38,4 @@ the corresponding chat under the current session. A visible app shows the
 answer in chat. The Chrome/PWA subscription is independent, so turn it off
 if both installations notify you. See [server configuration](../docs/deploy.md#android-answer-notifications).
 
-Native microphone/camera permissions and downloads are not implemented.
+The Peyk origin can request audio capture on demand. Check the system prompt on first recording, denial, retry, and recording after approval. Photo capture delegates to the system camera with a temporary output URI. Download links and generated blobs use the Android document picker on WebViews supporting binary web messages. Test capture, cancellation, authenticated documents and exported ZIPs. Run `node android/media.test.mjs` for the bridge test.

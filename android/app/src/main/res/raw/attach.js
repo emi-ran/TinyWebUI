@@ -1,4 +1,49 @@
-// Installed only in Peyk's main document. No native methods are exposed to JS.
+// Save links and detached blob anchors through the origin-scoped Android picker.
+(() => {
+  const bridge = window.peykSave;
+  if (!bridge || location.origin !== 'https://peyk.emirhanc.com' || window.__saveInstalled) return;
+  window.__saveInstalled = true;
+  let busy = false;
+  const send = data => new Promise((resolve, reject) => {
+    bridge.onmessage = e => e.data === 'ok' ? resolve() : reject(e.data);
+    bridge.postMessage(data);
+  });
+  function handles(a) {
+    if (!a?.hasAttribute('download') || !a.href) return false;
+    const u = new URL(a.href);
+    return u.origin === location.origin || u.protocol === 'blob:' || u.protocol === 'data:';
+  }
+  async function save(a) {
+    if (busy) return;
+    busy = true;
+    try {
+      const res = await fetch(a.href, {redirect:'error'});
+      if (!res.ok) throw Error();
+      await send('save:' + (a.download || 'Peyk'));
+      const reader = res.body.getReader();
+      for (;;) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        for (let i=0; i<value.length; i+=65536) await send(value.slice(i,i+65536).buffer);
+      }
+      await send('end');
+    } catch (err) {
+      if (err !== 'cancel') bridge.postMessage('abort');
+    } finally { busy = false; }
+  }
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function() {
+    if (handles(this)) return save(this);
+    return click.call(this);
+  };
+  document.addEventListener('click', e => {
+    const a = e.target.closest?.('a[download]');
+    if (!handles(a) || e.defaultPrevented) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    save(a);
+  }, true);
+})();
 (() => {
   if (location.origin !== 'https://peyk.emirhanc.com' || window.__peykAttach) return;
   let pending;

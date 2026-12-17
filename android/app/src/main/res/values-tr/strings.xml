@@ -6,4 +6,5 @@
     <string name="action_close">Kapat</string>
     <string name="toast_tap_message_box">Önce mesaj kutusuna dokun.</string>
     <string name="toast_image_unreadable">Görsel okunamadı. En fazla 12 MB PNG, JPEG, WebP veya GIF seç.</string>
+    <string name="save_failed">Dosya kaydedilemedi.</string>
 </resources>
