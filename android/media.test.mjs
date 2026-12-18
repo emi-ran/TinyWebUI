@@ -17,5 +17,5 @@ assert.equal(messages[0],'save:example.bin');
 assert.equal(messages.at(-1),'end');
 assert.deepEqual(Buffer.concat(messages.slice(1,-1).map(x=>Buffer.from(x))),bytes);
 for(const token of ['ACTION_IMAGE_CAPTURE','isCaptureEnabled','EXTRA_OUTPUT','RESOURCE_AUDIO_CAPTURE','onPermissionRequestCanceled']) assert.ok(activity.includes(token),token);
-for(const token of ['RECORD_AUDIO','FileProvider']) assert.ok(source('AndroidManifest.xml').includes(token),token);
+for(const token of ['android.permission.RECORD_AUDIO','android.permission.MODIFY_AUDIO_SETTINGS','FileProvider']) assert.ok(source('AndroidManifest.xml').includes(token),token);
 console.log('Blob round trip and Android source contracts OK');
