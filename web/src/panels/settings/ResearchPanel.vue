@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /**
  * Admin Deep Research settings: search provider (TinyFish default, Tavily) and
  * write-only API keys handled like other secrets. Role permissions and budgets
@@ -40,9 +41,9 @@ const { isOpen } = usePanel(PANEL.RESEARCH, {
         <div class="set-grid">
           <div>
             <label for="researchSearchProvider">{{ t('Search provider') }}</label>
-            <select id="researchSearchProvider" v-model="draft.form.researchSearchProvider" :disabled="locked('researchSearchProvider')">
+            <Select id="researchSearchProvider" v-model="draft.form.researchSearchProvider" :disabled="locked('researchSearchProvider')">
               <option v-for="[v, label] in RESEARCH_PROVIDERS" :key="v" :value="v">{{ label }}</option>
-            </select>
+            </Select>
             <small>{{ t('TinyFish is the default provider.') }}</small>
           </div>
           <div>

@@ -23,6 +23,7 @@ import ServerTools from './ServerTools.vue';
 import ToolRow from './ToolRow.vue';
 import LongError from './LongError.vue';
 import Icon from '../../ui/Icon.vue';
+import Select from '../../ui/Select.vue';
 
 import type { IntegrationServer, IntegrationsReply, McpSaveReply, ToolsReply, ToolView } from '../../../../shared/api.ts';
 
@@ -216,9 +217,9 @@ const { isOpen } = usePanel(PANEL.MCP, {
       <template v-else>
         <div v-if="manages" class="page-toolbar">
           <label class="mcp-mode" for="mcpApproval" :title="approvalWhy">{{ t('Ask before running') }}</label>
-          <select id="mcpApproval" :value="approval" :disabled="approvalLocked" :title="approvalWhy" @change="setMode">
+          <Select id="mcpApproval" :value="approval" :disabled="approvalLocked" :title="approvalWhy" @change="setMode">
             <option v-for="[v, l] in TOOL_APPROVALS" :key="v" :value="v">{{ l }}</option>
-          </select>
+          </Select>
           <span class="grow" />
           <button type="button" @click="page = { kind: 'config' }">{{ t('Config file') }}</button>
         </div>

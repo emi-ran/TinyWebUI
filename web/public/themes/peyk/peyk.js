@@ -540,6 +540,15 @@ export function mount() {
       c.vx -= 60 * c.k;
       c.vy -= 220 * c.k;
     }
+    // The greeting can move at once (the sidebar closing or opening shifts the page by its width):
+    // the logo moves with it, rather than flying after it, shrinking to a craft on the way.
+    if (dock && c.docked && Number.isFinite(c.dockX) && !snap) {
+      const dx = dock.x - c.dockX;
+      const dy = dock.y - c.dockY;
+      if (Math.hypot(dx, dy) > 24) { c.x += dx; c.y += dy; c.trail.length = 0; }
+    }
+    c.dockX = dock ? dock.x : NaN;
+    c.dockY = dock ? dock.y : NaN;
     c.docked = !!dock;
     c.inCall = !!call;
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /** One person on the People tab: who they are, and what can be done about them. */
 import { computed, ref } from 'vue';
 import { api } from '../../core/api.ts';
@@ -80,9 +81,9 @@ async function setPassword() {
     <div class="adm-actions" :title="locked ? (self ? t('This is your own account') : t('Declared in code ({id})', { id: user.pinnedInCode ?? '' })) : undefined">
       <template v-if="user.status === 'pending'">
         <label class="adm-as" :for="`adm-role-${user.id}`">{{ t('as') }}</label>
-        <select :id="`adm-role-${user.id}`" v-model="pendingRole" class="adm-role" :disabled="locked || busy" :aria-label="t('Role for {name}', { name: display })">
+        <Select :id="`adm-role-${user.id}`" v-model="pendingRole" class="adm-role" :disabled="locked || busy" :aria-label="t('Role for {name}', { name: display })">
           <option v-for="r in roleNames" :key="r" :value="r">{{ roles.includes(r) ? roleLabel(r) : t('{role} (no longer defined)', { role: r }) }}</option>
-        </select>
+        </Select>
         <button type="button" class="primary" :disabled="locked || busy" @click="patch({ status: 'approved', role: pendingRole })">{{ t('Approve') }}</button>
         <button type="button" class="adm-quiet" :disabled="locked || busy" @click="patch({ status: 'disabled' })">{{ t('Turn away') }}</button>
       </template>
@@ -91,10 +92,10 @@ async function setPassword() {
         <button type="button" :disabled="locked || busy" @click="patch({ status: 'approved' })">{{ t('Restore access') }}</button>
       </template>
       <template v-else>
-        <select class="adm-role" :value="user.role" :disabled="locked || busy" :aria-label="t('Role for {name}', { name: display })"
+        <Select class="adm-role" :value="user.role" :disabled="locked || busy" :aria-label="t('Role for {name}', { name: display })"
                 @change="patch({ role: ($event.target as HTMLSelectElement).value })">
           <option v-for="r in roleNames" :key="r" :value="r">{{ roles.includes(r) ? roleLabel(r) : t('{role} (no longer defined)', { role: r }) }}</option>
-        </select>
+        </Select>
         <button type="button" class="adm-small" @click="emit('chats')">{{ t('Chats') }}</button>
         <button type="button" class="adm-small" @click="emit('connectors')">{{ t('Connectors') }}</button>
         <!-- Local accounts only: a gateway (SSO) account has no password here. Your own is under Settings → Account. -->

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /**
  * What one role may use (features, models, what its people may personalise)
  * and what its people's chats run with: its own prompt, default model,
@@ -241,19 +242,19 @@ async function remove() {
         </div>
         <div>
           <label :for="fid('model')">{{ ROLE_SETTING_INFO.model[0] }}</label>
-          <select v-if="policy.models.length" :id="fid('model')" v-model="settings.model" :disabled="locked">
+          <Select v-if="policy.models.length" :id="fid('model')" v-model="settings.model" :disabled="locked">
             <option value="">{{ t('Global default ({model})', { model: global.model }) }}</option>
             <option v-for="m in modelChoices" :key="m" :value="m">{{ m }}</option>
-          </select>
+          </Select>
           <input v-else :id="fid('model')" v-model="settings.model" spellcheck="false" :disabled="locked">
           <small>{{ ROLE_SETTING_INFO.model[1] }}</small>
         </div>
         <div>
           <label :for="fid('approval')">{{ ROLE_SETTING_INFO.toolApproval[0] }}</label>
-          <select :id="fid('approval')" v-model="settings.toolApproval" :disabled="locked">
+          <Select :id="fid('approval')" v-model="settings.toolApproval" :disabled="locked">
             <option value="">{{ t('Global ({value})', { value: global.toolApproval }) }}</option>
             <option v-for="[v, l] in TOOL_APPROVALS" :key="v" :value="v">{{ l }}</option>
-          </select>
+          </Select>
           <small>{{ ROLE_SETTING_INFO.toolApproval[1] }}</small>
         </div>
         <div v-for="k in NUMBER_KEYS" :key="k">
@@ -269,9 +270,9 @@ async function remove() {
       <div class="set-grid">
         <div>
           <label :for="fid('pm')">{{ t('Model') }}</label>
-          <select :id="fid('pm')" v-model="pickedModel">
+          <Select :id="fid('pm')" v-model="pickedModel">
             <option v-for="m in allowed" :key="m" :value="m">{{ filledCount(m) ? (filledCount(m) === 1 ? t('{model} (1 setting)', { model: m }) : t('{model} ({n} settings)', { model: m, n: filledCount(m) })) : m }}</option>
-          </select>
+          </Select>
           <small>{{ t('The model the settings below apply to. Models with settings show how many.') }}</small>
         </div>
         <div class="span-2">
@@ -281,10 +282,10 @@ async function remove() {
         </div>
         <div>
           <label :for="fid('pm-approval')">{{ ROLE_SETTING_INFO.toolApproval[0] }}</label>
-          <select :id="fid('pm-approval')" v-model="picked.toolApproval" :disabled="locked">
+          <Select :id="fid('pm-approval')" v-model="picked.toolApproval" :disabled="locked">
             <option value="">{{ t('Keep ({value})', { value: inherits('toolApproval') }) }}</option>
             <option v-for="[v, l] in TOOL_APPROVALS" :key="v" :value="v">{{ l }}</option>
-          </select>
+          </Select>
           <small>{{ ROLE_SETTING_INFO.toolApproval[1] }}</small>
         </div>
         <div v-for="k in MODEL_NUMBER_KEYS" :key="k">
@@ -311,19 +312,19 @@ async function remove() {
         </div>
         <div>
           <label :for="fid('res-model')">{{ t('Research model') }}</label>
-          <select v-if="policy.models.length" :id="fid('res-model')" v-model="researchPolicy.model" :disabled="locked">
+          <Select v-if="policy.models.length" :id="fid('res-model')" v-model="researchPolicy.model" :disabled="locked">
             <option value="">{{ t('Default model') }}</option>
             <option v-for="m in modelChoices" :key="m" :value="m">{{ m }}</option>
-          </select>
+          </Select>
           <input v-else :id="fid('res-model')" v-model="researchPolicy.model" spellcheck="false" :disabled="locked">
           <small>{{ t('Used for planning, writing, and checking.') }}</small>
         </div>
         <div>
           <label :for="fid('res-reader')">{{ t('Reader model') }}</label>
-          <select v-if="policy.models.length" :id="fid('res-reader')" v-model="researchPolicy.readerModel" :disabled="locked">
+          <Select v-if="policy.models.length" :id="fid('res-reader')" v-model="researchPolicy.readerModel" :disabled="locked">
             <option value="">{{ t('Same as research model') }}</option>
             <option v-for="m in modelChoices" :key="m" :value="m">{{ m }}</option>
-          </select>
+          </Select>
           <input v-else :id="fid('res-reader')" v-model="researchPolicy.readerModel" spellcheck="false" :disabled="locked">
           <small>{{ t('Used to read web pages and extract passages.') }}</small>
         </div>

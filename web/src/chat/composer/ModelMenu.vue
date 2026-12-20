@@ -5,6 +5,7 @@
  * the deployment's model, for everyone.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { catalog, loadCatalog, type Model } from './model_catalog.ts';
 import { api } from '../../core/api.ts';
 import { useSession } from '../../stores/session.ts';
 import { useConfig } from '../../stores/config.ts';
@@ -20,11 +21,10 @@ const chat = useChat();
 // Catalogs longer than this get a search box.
 const SEARCH_FROM = 8;
 
-type Model = { id: string, name?: string, description?: string };
-const models = ref<Model[] | null>(null);
-const supported = ref(true);
+const models = computed<Model[] | null>(() => catalog.value?.models ?? null);
+const supported = computed(() => catalog.value?.supported ?? true);
 // A configured catalog is closed: labels only, no typing arbitrary ids.
-const closed = ref(false);
+const closed = computed(() => catalog.value?.closed ?? false);
 const query = ref('');
 const searchEl = ref<HTMLInputElement>();
 const listEl = ref<HTMLElement>();
@@ -76,12 +76,8 @@ const whoSets = computed(() => (session.personal ? t('set by your administrator'
 
 onMounted(async () => {
   if (lockedOut.value) return;
-  try {
-    const out = await api.get('/api/models');
-    models.value = out.models || [];
-    supported.value = out.supported;
-    closed.value = Boolean(out.catalog);
-  } catch { models.value = []; supported.value = false; }
+  // Known already, it shows at once and is refreshed behind; otherwise it is waited for.
+  if (catalog.value) loadCatalog(); else await loadCatalog();
   // With the search box, focus starts there; without it, on the model in use.
   // Not on a touch screen: focusing the search box would raise the keyboard over the list.
   if (searchable.value) { if (!matchMedia('(pointer: coarse)').matches) nextTick(() => searchEl.value?.focus()); }
@@ -99,7 +95,7 @@ onMounted(async () => {
            :placeholder="closed ? t('Search models') : t('Search models or type an id')" @keydown.enter.prevent="onEnter">
     <div v-else class="pop-label">{{ models?.length === 1 ? t('Model') : t('Models') }}</div>
     <div ref="listEl" class="pop-scroll">
-      <div v-if="models === null" class="pop-note">{{ t('Loading models…') }}</div>
+      <div v-if="models === null" class="pop-skeleton" role="status" :aria-label="t('Loading models…')"><span v-for="n in 4" :key="n" /></div>
       <div v-else-if="only" class="pop-item pop-model pop-only">
         <span class="pop-name">{{ only.name }}</span><span v-if="only.description" class="pop-meta">{{ only.description }}</span>
       </div>

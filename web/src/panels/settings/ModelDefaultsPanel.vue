@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /** Model defaults: the prompt, sampling, tool turns and caching every model inherits unless it sets its own. */
 import { computed } from 'vue';
 import { t } from '../../i18n/i18n.ts';
@@ -59,11 +60,11 @@ const { isOpen } = usePanel(PANEL.MODEL_DEFAULTS, {
             <div class="sfield"><label for="imageModel">{{ t('Model') }}</label><input id="imageModel" v-model="draft.form.imageModel" :disabled="locked('imageModel')" :placeholder="t('Off')"><small>{{ t('Provider model ID. Blank turns it off.') }}</small></div>
             <ServiceConnection v-if="store.admin" :form="draft.form" name="image" :label="t('Endpoint')" :has-key="!!store.cfg?.hasImageApiKey" :locked="locked" :note="t('Write-only. A separate endpoint never receives the chat key.')" />
             <div class="sgrid sgrid-opts">
-              <div class="sfield"><label for="imageSize">{{ t('Size') }}</label><select id="imageSize" v-model="draft.form.imageSize" :disabled="locked('imageSize')"><option v-for="[v, l] in IMAGE_SIZES" :key="v" :value="v">{{ l }}</option></select><small>{{ t('Depends on the provider.') }}</small></div>
-              <div class="sfield"><label for="imageQuality">{{ t('Quality') }}</label><select id="imageQuality" v-model="draft.form.imageQuality" :disabled="locked('imageQuality')"><option v-for="[v, l] in IMAGE_QUALITIES" :key="v" :value="v">{{ l }}</option></select></div>
-              <div class="sfield"><label for="imageBackground">{{ t('Background') }}</label><select id="imageBackground" v-model="draft.form.imageBackground" :disabled="locked('imageBackground')"><option v-for="[v, l] in IMAGE_BACKGROUNDS" :key="v" :value="v">{{ l }}</option></select></div>
-              <div class="sfield"><label for="imageDetail">{{ t('Detail') }}</label><select id="imageDetail" v-model="draft.form.imageDetail" :disabled="locked('imageDetail')"><option v-for="[v, l] in IMAGE_DETAILS" :key="v" :value="v">{{ l }}</option></select></div>
-              <div class="sfield"><label for="imageFormat">{{ t('Format') }}</label><select id="imageFormat" v-model="draft.form.imageFormat" :disabled="locked('imageFormat')"><option v-for="[v, l] in IMAGE_FORMATS" :key="v" :value="v">{{ l }}</option></select></div>
+              <div class="sfield"><label for="imageSize">{{ t('Size') }}</label><Select id="imageSize" v-model="draft.form.imageSize" :disabled="locked('imageSize')"><option v-for="[v, l] in IMAGE_SIZES" :key="v" :value="v">{{ l }}</option></Select><small>{{ t('Depends on the provider.') }}</small></div>
+              <div class="sfield"><label for="imageQuality">{{ t('Quality') }}</label><Select id="imageQuality" v-model="draft.form.imageQuality" :disabled="locked('imageQuality')"><option v-for="[v, l] in IMAGE_QUALITIES" :key="v" :value="v">{{ l }}</option></Select></div>
+              <div class="sfield"><label for="imageBackground">{{ t('Background') }}</label><Select id="imageBackground" v-model="draft.form.imageBackground" :disabled="locked('imageBackground')"><option v-for="[v, l] in IMAGE_BACKGROUNDS" :key="v" :value="v">{{ l }}</option></Select></div>
+              <div class="sfield"><label for="imageDetail">{{ t('Detail') }}</label><Select id="imageDetail" v-model="draft.form.imageDetail" :disabled="locked('imageDetail')"><option v-for="[v, l] in IMAGE_DETAILS" :key="v" :value="v">{{ l }}</option></Select></div>
+              <div class="sfield"><label for="imageFormat">{{ t('Format') }}</label><Select id="imageFormat" v-model="draft.form.imageFormat" :disabled="locked('imageFormat')"><option v-for="[v, l] in IMAGE_FORMATS" :key="v" :value="v">{{ l }}</option></Select></div>
             </div>
           </SettingsCard>
 
@@ -95,19 +96,19 @@ const { isOpen } = usePanel(PANEL.MODEL_DEFAULTS, {
           <SettingsCard :title="t('Caching')" :description="t('Keeps the repeated start of a chat cheap to resend.')" :summary="draft.form.cache === 'true' ? t('On') : ''">
             <div class="sgrid sgrid-opts">
               <div v-if="store.admin" class="sfield"><label for="cache">{{ t('Prompt caching') }}</label>
-                <select id="cache" v-model="draft.form.cache" :disabled="locked('cache')"><option value="true">{{ t('On') }}</option><option value="false">{{ t('Off') }}</option></select></div>
+                <Select id="cache" v-model="draft.form.cache" :disabled="locked('cache')"><option value="true">{{ t('On') }}</option><option value="false">{{ t('Off') }}</option></Select></div>
               <div class="sfield"><label for="cacheMode">{{ t('Cache style') }}</label>
-                <select id="cacheMode" v-model="draft.form.cacheMode" :disabled="locked('cacheMode')"><option v-for="[v, l] in CACHE_MODES" :key="v" :value="v">{{ l }}</option></select>
+                <Select id="cacheMode" v-model="draft.form.cacheMode" :disabled="locked('cacheMode')"><option v-for="[v, l] in CACHE_MODES" :key="v" :value="v">{{ l }}</option></Select>
                 <small>{{ t('Automatic is right for OpenRouter and local models; set it for other gateways.') }}</small></div>
               <div class="sfield"><label for="cacheTtl">{{ t('Prompt cache lifetime') }}</label>
-                <select id="cacheTtl" v-model="draft.form.cacheTtl" :disabled="locked('cacheTtl')"><option v-for="[v, l] in CACHE_TTLS" :key="v" :value="v">{{ l }}</option></select>
+                <Select id="cacheTtl" v-model="draft.form.cacheTtl" :disabled="locked('cacheTtl')"><option v-for="[v, l] in CACHE_TTLS" :key="v" :value="v">{{ l }}</option></Select>
                 <small>{{ t('Anthropic models. 1 hour costs more to write, survives longer pauses.') }}</small></div>
             </div>
           </SettingsCard>
           <SettingsCard v-if="store.admin" :title="t('Reasoning and request body')" :description="t('Replay past reasoning and add fields to every request.')" :summary="draft.form.extraBody?.trim() ? t('Custom body') : ''" :invalid="extraBodyBad">
             <div class="sgrid sgrid-opts">
               <div class="sfield"><label for="reasoningReplay">{{ t('Replay past reasoning') }}</label>
-                <select id="reasoningReplay" v-model="draft.form.reasoningReplay" :disabled="locked('reasoningReplay')"><option v-for="[v, l] in REASONING_REPLAY" :key="v" :value="v">{{ l }}</option></select></div>
+                <Select id="reasoningReplay" v-model="draft.form.reasoningReplay" :disabled="locked('reasoningReplay')"><option v-for="[v, l] in REASONING_REPLAY" :key="v" :value="v">{{ l }}</option></Select></div>
               <div class="sfield sfield-wide"><label for="extraBody">{{ t('Extra request body (JSON)') }}</label>
                 <textarea id="extraBody" v-model="draft.form.extraBody" class="mono" rows="4" spellcheck="false" placeholder="{}" :disabled="locked('extraBody')" />
                 <small>{{ t('Merged into every completion request, e.g. gateway routing.') }}</small></div>

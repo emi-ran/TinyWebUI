@@ -7,6 +7,7 @@ import { useFeedback } from '../../stores/feedback.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
 import Icon from '../../ui/Icon.vue';
+import Select from '../../ui/Select.vue';
 import Modal from '../../ui/Modal.vue';
 import type { FeedbackItem, FeedbackReply, FeedbackUnreadReply } from '../../../../shared/feedback.ts';
 
@@ -59,11 +60,11 @@ const { isOpen } = usePanel(PANEL.FEEDBACK, { onOpen: () => { openId.value = nul
     <div class="panel-head"><h2>{{ t('Feedback') }}</h2></div>
     <div class="page-body">
       <div v-if="items.length" class="page-toolbar">
-        <select v-model="filter" :aria-label="t('Kind')">
+        <Select v-model="filter" :aria-label="t('Kind')">
           <option value="all">{{ t('All') }}</option>
           <option value="bug">{{ t('Bug') }}</option>
           <option value="request">{{ t('Request') }}</option>
-        </select>
+        </Select>
       </div>
       <p v-if="error" class="page-error" role="alert">{{ error }}</p>
       <p v-if="loaded && !shown.length" class="page-empty">{{ t('No feedback yet.') }}</p>

@@ -13,6 +13,7 @@ import { useAdmin } from '../stores/admin.ts';
 import { useFeedback } from '../stores/feedback.ts';
 import { PANEL } from '../stores/panels.ts';
 import Icon from '../ui/Icon.vue';
+import Select from '../ui/Select.vue';
 import { LAZY } from './lazy.ts';
 
 const SECTIONS = [PANEL.ACCOUNT, PANEL.APPEARANCE, PANEL.AUTOMATIONS, PANEL.STATISTICS, PANEL.MEMORY, PANEL.DATA,
@@ -62,11 +63,11 @@ function onClick(e: MouseEvent) { if (e.target === el.value) panels.closeAll(); 
       <nav class="settings-rail" :aria-label="t('Settings sections')">
         <div class="settings-rail-head">
           <h2 id="settingsDialogTitle">{{ t('Settings') }}</h2>
-          <select class="settings-picker" :aria-label="t('Settings section')" :value="panels.open" @change="chooseSection">
+          <Select class="settings-picker" :aria-label="t('Settings section')" :value="panels.open" @change="chooseSection">
             <optgroup v-for="g in panels.sectionGroups" :key="g.group" :label="g.title">
               <option v-for="s in g.items" :key="s.panel" :value="s.panel">{{ s.label }}{{ s.panel === PANEL.ADMIN && admin.waiting ? ` (${admin.waiting})` : '' }}{{ s.panel === PANEL.FEEDBACK && feedback.unread ? ` (${feedback.unread})` : '' }}</option>
             </optgroup>
-          </select>
+          </Select>
         </div>
         <div class="settings-rail-items">
           <template v-for="g in panels.sectionGroups" :key="g.group">

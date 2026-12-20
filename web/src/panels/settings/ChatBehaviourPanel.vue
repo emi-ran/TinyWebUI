@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /**
  * Chat behaviour: the date the model is told, how long its questions wait, and
  * how long chats are trimmed. Ordered by how often each is changed: the
@@ -42,14 +43,14 @@ const { isOpen } = usePanel(PANEL.CHAT, {
         <header><h3>{{ t('General') }}</h3></header>
         <div class="set-grid">
           <div><label for="timezone">{{ t('Timezone') }}</label>
-            <select id="timezone" v-model="draft.form.timezone" :disabled="locked('timezone')"><option value="">{{ t("Server's timezone") }}</option><option v-for="z in zones" :key="z" :value="z">{{ z }}</option></select>
+            <Select id="timezone" v-model="draft.form.timezone" :disabled="locked('timezone')"><option value="">{{ t("Server's timezone") }}</option><option v-for="z in zones" :key="z" :value="z">{{ z }}</option></Select>
             <small>{{ t("The zone the model is told today's date in.") }}</small></div>
           <div><label for="askUserTimeoutSeconds">{{ t('Question timeout (seconds)') }}</label>
             <input id="askUserTimeoutSeconds" v-model="draft.form.askUserTimeoutSeconds" type="number" min="0" max="86400" :disabled="locked('askUserTimeoutSeconds')">
             <small>{{ session.personal ? t('How long a question from the model waits before it carries on alone. 0 waits until answered. Tool approval is set on the MCP page. A role can set its own under People & roles.') : t('How long a question from the model waits before it carries on alone. 0 waits until answered. Tool approval is set on the MCP page.') }}</small></div>
           <div v-if="store.admin"><label for="profileMemoryLimit">{{ t('Profile memory limit (serialized characters)') }}</label><input id="profileMemoryLimit" v-model="draft.form.profileMemoryLimit" type="number" min="1000" max="100000" step="1" :disabled="locked('profileMemoryLimit')"><small>{{ t('Only profile memories count. Visible profile memories are included in the chat prompt, so a higher limit costs more tokens.') }}</small></div>
           <div v-if="store.admin"><label for="autoTitle">{{ t('New chat titles') }}</label>
-            <select id="autoTitle" v-model="draft.form.autoTitle" :disabled="locked('autoTitle')"><option value="true">{{ t("Written by the chat's model") }}</option><option value="false">{{ t('The first message') }}</option></select>
+            <Select id="autoTitle" v-model="draft.form.autoTitle" :disabled="locked('autoTitle')"><option value="true">{{ t("Written by the chat's model") }}</option><option value="false">{{ t('The first message') }}</option></Select>
             <small>{{ t('A model-written title costs one short extra request per new chat.') }}</small></div>
         </div>
       </section>
@@ -61,7 +62,7 @@ const { isOpen } = usePanel(PANEL.CHAT, {
           <div><label for="maxHistoryTokens">{{ t('Hard history limit (tokens)') }}</label><input id="maxHistoryTokens" v-model="draft.form.maxHistoryTokens" type="number" min="0" step="10000" :disabled="locked('maxHistoryTokens')"><small>{{ t('Past this, the oldest turns stop being sent; they stay visible. 0 turns it off.') }}</small></div>
           <template v-if="store.admin">
             <div><label for="llmCompaction">{{ t('Dropped turns') }}</label>
-              <select id="llmCompaction" v-model="draft.form.llmCompaction" :disabled="locked('llmCompaction')"><option value="true">{{ t("Summarise with the chat's model") }}</option><option value="false">{{ t('Drop without a summary') }}</option></select></div>
+              <Select id="llmCompaction" v-model="draft.form.llmCompaction" :disabled="locked('llmCompaction')"><option value="true">{{ t("Summarise with the chat's model") }}</option><option value="false">{{ t('Drop without a summary') }}</option></Select></div>
             <div><label for="compactionMaxTokens">{{ t('Summary length cap (tokens)') }}</label><input id="compactionMaxTokens" v-model="draft.form.compactionMaxTokens" type="number" min="256" step="256" :disabled="locked('compactionMaxTokens')"><small>{{ t('Output tokens for that summary request.') }}</small></div>
           </template>
         </div>

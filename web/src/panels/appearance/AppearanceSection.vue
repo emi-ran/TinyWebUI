@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /**
  * Appearance: the theme on the page, the admin's default for everyone, and
  * themes people import. Changes apply as they are picked; there is no Save.
@@ -97,7 +98,7 @@ async function onDelete() {
     <header><h3>{{ tr('Theme') }}</h3><p>{{ tr('Applies as you pick it; there is nothing to save.') }}</p></header>
     <div class="set-grid">
       <div v-if="canChoose"><label for="theme">{{ tr('Your theme') }}</label>
-        <select id="theme" :value="pickValue" @change="onPick">
+        <Select id="theme" :value="pickValue" @change="onPick">
           <option v-if="s.multiUser" :value="FOLLOW">{{ tr('Default ({name})', { name: theme.nameOf(theme.defaultId) }) }}</option>
           <optgroup :label="tr('Built-in')">
             <option :value="PLAIN">{{ theme.nameOf('') }}</option>
@@ -106,10 +107,10 @@ async function onDelete() {
           <optgroup v-if="s.custom.length" :label="tr('Custom')">
             <option v-for="t in s.custom" :key="t.id" :value="t.id">{{ label(t) }}</option>
           </optgroup>
-        </select></div>
+        </Select></div>
       <div v-if="setsDefault"><label for="defaultTheme">{{ tr('Default for everyone') }}</label>
         <!-- Only themes everyone can see can be everyone's default. -->
-        <select id="defaultTheme" :value="defaultValue" :disabled="defaultLocked" :title="defaultLocked ? tr('set in the config file') : undefined" @change="onDefault">
+        <Select id="defaultTheme" :value="defaultValue" :disabled="defaultLocked" :title="defaultLocked ? tr('set in the config file') : undefined" @change="onDefault">
           <optgroup :label="tr('Built-in')">
             <option :value="PLAIN">{{ theme.nameOf('') }}</option>
             <option v-for="t in theme.themes" :key="t.id" :value="t.id">{{ t.name }}</option>
@@ -117,7 +118,7 @@ async function onDelete() {
           <optgroup v-if="s.custom.some((t) => t.shared)" :label="tr('Custom')">
             <option v-for="t in s.custom.filter((x) => x.shared)" :key="t.id" :value="t.id">{{ label(t) }}</option>
           </optgroup>
-        </select>
+        </Select>
         <small>{{ tr('What people see unless their role may pick their own.') }}</small></div>
     </div>
     <div class="theme-actions">

@@ -1986,7 +1986,7 @@ dialog#settingsDialog::backdrop { background: rgba(0, 0, 0, .62); }
   background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto;
 }
 .settings-rail-head { display: flex; align-items: center; justify-content: space-between; padding: .25rem .25rem .25rem .5rem; min-height: 2.25rem; }
-.settings-picker { display: none; }
+.settings-rail .select { display: none; }
 .settings-rail-head h2 { margin: 0; font-size: var(--fs-body); }
 .settings-rail-items { display: flex; flex-direction: column; gap: 1px; }
 .settings-rail .adm-badge { margin-left: auto; }
@@ -2006,7 +2006,8 @@ dialog#settingsDialog::backdrop { background: rgba(0, 0, 0, .62); }
   .settings-rail { flex: none; flex-direction: column; gap: .25rem; border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
   .settings-rail-items, #settingsDialog :is(#memory, #statistics) > .panel-head { display: none; }
   .settings-rail-head { padding: 0 3.25rem 0 .5rem; gap: .75rem; min-height: 2.75rem; }
-  .settings-picker { display: block; flex: 1; min-width: 0; width: 0; min-height: 2.75rem; font-size: max(16px, var(--fs-small)); }
+  .settings-rail .select { display: block; flex: 1; min-width: 0; width: 0; }
+  .settings-rail .settings-picker { min-height: 2.75rem; font-size: max(16px, var(--fs-small)); }
 }
 
 /* ---- Camera: a webcam shot for the composer ---- */

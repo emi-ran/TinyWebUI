@@ -161,3 +161,33 @@ button.primary.danger-solid { background: #b3261e; border-color: #b3261e; color:
 @media (pointer: coarse), (max-width: 640px) {
   .int-tools > summary { min-height: 2.75rem; }
 }
+
+/* The model list while it is still coming: rows of the list's own size, so nothing moves when it arrives. */
+.pop-skeleton { display: flex; flex-direction: column; gap: .25rem; padding: .25rem; }
+.pop-skeleton span { display: block; height: 2.5rem; border-radius: .75rem; background: var(--panel); animation: pop-skeleton 1.2s ease-in-out infinite; }
+.pop-skeleton span:nth-child(2) { animation-delay: .12s; width: 85%; }
+.pop-skeleton span:nth-child(3) { animation-delay: .24s; width: 92%; }
+.pop-skeleton span:nth-child(4) { animation-delay: .36s; width: 78%; }
+@keyframes pop-skeleton { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .pop-skeleton span { animation: none; } }
+
+/* ---- The page's own select (ui/Select.vue) ---- */
+.select { position: relative; display: block; min-width: 0; }
+.select-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; min-height: 2.5rem;
+  padding: 0 .75rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--raise); color: var(--fg);
+  font: inherit; text-align: left;
+}
+.select-btn:disabled { opacity: .55; }
+.select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-chev { flex: none; width: 1rem; height: 1rem; color: var(--faint); transition: transform var(--t-fast) var(--ease); }
+.select.open .select-chev { transform: rotate(180deg); }
+.select-list { min-width: 100%; width: max-content; max-width: min(24rem, 92vw); left: 0; right: auto; }
+.select-list .pop-item { justify-content: space-between; gap: .75rem; }
+.select-tick { flex: none; width: 1rem; height: 1rem; color: var(--accent); }
+.select-list .pop-item[aria-selected="true"] { font-weight: 600; }
+@media (pointer: coarse), (max-width: 640px) { .select-btn { min-height: 2.75rem; } .select-list .pop-item { min-height: 2.75rem; } }
+
+/* A set of panels comes in the same way on the first visit as on the later ones. */
+:is(.set-panel, #automations, #statistics, #admin).open { animation: panel-in var(--t-med) var(--ease); }
+@keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }

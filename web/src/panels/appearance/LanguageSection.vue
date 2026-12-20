@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 import { lang, setLang, t, type Lang } from '../../i18n/i18n.ts';
 </script>
 
@@ -8,10 +9,10 @@ import { lang, setLang, t, type Lang } from '../../i18n/i18n.ts';
     <div class="set-grid">
       <div>
         <label for="uiLanguage">{{ t('Interface language') }}</label>
-        <select id="uiLanguage" :value="lang" @change="setLang(($event.target as HTMLSelectElement).value as Lang)">
+        <Select id="uiLanguage" :value="lang" @change="setLang(($event.target as HTMLSelectElement).value as Lang)">
           <option value="tr">Türkçe</option>
           <option value="en">English</option>
-        </select>
+        </Select>
       </div>
     </div>
   </section>

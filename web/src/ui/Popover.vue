@@ -18,7 +18,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 defineOptions({ inheritAttrs: false });
-const props = withDefaults(defineProps<{ side: 'left' | 'right', centred?: boolean }>(), { centred: false });
+// `to`: where the phone sheet lives. A modal dialog makes the rest of the page inert, so a sheet opened inside one goes inside it.
+const props = withDefaults(defineProps<{ side: 'left' | 'right', centred?: boolean, to?: string | HTMLElement }>(), { centred: false, to: 'body' });
 const el = ref<HTMLElement>();
 const SHEET = matchMedia('(max-width: 640px)');
 const sheet = ref(SHEET.matches);
@@ -112,9 +113,9 @@ defineExpose({ el });
 <template>
   <!-- The sheet is fixed to the screen, so it lives under body: inside main or
        the sidebar, both size containers, "fixed" would mean fixed to them. -->
-  <Teleport to="body" :disabled="!sheet">
+  <Teleport :to="to" :disabled="!sheet">
     <div v-if="sheet" class="sheet-backdrop" aria-hidden="true" />
-    <div ref="el" v-bind="$attrs" class="popover" :class="[`popover-${side}`, { sheet }]" role="menu">
+    <div ref="el" role="menu" v-bind="$attrs" class="popover" :class="[`popover-${side}`, { sheet }]">
       <slot />
     </div>
   </Teleport>

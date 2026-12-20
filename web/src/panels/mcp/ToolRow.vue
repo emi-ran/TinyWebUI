@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /** One tool: a switch, its name and first line; open, its description, parameters and raw schema. */
 import { computed } from 'vue';
 import { t } from '../../i18n/i18n.ts';
@@ -30,12 +31,12 @@ const lead = (text: unknown) => (typeof text === 'string' ? text.trim().split(/\
       <span class="name">{{ short }}</span>
       <span class="desc">{{ lead(tool.description) }}</span>
       <!-- MCP tools only: built-ins never ask, so they have no approval state. -->
-      <select v-if="tool.approval" class="approval" :title="t('Whether calls to this tool wait for your approval')" :value="tool.approval"
+      <Select v-if="tool.approval" class="approval" :title="t('Whether calls to this tool wait for your approval')" :value="tool.approval"
               :disabled="readOnly" @click.stop @change="emit('approval', ($event.target as HTMLSelectElement).value as ToolOverride)">
         <option value="default">{{ t('approval: {mode}', { mode: defaultApproval }) }}</option>
         <option value="ask">{{ t('approval: always ask') }}</option>
         <option value="auto">{{ t('approval: never ask') }}</option>
-      </select>
+      </Select>
     </summary>
     <div class="doc">
       {{ tool.description || t('(no description)') }}

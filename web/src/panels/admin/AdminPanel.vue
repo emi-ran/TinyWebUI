@@ -21,6 +21,7 @@ import RoleEditor from './RoleEditor.vue';
 import IntegrationView from '../mcp/IntegrationView.vue';
 import Markdown from '../../chat/Markdown.vue';
 import Icon from '../../ui/Icon.vue';
+import Select from '../../ui/Select.vue';
 
 import type {
   AdminChatReply, AdminChatsReply, AdminConnectorsReply, AdminMessageView, AdminPolicyReply, AdminUsersReply, AdminUserView, DocumentTextReply, InviteCreatedReply, InviteView, RoleView
@@ -416,10 +417,10 @@ onBeforeUnmount(stopPoll);
             <label for="roleNewName">{{ t('New role') }}</label>
             <div class="adm-invite-row">
               <input id="roleNewName" v-model="newRole" type="text" autocomplete="off" :placeholder="t('e.g. reviewer')" pattern="[a-z][a-z0-9\-]{0,31}" maxlength="32" required>
-              <select v-model="newRoleFrom" :aria-label="t('Start from')">
+              <Select v-model="newRoleFrom" :aria-label="t('Start from')">
                 <option v-for="r in policy.roles.filter((x: any) => !x.fixed)" :key="r.name" :value="r.name">{{ t('Copy of {name}', { name: roleLabel(r.name) }) }}</option>
                 <option value="">{{ t('Start empty') }}</option>
-              </select>
+              </Select>
               <button class="primary" type="submit">{{ t('Create role') }}</button>
             </div>
             <small class="adm-meta">{{ t('Lowercase letters, digits and dashes. It starts as a copy of the role you pick.') }}</small>

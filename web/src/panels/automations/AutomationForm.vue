@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /**
  * Create or edit an automation, inline: a name, where results go, a schedule
  * (a preset, with raw cron as the escape hatch) and the instructions.
@@ -103,24 +104,24 @@ onMounted(() => { nextTick(autosize); if (!props.existing) nameEl.value?.focus()
       <label class="automation-field"><span class="automation-label">{{ t('Name') }}</span>
         <input ref="nameEl" v-model="name" required maxlength="120" :placeholder="t('e.g. Morning news digest')"></label>
       <label class="automation-field"><span class="automation-label">{{ t('Post results to') }}</span>
-        <select v-model="chatId" required>
+        <Select v-model="chatId" required>
           <option v-for="c in chats" :key="c.id" :value="c.id">{{ c.title || c.id }}</option>
           <!-- The server creates a fresh chat, named here. -->
           <option :value="NEW_CHAT">{{ t('+ New chat…') }}</option>
-        </select></label>
+        </Select></label>
       <label v-if="chatId === NEW_CHAT" class="automation-field"><span class="automation-label">{{ t('New chat name') }}</span>
         <input v-model="newChatName" maxlength="120" :placeholder="t('Name for the new chat')" required></label>
     </div>
     <div class="automation-row">
       <label class="automation-field"><span class="automation-label">{{ t('Repeats') }}</span>
-        <select v-model="preset">
+        <Select v-model="preset">
           <option value="hourly">{{ t('Every hour') }}</option><option value="daily">{{ t('Every day') }}</option><option value="weekdays">{{ t('Weekdays') }}</option>
           <option value="weekly">{{ t('Once a week') }}</option><option value="monthly">{{ t('Once a month') }}</option><option value="custom">{{ t('Custom (cron)') }}</option>
-        </select></label>
+        </Select></label>
       <label v-if="showTime" class="automation-field"><span class="automation-label">{{ t('At') }}</span><input v-model="time" type="time"></label>
       <label v-if="preset === 'hourly'" class="automation-field"><span class="automation-label">{{ t('Minute') }}</span><input v-model.number="minute" type="number" min="0" max="59"></label>
       <label v-if="preset === 'weekly'" class="automation-field"><span class="automation-label">{{ t('On') }}</span>
-        <select v-model.number="day"><option v-for="d in WEEK" :key="d" :value="d">{{ DAYS[d] }}</option></select></label>
+        <Select v-model.number="day"><option v-for="d in WEEK" :key="d" :value="d">{{ DAYS[d] }}</option></Select></label>
       <label v-if="preset === 'monthly'" class="automation-field"><span class="automation-label">{{ t('Day') }}</span><input v-model.number="dom" type="number" min="1" max="28"></label>
       <label v-if="preset === 'custom'" class="automation-field"><span class="automation-label">{{ t('Cron') }}</span>
         <input v-model="cron" class="mono" required spellcheck="false" placeholder="0 9 * * 1-5"></label>

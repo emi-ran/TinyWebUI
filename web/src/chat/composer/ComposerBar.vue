@@ -17,6 +17,7 @@ import Icon from '../../ui/Icon.vue';
 import Popover from '../../ui/Popover.vue';
 import ToolsMenu from './ToolsMenu.vue';
 import ModelMenu from './ModelMenu.vue';
+import { loadCatalog } from './model_catalog.ts';
 import LibraryDialog from './LibraryDialog.vue';
 import CameraDialog from './CameraDialog.vue';
 import { levelName } from './levels.ts';
@@ -111,6 +112,8 @@ function onDocKey(e: KeyboardEvent) {
 }
 
 onMounted(() => {
+  // The model menu opens with its list ready; only where the model can be picked.
+  if (picker.value) loadCatalog();
   document.addEventListener('pointerdown', onDocPointer);
   document.addEventListener('keydown', onDocKey, true);
 });

@@ -5,6 +5,7 @@ import { locale, t } from '../../i18n/i18n.ts';
 import { PANEL } from '../../stores/panels.ts';
 import { usePanel } from '../usePanel.ts';
 import Icon from '../../ui/Icon.vue';
+import Select from '../../ui/Select.vue';
 import type { MemoriesReply, MemoryReply, MemoriesDeletedReply, MemoryKind, MemoryView } from '../../../../shared/api.ts';
 
 const KIND_LABEL: Record<MemoryKind, string> = { profile: t('Profile'), episodic: t('Episodic') };
@@ -94,7 +95,7 @@ async function remove(memory?: MemoryView) {
             <form v-if="editing === memory.id" class="memory-form" @submit.prevent="save(memory)" @keydown.esc.stop.prevent="editing = null">
               <textarea v-model="content" rows="3" :aria-label="t('Memory text')" :disabled="busy" />
               <div class="memory-form-foot">
-                <select v-model="kind" :aria-label="t('Kind')" :disabled="busy"><option value="profile">{{ t('Profile') }}</option><option value="episodic">{{ t('Episodic') }}</option></select>
+                <Select v-model="kind" :aria-label="t('Kind')" :disabled="busy"><option value="profile">{{ t('Profile') }}</option><option value="episodic">{{ t('Episodic') }}</option></Select>
                 <button type="button" :disabled="busy" @click="editing = null">{{ t('Cancel') }}</button>
                 <button type="submit" class="primary" :disabled="busy">{{ t('Save memory') }}</button>
               </div>
@@ -122,7 +123,7 @@ async function remove(memory?: MemoryView) {
 </template>
 
 <style scoped>
-.memory-toolbar { width: min(46rem, 100%); margin: .75rem 0 0; }
+.memory-toolbar { width: min(46rem, 100%); margin: .75rem 0 1rem; }
 .memory-list { list-style: none; margin: 0 -.5rem; padding: 0; animation: memory-in .18s ease-out; }
 .memory-entry {
   display: flex; align-items: flex-start; gap: .75rem; padding: .625rem .5rem;

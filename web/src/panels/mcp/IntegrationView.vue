@@ -10,6 +10,7 @@
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Icon from '../../ui/Icon.vue';
+import Select from '../../ui/Select.vue';
 import { api } from '../../core/api.ts';
 import { locale, t } from '../../i18n/i18n.ts';
 import type { ActionInput, ActionReply, DetailData, ViewAction, ViewData, ViewInfo, ViewRow } from '../../../../shared/api.ts';
@@ -167,11 +168,11 @@ watch(() => props.base, () => { for (const k of Object.keys(query)) delete query
       <div v-if="view.params.length || viewActions().length" class="int-filters">
         <div v-for="param in view.params" :key="param.name" class="int-field">
           <label :for="`int-${param.name}`">{{ param.label }}</label>
-          <select v-if="param.type === 'enum'" :id="`int-${param.name}`" :value="query[param.name] || ''"
+          <Select v-if="param.type === 'enum'" :id="`int-${param.name}`" :value="query[param.name] || ''"
                   @change="setParam(param.name, ($event.target as HTMLSelectElement).value)">
             <option value="">{{ t('Any') }}</option>
             <option v-for="v in param.values" :key="v" :value="v">{{ v }}</option>
-          </select>
+          </Select>
           <input v-else :id="`int-${param.name}`" type="search" :maxlength="param.maxLength" :value="query[param.name] || ''"
                  @input="setParam(param.name, ($event.target as HTMLInputElement).value, true)">
         </div>

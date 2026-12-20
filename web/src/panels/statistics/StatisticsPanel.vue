@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /**
  * Token usage and cost. The server hands back one row per calendar day;
  * everything coarser (years, months) is folded here, since a year of daily
@@ -256,9 +257,9 @@ const { isOpen } = usePanel(PANEL.STATISTICS, { onOpen: load });
     <div class="page-body">
       <div v-if="filterOptions.length > 1" class="page-toolbar">
         <label for="statisticsFilter">{{ t('Show usage for') }}</label>
-        <select id="statisticsFilter" v-model="selected" @change="load">
+        <Select id="statisticsFilter" v-model="selected" @change="load">
           <option v-for="o in filterOptions" :key="o.value" :value="o.value">{{ o.text }}</option>
-        </select>
+        </Select>
       </div>
       <p v-if="error" class="page-error" role="alert">{{ error }}</p>
       <p v-else-if="loaded && !kpis.length && !days.length" class="page-empty">{{ t('No model usage recorded yet.') }}</p>

@@ -628,7 +628,7 @@ const STATES = [
 
 async function selectSection(page, id) {
   const picker = page.locator('#settingsDialog .settings-picker');
-  if (await picker.isVisible()) await picker.selectOption(id.slice('toggle-'.length));
+  if (await picker.isVisible()) { await picker.click(); await page.locator(`.select-list [data-value="${id.slice('toggle-'.length)}"]`).click(); }
   else await page.locator('#' + id).click();
 }
 

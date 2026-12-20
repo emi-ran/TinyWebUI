@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '../../ui/Select.vue';
 /**
  * One model in the catalog: who people see, where it is served from, how hard
  * it thinks, and any setting it overrides. Blank overrides inherit the
@@ -85,7 +86,7 @@ function togglePick(v: string, on: boolean) {
         </div>
         <div>
           <label :for="fid('conn')">{{ tr('Connection') }}</label>
-          <select :id="fid('conn')" v-model="model.connector" :disabled="locked"><option v-for="c in choices" :key="c.value" :value="c.value">{{ c.label }}</option></select>
+          <Select :id="fid('conn')" v-model="model.connector" :disabled="locked"><option v-for="c in choices" :key="c.value" :value="c.value">{{ c.label }}</option></Select>
           <small>{{ tr('Where its requests go.') }}</small>
         </div>
       </div>
@@ -135,14 +136,14 @@ function togglePick(v: string, on: boolean) {
           <div class="set-grid">
             <div>
               <label :for="fid('level')">{{ tr('Level') }}</label>
-              <select :id="fid('level')" v-model="model.thinking.level" :disabled="locked">
+              <Select :id="fid('level')" v-model="model.thinking.level" :disabled="locked">
                 <option v-for="[v, label] in LEVELS" :key="v" :value="v">{{ v === 'provider' ? tr('Provider default (send nothing)') : label }}</option>
-              </select>
+              </Select>
               <small>{{ tr('What every turn uses unless the person picks another.') }}</small>
             </div>
             <div>
               <label :for="fid('send')">{{ tr('Send it as') }}</label>
-              <select :id="fid('send')" v-model="model.thinking.send" :disabled="sendOff"><option v-for="[v, label] in SENDS" :key="v" :value="v">{{ label }}</option></select>
+              <Select :id="fid('send')" v-model="model.thinking.send" :disabled="sendOff"><option v-for="[v, label] in SENDS" :key="v" :value="v">{{ label }}</option></Select>
               <small>{{ tr('Auto knows OpenRouter and Anthropic; everything else gets reasoning_effort.') }}</small>
             </div>
           </div>
@@ -168,10 +169,10 @@ function togglePick(v: string, on: boolean) {
         <div class="set-grid">
           <div v-for="spec in bySection(section)" :key="spec.key" :class="{ 'span-2': spec.type === 'textarea' || spec.type === 'json' }">
             <label :for="fid(spec.key)">{{ spec.label }}</label>
-            <select v-if="spec.type === 'select'" :id="fid(spec.key)" v-model="model.overrides[spec.key]" :disabled="locked">
+            <Select v-if="spec.type === 'select'" :id="fid(spec.key)" v-model="model.overrides[spec.key]" :disabled="locked">
               <option value="">{{ inherit(spec) }}</option>
               <option v-for="[v, label] in options(spec)" :key="v" :value="v">{{ label }}</option>
-            </select>
+            </Select>
             <textarea v-else-if="spec.type !== 'number'" :id="fid(spec.key)" v-model="model.overrides[spec.key]" :rows="spec.type === 'json' ? 4 : 6"
                       :spellcheck="spec.type !== 'json'" :class="{ mono: spec.type === 'json' }" :placeholder="inherit(spec)" :disabled="locked" />
             <input v-else :id="fid(spec.key)" v-model="model.overrides[spec.key]" type="number" v-bind="spec.attrs" :placeholder="inherit(spec)" :disabled="locked">
