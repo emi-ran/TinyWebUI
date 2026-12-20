@@ -87,8 +87,8 @@ function onTitleKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div v-if="!blank" class="panel-head chat-head" :class="{ tools: chat.chatId || chat.temporary }">
-    <h2>
+  <div class="panel-head chat-head" :class="{ blank, tools: chat.chatId || chat.temporary }">
+    <h2 v-if="!blank">
       <input v-if="editing" ref="field" v-model="draft" class="chat-head-input" maxlength="120" :aria-label="t('Chat title')"
              @keydown="onTitleKey" @blur="commitTitle">
       <button v-else-if="chat.chatId" type="button" class="chat-head-title" :title="t('{title} — double-click to rename', { title })"
@@ -96,6 +96,8 @@ function onTitleKey(e: KeyboardEvent) {
               @dblclick="onTitleDoubleClick" @keydown.enter.prevent="startEdit" @keydown.space.prevent="startEdit">{{ title }}</button>
       <span v-else :title="title">{{ title }}</span>
     </h2>
+    <!-- The message box's model picker is teleported here (ComposerBar.vue). -->
+    <div id="model-slot" />
   </div>
   <!-- Over the title bar, or over the greeting while the chat has none: the two things a chat can do from here. -->
   <div class="chat-tools">

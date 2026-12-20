@@ -248,12 +248,17 @@ async function openSidebarItem(page, shape, selector) {
   await page.click(selector);
   await settle(page);
 }
+// A touch screen has no row button: a long press opens the menu (a right click here).
+async function openRowMenu(row, page) {
+  if (await page.evaluate(() => matchMedia('(hover: none)').matches)) return row.locator('.chat-item').click({ button: 'right' });
+  await row.hover();
+  await row.locator('.chat-action').click();
+}
 async function lastChatMenu(page, shape) {
   await showSidebar(page, shape);
   const last = page.locator('#side .chat-item-wrap').last();
   await last.scrollIntoViewIfNeeded();
-  await last.hover();
-  await last.locator('.chat-action').click();
+  await openRowMenu(last, page);
 }
 async function folderMenu(page, shape) {
   await showSidebar(page, shape);
@@ -416,8 +421,7 @@ const STATES = [
       const remove = page.getByRole('menuitem', { name: 'Delete', exact: true });
       async function reopen() {
         const row = page.locator('#side .chat-item-wrap').last();
-        await row.hover();
-        await row.locator('.chat-action').click();
+        await openRowMenu(row, page);
         await remove.click();
       }
       await remove.click();
@@ -437,17 +441,11 @@ const STATES = [
   {
     name: 'rename chat title', path: `/?chat=${CHAT_ID}`,
     run: async (page, { narrow }) => {
+      if (narrow) return false; // the header holds the model there; renaming is in the sidebar menu
       const title = page.locator('.chat-head-title');
       const field = page.getByRole('textbox', { name: 'Chat title' });
       async function editTitle() {
-        if (narrow) {
-          if (await title.evaluate(el => getComputedStyle(el).touchAction) !== 'manipulation') throw new Error('Double tap can zoom the chat title');
-          await title.tap();
-          if (await field.isVisible()) throw new Error('A single tap opened rename');
-          await title.tap();
-        } else {
-          await title.dblclick();
-        }
+        await title.dblclick();
         await field.waitFor();
       }
       await editTitle();

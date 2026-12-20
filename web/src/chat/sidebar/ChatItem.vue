@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * One chat in the sidebar. On hover (or focus, or always on touch) it shows
- * one "…" button, the same as a folder row: its menu pins it above the
+ * One chat in the sidebar. On hover or focus it shows one "…" button, the
+ * same as a folder row; on touch a long press opens the menu. It pins it above the
  * folders, renames the title in place, or opens a deletion confirmation.
  * Moving chats into folders is done from the folder (FolderDialog), not here.
  */
@@ -43,6 +43,12 @@ function onKey(e: KeyboardEvent) {
   emit('open');
 }
 
+// A long press on a touch screen (where the "…" button is not shown) and a right click.
+function onContext(e: MouseEvent) {
+  if (editing.value) return;
+  e.preventDefault();
+  menuOpen.value = true;
+}
 function closeMenu(refocus = false) {
   menuOpen.value = false;
   if (refocus) menuBtn.value?.focus();
@@ -120,7 +126,7 @@ async function remove() {
   <div ref="wrapEl" class="chat-item-wrap" :class="{ 'menu-open': menuOpen }">
     <div class="chat-item" :class="{ active, editing, 'has-unread': chat.unread && !chat.running, fork: depth > 0 }"
          :style="depth ? { '--depth': Math.min(depth, 4) } : undefined" :tabindex="editing ? -1 : 0" role="button" :aria-current="active ? 'true' : undefined"
-         @click="!editing && emit('open')" @keydown="onKey">
+         @click="!editing && emit('open')" @keydown="onKey" @contextmenu="onContext">
       <Icon v-if="depth" class="fork-mark" name="fork" size=".8rem" aria-hidden="true" />
       <span v-if="chat.research && !editing" class="research-mark" role="img" :title="t('Deep Research')" :aria-label="t('Deep Research')"><Icon name="research" size=".9rem" /></span>
       <input v-if="editing" ref="field" v-model="draft" class="chat-rename" maxlength="120" :aria-label="t('Rename “{title}”', { title: chat.title })"

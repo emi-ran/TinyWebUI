@@ -31,10 +31,13 @@ async function chooseSection(event: Event) {
   select.value = panels.open ?? '';
 }
 
+// showModal would focus the first control, which then glows before anything is touched.
+function show() { el.value?.showModal(); el.value?.focus(); }
+
 function sync(open: PanelName | null) {
   const dlg = el.value;
   if (!dlg) return;
-  if (inSettings(open) && !dlg.open) dlg.showModal();
+  if (inSettings(open) && !dlg.open) show();
   else if (!inSettings(open) && dlg.open) dlg.close();
 }
 watch(() => panels.open, sync);
@@ -47,14 +50,14 @@ function onCancel(e: Event) { e.preventDefault(); }
 // between): put the store in step, or reopen if a section kept unsaved edits.
 function onClose() {
   if (!inSettings(panels.open)) return;
-  if (!panels.closeAll()) el.value?.showModal();
+  if (!panels.closeAll()) show();
 }
 // A click that lands on the dialog itself is on the backdrop around the frame.
 function onClick(e: MouseEvent) { if (e.target === el.value) panels.closeAll(); }
 </script>
 
 <template>
-  <dialog id="settingsDialog" ref="el" aria-labelledby="settingsDialogTitle" @cancel="onCancel" @close="onClose" @click="onClick">
+  <dialog id="settingsDialog" ref="el" tabindex="-1" aria-labelledby="settingsDialogTitle" @cancel="onCancel" @close="onClose" @click="onClick">
     <div class="settings-frame">
       <nav class="settings-rail" :aria-label="t('Settings sections')">
         <div class="settings-rail-head">

@@ -18,6 +18,12 @@ const greeting = computed(() => {
   const part = hour < 5 ? t('Up late') : hour < 12 ? t('Good morning') : hour < 18 ? t('Good afternoon') : t('Good evening');
   return name ? t('{greeting}, {name}', { greeting: part, name }) : part;
 });
+// A way to start: the words go in the box for the person to finish.
+function start(text: string) {
+  chat.draft = text;
+  chat.focusTick++;
+}
+function startResearch() { research.toggleEnabled(true); }
 const folder = computed(() => (chat.draftFolder && chats.folders.includes(chat.draftFolder) ? chat.draftFolder : null));
 </script>
 
@@ -44,10 +50,15 @@ const folder = computed(() => (chat.draftFolder && chats.folders.includes(chat.d
     <img class="hello-mascot" src="/favicon.svg" alt="" aria-hidden="true">
     <h2>{{ chat.temporary ? t('Temporary chat') : greeting }}</h2>
     <p v-if="chat.temporary">{{ t("This chat won't appear in your history or be searched, and it is deleted when you leave it.") }}</p>
-    <p v-else-if="!folder">{{ t('Ask anything, or attach files to get started.') }}</p>
+    <p v-else-if="!folder" class="hello-ask">{{ t('Ask anything, or attach files to get started.') }}</p>
     <div v-else class="hello-folder">
       <span class="hello-folder-name"><Icon name="folder" size=".95rem" />{{ folder }}</span>
       <span>{{ chats.prompts[folder] ? t('This chat goes in this project and follows its instructions.') : t('This chat goes in this project.') }}</span>
+    </div>
+    <div v-if="!chat.temporary && !folder" class="hello-starts">
+      <button v-if="research.available" type="button" @click="startResearch"><Icon name="research" />{{ t('Research something in depth') }}</button>
+      <button type="button" @click="start(t('Summarise this file: '))"><Icon name="files" />{{ t('Summarise a file') }}</button>
+      <button type="button" @click="start(t('Fix this text: '))"><Icon name="edit" />{{ t('Fix a text') }}</button>
     </div>
     </template>
   </div>

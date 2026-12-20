@@ -33,7 +33,8 @@ const ICONS: Record<string, Glyph> = {
   speaker: { solid: [p('M3 9a2 2 0 0 1 2-2h3l4-3a1 1 0 0 1 1.6.8v14.4a1 1 0 0 1-1.6.8l-4-3H5a2 2 0 0 1-2-2Z')], line: [p('M16.5 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13')] },
   stopReading: { solid: [rect(5, 5, 14, 14, 3)] },
   // Sidebar and navigation
-  new: { solid: [BUBBLE], cut: [p('M12 7.25v6.5M8.75 10.5h6.5')] },
+  new: { line: [p('M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12'), p('M17.5 3.6a2 2 0 0 1 2.9 2.9L12.5 14.4 9 15l.6-3.5Z')] },
+  menu: { line: [p('M4 8.5h16M4 15.5h10')] },
   // A bubble drawn as a dashed outline: a chat that is not kept.
   temporary: { line: [{ tag: 'path', attrs: { d: BUBBLE.attrs.d as string, 'stroke-width': 2, 'stroke-dasharray': '3 3.2' } }] },
   chat: { solid: [BUBBLE], cut: [hole(circle(8.25, 10.75, 1.4)), hole(circle(12, 10.75, 1.4)), hole(circle(15.75, 10.75, 1.4))] },

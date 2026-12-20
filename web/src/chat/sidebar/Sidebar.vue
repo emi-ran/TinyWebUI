@@ -387,7 +387,7 @@ function rowKey(e: KeyboardEvent, go: () => void) {
       </button>
       <button v-if="session.can(FEATURE.SEARCH)" id="side-search" ref="searchBtn" class="icon-btn" type="button"
               :class="{ active: showSearch }" :aria-label="t('Search chats')" :title="t('Search chats (Ctrl+K)')" @mousedown.prevent @click="showSearch ? closeSearch() : openSearch()">
-        <Icon name="search" />
+        <Icon name="search" /><span v-if="ui.narrow" class="search-label">{{ t('Search chats') }}</span>
       </button>
       <!-- On a desktop the toggle lives here while the sidebar is open; collapsed, it waits in the page's corner. -->
       <button v-if="!ui.narrow" id="side-collapse" class="icon-btn" type="button" :aria-label="t('Collapse sidebar')" :title="t('Collapse sidebar')"
@@ -403,7 +403,8 @@ function rowKey(e: KeyboardEvent, go: () => void) {
                  autocomplete="off" spellcheck="false" @keydown="onSearchKey" @blur="onSearchBlur">
           <button v-if="chats.query" id="chatSearchClear" class="x" type="button" :aria-label="t('Clear search')" @click="clearSearch">×</button>
         </div>
-        <button id="new" ref="newEl" class="nav-item" type="button" :class="{ active: onNewChat && !research.enabled }"
+        <!-- On a phone it is at the foot, by the thumb. -->
+        <button v-if="!ui.narrow" id="new" ref="newEl" class="nav-item" type="button" :class="{ active: onNewChat && !research.enabled }"
                 :aria-current="onNewChat && !research.enabled ? 'page' : undefined" @click="newChat"><Icon name="new" /><span>{{ t('New chat') }}</span></button>
         <button v-if="research.available" id="new-research" class="nav-item" type="button" :class="{ active: onNewChat && research.enabled }"
                 :aria-current="onNewChat && research.enabled ? 'page' : undefined" @click="newResearch"><Icon name="research" /><span>{{ t('Deep Research') }}</span></button>
@@ -512,7 +513,7 @@ function rowKey(e: KeyboardEvent, go: () => void) {
       <button type="button" class="nav-item install-go" @click="installApp()"><Icon name="arrowDown" /><span>{{ t('Install app') }}</span></button>
       <button type="button" class="icon-btn install-no" :aria-label="t('Hide this')" :title="t('Hide this')" @click="dismissInstall()"><Icon name="x" /></button>
     </div>
-    <div v-if="showAccount" ref="accountEl" class="side-foot">
+    <div v-if="showAccount || ui.narrow" ref="accountEl" class="side-foot">
       <Popover v-if="accountOpen" ref="accountPop" side="left" class="account-menu" :aria-label="t('Account')">
         <!-- The button already names you; only an email it does not show is worth a line here. -->
         <div v-if="user?.name && user.email" class="account-who">
@@ -534,7 +535,7 @@ function rowKey(e: KeyboardEvent, go: () => void) {
           <Icon name="logout" /><span class="pop-name">{{ t('Log out') }}</span>
         </button>
       </Popover>
-      <button id="account" ref="accountBtn" class="nav-item account-btn" type="button"
+      <button v-if="showAccount" id="account" ref="accountBtn" class="nav-item account-btn" type="button"
               :class="{ active: accountOpen || (!hasMenu && panels.sections.some((s) => s.panel === panels.open)) }"
               :aria-haspopup="hasMenu ? 'menu' : undefined" :aria-expanded="hasMenu ? accountOpen : undefined"
               :aria-label="hasMenu ? t('Account: {name}', { name: accountName }) : t('Settings')" @click="onAccount">
@@ -544,6 +545,7 @@ function rowKey(e: KeyboardEvent, go: () => void) {
         <span v-if="admin.waiting" class="adm-badge" :title="t('{count} waiting for approval', { count: admin.waiting })">{{ admin.waiting }}</span>
         <span v-if="hasInbox && feedback.unread" class="red-dot account-dot" role="img" :aria-label="t('{count} unread', { count: feedback.unread })" />
       </button>
+      <button v-if="ui.narrow" id="new" ref="newEl" class="new-pill" type="button" @click="newChat"><Icon name="new" /><span>{{ t('New chat') }}</span></button>
     </div>
     <div id="side-resize" role="separator" aria-orientation="vertical" tabindex="0" :aria-label="t('Resize chat history')"
          :title="t('Drag to resize, double-click to reset')" @pointerdown="startResize" @dblclick="resetSideWidth" @keydown="resizeKey" />

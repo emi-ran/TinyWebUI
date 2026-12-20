@@ -42,11 +42,7 @@
   /* How solid the reading surfaces sit over the sky. */
   --peyk-scrim: 84%;
 
-  /* Local faces only: a theme cannot load fonts. */
-  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
   --mono: ui-monospace, "Cascadia Code", SFMono-Regular, Menlo, monospace;
-
-  --r-composer: 22px;
 
   /* The app's dark-mode figure filter, for a theme that is dark either way. */
   --figure-filter: invert(.9) hue-rotate(180deg);
@@ -87,7 +83,6 @@
 :root[data-theme="peyk"] #log .md p { line-height: 1.7; }
 
 @media (max-width: 720px) {
-  :root[data-theme="peyk"] { --r-composer: 18px; }
   :root[data-theme="peyk"] #log { padding-inline: .5rem; }
   :root[data-theme="peyk"] #log .wrap { padding: .5rem .375rem; }
   :root[data-theme="peyk"] #hello h2 { font-size: 1.5rem; }
@@ -204,7 +199,6 @@
 /* The composer: rounded. Only the outer box shows focus: one 1px coral-tinted
    border and a soft faint ring. The inner field draws nothing of its own. */
 :root[data-theme="peyk"] .composer {
-  border-radius: var(--r-composer);
   background: var(--raise);
   border-color: color-mix(in srgb, var(--muted) 28%, var(--panel));
 }

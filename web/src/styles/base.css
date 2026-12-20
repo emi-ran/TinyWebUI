@@ -1303,16 +1303,17 @@ footer::before {
 /* ==== Layout v2: floating sidebar, no top bar, centred first message ====
    Neutral greys; the send button's ink is the only strong mark on the page. */
 :root {
-  --bg: #ffffff; --panel: #f7f7f8; --line: #e7e7ea; --fg: #18181b;
-  --muted: #5f5f68; --faint: #75757e; --accent: #18181b; --tool: #0f6e66; --err: #b3261e; --ok: #187340;
+  --bg: #fbfaf8; --panel: #f1ede7; --line: #e6e0d9; --fg: #1d1b19;
+  --muted: #5c554e; --faint: #766e66; --accent: #a9431c; --tool: #0f6e66; --err: #b3261e; --ok: #187340;
   --raise: #ffffff; --accent-soft: color-mix(in srgb, var(--fg) 6%, transparent);
-  --focus: #3b6fe0;
+  --focus: #c4551f;
+  --sans: "Instrument Sans Variable", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #161618; --panel: #1e1e21; --line: #2e2e33; --fg: #ececef;
-    --muted: #a6a6ae; --faint: #8c8c95; --accent: #ececef; --tool: #5fd4c4; --err: #f4a19a; --ok: #78d59b;
-    --raise: #232327; --focus: #86a8ff;
+    --bg: #171513; --panel: #221f1c; --line: #36312c; --fg: #f2eee9;
+    --muted: #b8b0a7; --faint: #998f86; --accent: #f3915f; --tool: #5fd4c4; --err: #f4a19a; --ok: #78d59b;
+    --raise: #25211e; --focus: #f3915f;
   }
 }
 :focus-visible { outline-color: var(--focus); }

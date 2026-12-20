@@ -19,7 +19,7 @@ const PHONE = '(max-width: 640px)';
 /** Content widths a container query may use: narrow, compact, the Files table, the chat's two rails beside --measure, and a narrow sidebar. */
 const CONTAINER_WIDTHS = ['480px', '640px', '700px', '54rem', '76rem', '14rem'];
 /** What a width @media may style: the shell, and dialogs that go full screen on a phone. */
-const SHELL_SELECTOR = /^(#shell|#side|#menu|body|html|input|textarea|select|footer|main \.panel-head|dialog#settingsDialog|\.settings-(frame|rail)|dialog\.viewer|\.viewer-nav)\b/;
+const SHELL_SELECTOR = /^(#shell|#side|#menu|body|html|input|textarea|select|footer|main \.panel-head|dialog#settingsDialog|\.settings-(frame|rail)|dialog\.viewer|dialog\.modal-card|\.viewer-nav)\b/;
 /** The elements a page lays out in, each `container-type: inline-size`. */
 const HOSTS = ['main', '#side', '.settings-body', '#mcp', '#files'];
 

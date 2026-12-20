@@ -391,6 +391,9 @@ button.files-chat-link:active:not(:disabled) { transform: none; }
   .library-table tr.library-has-extra { border-bottom: 0; }
   .library-table tr:last-child { border-bottom: 0; }
   .library-table td { border-bottom: 0; }
+  /* The cells differ in height here, so the row carries the highlight, not each cell. */
+  .library-table tbody tr:not(.library-has-extra, .library-extra):hover td { background: none; }
+  .library-table tbody tr:not(.library-has-extra, .library-extra):hover { background: var(--accent-soft); }
   .library-table thead, .library-detail { display: none; }
   .library-table td:first-child { flex: 1; min-width: 0; }
   .library-table td:last-child { flex: 0 0 2.75rem; padding-left: 0; }

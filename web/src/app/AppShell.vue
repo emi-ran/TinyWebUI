@@ -109,7 +109,7 @@ onBeforeUnmount(() => { stopNotifications?.(); readAloud.stop();document.removeE
            collapsed, since the open sidebar carries its own toggle. -->
       <button v-show="ui.narrow || ui.collapsed" id="menu" class="icon-btn" type="button" :aria-label="t('Show sidebar')" :title="t('Show sidebar')" aria-controls="side"
               :aria-expanded="ui.narrow ? ui.drawerOpen : !ui.collapsed" @click="onMenu">
-        <Icon name="sidebar" />
+        <Icon name="menu" />
         <span v-if="feedback.unread" class="red-dot" role="img" :aria-label="t('{count} unread', { count: feedback.unread })" />
       </button>
       <component :is="LAZY[PANEL.PROJECT]" v-if="panels.seen.has(PANEL.PROJECT)" />

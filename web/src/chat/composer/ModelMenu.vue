@@ -83,24 +83,13 @@ onMounted(async () => {
     closed.value = Boolean(out.catalog);
   } catch { models.value = []; supported.value = false; }
   // With the search box, focus starts there; without it, on the model in use.
-  if (searchable.value) nextTick(() => searchEl.value?.focus());
+  // Not on a touch screen: focusing the search box would raise the keyboard over the list.
+  if (searchable.value) { if (!matchMedia('(pointer: coarse)').matches) nextTick(() => searchEl.value?.focus()); }
   else nextTick(() => (listEl.value?.querySelector<HTMLElement>('[aria-checked="true"]') || listEl.value?.querySelector<HTMLElement>('.pop-model'))?.focus());
 });
 </script>
 
 <template>
-  <div v-if="thinking" class="pop-think">
-    <div class="pop-label">{{ t('Thinking') }}</div>
-    <div v-if="thinking.choices.length < 2" class="pop-note">{{ levelName(thinking.default) }} · {{ whoSets }}</div>
-    <template v-else>
-      <div class="think-seg" role="radiogroup" :aria-label="t('Thinking level')">
-        <button v-for="level in thinking.choices" :key="level" type="button" role="radio" :aria-checked="level === session.thinkingPick"
-                @click="session.setThinkingPick(level)">{{ levelName(level) }}</button>
-      </div>
-      <div class="pop-note">{{ t('Default leaves it to the provider. Deeper thinking answers harder questions better, and takes longer. Some models ignore it.') }}</div>
-    </template>
-    <hr class="pop-sep">
-  </div>
   <div v-if="lockedOut" class="pop-note">
     {{ config.readOnly ? t('The model is managed by your administrator.') : t('The model is set in code and cannot be switched here.') }}
   </div>
@@ -127,4 +116,15 @@ onMounted(async () => {
       </template>
     </div>
   </template>
+  <div v-if="thinking" class="pop-think">
+    <hr class="pop-sep">
+    <div class="pop-label">{{ t('Thinking') }}</div>
+    <div v-if="thinking.choices.length < 2" class="pop-note">{{ levelName(thinking.default) }} · {{ whoSets }}</div>
+    <template v-else>
+      <div class="think-seg" role="radiogroup" :aria-label="t('Thinking level')">
+        <button v-for="level in thinking.choices" :key="level" type="button" role="radio" :aria-checked="level === session.thinkingPick"
+                @click="session.setThinkingPick(level)">{{ levelName(level) }}</button>
+      </div>
+    </template>
+  </div>
 </template>
