@@ -14,7 +14,8 @@ export const RUN_COMMAND = 'run_command';
 export const commandToolDef = (): ToolDef => ({ type: 'function', function: { name: RUN_COMMAND, description: 'Run a command in the isolated chat workspace. Read in/ and write deliverables into out/. To edit an existing project text file (html, md, code), write the full new version into out/ under the same name: the file is updated in place, its link stays and the previous version is kept (restore_file_version undoes it); a different name creates a new file. For Chromium use the peyk_browser Python helper.', parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } } });
 const gate = new FairCommandQueue(COMMAND_LIMITS.concurrency);
 const chats = new Map<string, Promise<void>>();
-const link = (name: string, id: string) => `${name} (id ${id}; link: [${name.replace(/[\[\]]/g, '')}](/api/files/${id}/content?raw=1))`;
+// Image syntax makes the chat show the picture itself instead of a link.
+const link = (name: string, id: string) => `${name} (id ${id}; link: ${/\.(png|jpe?g|gif|webp)$/i.test(name) ? '!' : ''}[${name.replace(/[\[\]]/g, '')}](/api/files/${id}/content?raw=1))`;
 export const validChatId = (id: string): boolean => /^[\w.-]{1,64}$/.test(id) && id !== '.' && id !== '..';
 export const workRoot = (library: Library): string => join(library.directory(), 'work');
 export const workPath = (library: Library, id: string): string => { if (!validChatId(id)) throw new Error('Invalid chat id'); return join(workRoot(library), id); };

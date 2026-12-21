@@ -54,7 +54,10 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => (
 ));
 
 const SAFE_HREF = /^(https?:|mailto:|#|\/(?!\/))/i;
-const anchor = (href: string, inner: string) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+// The raw form is for the app's own fetches: it sends no name, so a clicked
+// link would save as "content" with no extension.
+const OWN_FILE = /^(\/api\/files\/[\w-]+(?:\/versions\/\d+)?\/content)(?:\?raw=1)?$/;
+const anchor = (href: string, inner: string) => `<a href="${esc(href.replace(OWN_FILE, '$1'))}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
 export function hideIncompleteCitation(text: string): string {
   return text.replace(/\[([^\]\n]*)\]\((?:c|ci|cit|cite|cite:[^\s)]*)$/i, '$1');
 }
@@ -74,6 +77,9 @@ const marked = new Marked({
     },
     image({ href, text }: Tokens.Image) {
       const label = esc(text || href);
+      // Our own files may show as pictures; outside images stay links.
+      const own = OWN_FILE.exec(href)?.[1];
+      if (own) return anchor(own, `<img class="md-image" src="${esc(own)}" alt="${label}">`);
       return SAFE_HREF.test(href) ? anchor(href, label) : label;
     },
     code({ text, lang }: Tokens.Code) {

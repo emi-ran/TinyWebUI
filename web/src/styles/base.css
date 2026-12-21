@@ -935,6 +935,7 @@ button.usage-bar-row:active:not(:disabled) { transform: none; }
 .md li > p { margin: 0 0 .35em; }
 .md li > p:last-child { margin-bottom: 0; }
 .md a { color: var(--accent); }
+.md img.md-image { display: block; max-width: 100%; max-height: 420px; border-radius: var(--r-xs); margin: 8px 0; }
 .md code { background: var(--panel); border-radius: var(--r-xs); padding: .1em .3em; font: .9em var(--mono); }
 .md pre {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm);
