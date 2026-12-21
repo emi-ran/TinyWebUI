@@ -25,7 +25,7 @@ export class FairCommandQueue {
   }
 }
 
-const readOnlyPaths = ['/usr', '/bin', '/lib', '/lib64', '/opt/pylibs', '/etc/resolv.conf', '/etc/hosts', '/etc/nsswitch.conf', '/etc/ssl/certs', '/etc/ssl/openssl.cnf', '/etc/alternatives', '/etc/localtime'];
+const readOnlyPaths = ['/usr', '/bin', '/lib', '/lib64', '/opt/pylibs', '/etc/resolv.conf', '/etc/hosts', '/etc/nsswitch.conf', '/etc/ssl/certs', '/etc/ssl/openssl.cnf', '/etc/alternatives', '/etc/localtime', '/etc/chromium.d'];
 function canonical(path: string): string {
   let existing = resolve(path); const suffix: string[] = [];
   while (!existsSync(existing)) { const parent = dirname(existing); if (parent === existing) break; suffix.unshift(existing.slice(parent.length + (parent.endsWith(sep) ? 0 : 1))); existing = parent; }
@@ -76,7 +76,7 @@ export function sandboxArgs(work: string, command: string): string[] {
   for (const path of ['/usr', '/bin', '/lib', '/lib64', '/opt/pylibs']) if (existsSync(path)) args.push('--ro-bind', path, path);
   args.push('--dir', '/etc');
   args.push('--dir', '/etc/ssl');
-  for (const path of ['/etc/resolv.conf', '/etc/hosts', '/etc/nsswitch.conf', '/etc/ssl/certs', '/etc/ssl/openssl.cnf', '/etc/alternatives', '/etc/localtime']) if (existsSync(path)) args.push('--ro-bind', path, path);
+  for (const path of ['/etc/resolv.conf', '/etc/hosts', '/etc/nsswitch.conf', '/etc/ssl/certs', '/etc/ssl/openssl.cnf', '/etc/alternatives', '/etc/localtime', '/etc/chromium.d']) if (existsSync(path)) args.push('--ro-bind', path, path);
   return [...args, '--tmpfs', '/tmp', '--proc', '/proc', '--dev', '/dev', '--bind', work, '/work', '--chdir', '/work', '--clearenv', '--setenv', 'PATH', '/opt/pylibs/bin:/work/home/.local/bin:/usr/local/bin:/usr/bin:/bin', '--setenv', 'HOME', '/work/home', '--setenv', 'PYTHONUSERBASE', '/work/home/.local', '--setenv', 'PYTHONPATH', '/opt/pylibs', '--setenv', 'XDG_CACHE_HOME', '/work/.browser-cache', '--', '/bin/sh', '-c', command];
 }
 
