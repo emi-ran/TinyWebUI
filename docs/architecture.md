@@ -149,7 +149,7 @@ are instructions, not a security boundary; bubblewrap isolates the filesystem,
 not the network. Apply external network controls if internal access or
 exfiltration is unacceptable.
 
-The file-only admin setting `commandMemoryMb` defaults to 512 MiB (64–2048).
+The file-only admin setting `commandMemoryMb` defaults to 2048 MiB (64–8192).
 Memory is the sampled sum of process-tree PSS, falling back to RSS for processes
 whose PSS cannot be read. Chromium may need a higher limit; this has not been
 measured. Two commands can run globally, at most one per user across chats; a

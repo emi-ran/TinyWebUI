@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 
 // Central limits, also injectable by the runner's tests.
-export const COMMAND_LIMITS = Object.freeze({ memoryBytes: 512 * 1024 * 1024, timeoutMs: 120_000, outputBytes: 32 * 1024, concurrency: 2, diskBytes: 200 * 1024 * 1024, inputBytes: 100 * 1024 * 1024, outputFiles: 100, staleMs: 7 * 86400_000 });
+export const COMMAND_LIMITS = Object.freeze({ memoryBytes: 2048 * 1024 * 1024, timeoutMs: 120_000, outputBytes: 32 * 1024, concurrency: 2, diskBytes: 200 * 1024 * 1024, inputBytes: 100 * 1024 * 1024, outputFiles: 100, staleMs: 7 * 86400_000 });
 
 export class FairCommandQueue {
   private active = 0;

@@ -454,7 +454,7 @@ export function configSchema() {
     };
   }
   properties.profileMemoryLimit = { type: 'integer', minimum: 1000, maximum: 100000, default: 16000, 'x-change': 'editable (UI writes it back here)' };
-  properties.commandMemoryMb = { type: 'integer', minimum: 64, maximum: COMMAND_MEMORY_MAX_MB, default: 512, 'x-change': 'file-only' };
+  properties.commandMemoryMb = { type: 'integer', minimum: 64, maximum: COMMAND_MEMORY_MAX_MB, default: 2048, 'x-change': 'file-only' };
   properties.authMode = { enum: ['local', 'multiuser', 'trusted-header'], 'x-change': 'file-only' };
   properties.toolApproval = { enum: TOOL_APPROVALS, 'x-change': 'editable (UI writes it back here)' };
   properties.imageSize = { enum: IMAGE_SIZES, 'x-change': 'editable (UI writes it back here)' };

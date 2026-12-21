@@ -68,8 +68,8 @@ test('multiuser refuses a loopback API request without a session', () => {
 test('PSS takes precedence and RSS is the fallback; memory setting is bounded', () => {
   assert.equal(memoryBytes('VmRSS: 900 kB', 'Pss: 400 kB'), 400 * 1024);
   assert.equal(memoryBytes('VmRSS: 900 kB'), 900 * 1024);
-  assert.equal(DEFAULTS.commandMemoryMb, 512);
-  assert.ok(configProblems({ commandMemoryMb: 2049 }).some(p => p.includes('commandMemoryMb')));
+  assert.equal(DEFAULTS.commandMemoryMb, 2048);
+  assert.ok(configProblems({ commandMemoryMb: 8193 }).some(p => p.includes('commandMemoryMb')));
   assert.ok(!configProblems({ commandMemoryMb: 512 }).some(p => p.includes('commandMemoryMb')));
 });
 
@@ -129,7 +129,7 @@ test('visible input is copied, output saved, and oversized work removed', async 
     assert.match(await callCommand({ command: 'ignored' }, { ...base, allowed: () => false }), /not available/);
     const execute = async (work: string, _command: string, _signal?: AbortSignal, limits = COMMAND_LIMITS) => {
       assert.deepEqual(await readdir(join(work, 'in')), ['1-source.txt']);
-      assert.equal(limits.memoryBytes, 512 * 1024 * 1024);
+      assert.equal(limits.memoryBytes, 2048 * 1024 * 1024);
       await mkdir(join(work, '.browser-profiles')); await mkdir(join(work, '.browser-cache'));
       await writeFile(join(work, '.browser-profiles', 'profile'), 'profile');
       await writeFile(join(work, '.browser-cache', 'cache'), 'cache');

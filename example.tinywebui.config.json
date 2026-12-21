@@ -14,7 +14,7 @@
   "maxTokens": null,
   "maxToolRounds": 12,
   "commandTool": false,
-  "commandMemoryMb": 512,
+  "commandMemoryMb": 2048,
   "speechModel": "",
   "speechBaseUrl": "",
   "liveModel": "",

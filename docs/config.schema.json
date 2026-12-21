@@ -125,8 +125,8 @@
     "commandMemoryMb": {
       "type": "integer",
       "minimum": 64,
-      "maximum": 2048,
-      "default": 512,
+      "maximum": 8192,
+      "default": 2048,
       "x-change": "file-only"
     },
     "pdfMaxPages": {

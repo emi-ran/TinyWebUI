@@ -232,7 +232,7 @@ export const DEFAULTS: Omit<Config, 'access'> = {
   liveVoice: 'cove',
   liveInstructions: '',
   r2Endpoint: '', r2Bucket: '', r2AccessKeyId: '', r2SecretAccessKey: '',
-  r2ThresholdMb: 10, storageQuotaMb: 0, fileMaxMb: 100, commandTool: false, commandMemoryMb: 512, pdfMaxPages: 1000, pdfAutoReadPages: 30,
+  r2ThresholdMb: 10, storageQuotaMb: 0, fileMaxMb: 100, commandTool: false, commandMemoryMb: 2048, pdfMaxPages: 1000, pdfAutoReadPages: 30,
   keepOriginalImages: false, documentModel: '', documentModelBaseUrl: '', documentModelApiKey: '',
   embeddingBaseUrl: '',
   embeddingApiKey: '',
