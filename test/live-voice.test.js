@@ -145,3 +145,15 @@ test('a hang-up the provider refuses still frees the caller, and is retried', as
   await calls.end(next.id, 'stuck');
   await calls.close();
 });
+
+test('keepalive extends the call for its owner only', async () => {
+  const calls = createLiveCalls();
+  const call = await calls.create({ ...DEFAULTS, baseUrl: providerUrl, liveModel: 'cx/voice' }, 'pinger', 'chat', 'v=0', [], () => false);
+  await assert.rejects(calls.keepalive(call.id, 'someone-else'), { status: 404 });
+  const reply = await calls.keepalive(call.id, 'pinger');
+  assert.ok(Number.isFinite(reply.expiresAt));
+  assert.equal(seen.at(-1).url, '/v1/live/upstream-id/keepalive');
+  assert.equal(seen.at(-1).method, 'POST');
+  await calls.end(call.id, 'pinger');
+  await assert.rejects(calls.keepalive(call.id, 'pinger'), { status: 404 });
+});

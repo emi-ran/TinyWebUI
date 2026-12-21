@@ -203,6 +203,7 @@ export default {
   'Its files': 'Dosyaları',
   'Jump to latest': 'En sona atla',
   'Keep talking': 'Konuşmaya devam et',
+  'Okay, we continue.': 'Tamam, devam ediyoruz.',
   'Leave them out': 'Dışarıda bırak',
   'Limit': 'Sınır',
   'Loading counts...': 'Sayılar yükleniyor...',

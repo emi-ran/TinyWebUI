@@ -90,6 +90,10 @@ export function liveRoutes({ config, liveCalls, runs, store, retrieval, modelFor
       store.messages.add(id, { role: 'user', content: wrapVoiceRequest(body.text.trim()) });
       const run = startSend({ runs, toolsFor, instructionsFor }, auth, chat, model, { voiceRequest: true });
       return runs.attach(run, res, 0);
+    } },
+    { method: 'POST', path: /^\/api\/live\/([\w.-]+)\/keepalive$/, feature: FEATURE.LIVE_VOICE, handle: async ({ res, auth, params: [id] }) => {
+      try { return json(res, 200, await liveCalls.keepalive(id, auth.userId)); }
+      catch (error) { return json(res, error instanceof LiveError ? error.status : 502, { error: error instanceof LiveError ? error.message : 'Could not keep voice conversation alive.' }); }
     } }
   ];
 }

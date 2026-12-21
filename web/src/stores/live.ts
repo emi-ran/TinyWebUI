@@ -8,13 +8,24 @@ import { useChats } from './chats.ts';
 
 type State = 'connecting' | 'listening' | 'speaking' | 'muted' | 'ending';
 type Role = 'user' | 'assistant';
+// Without a spoken or typed turn for this long, the model asks whether the person is still there.
+const IDLE_MS = 180_000;
+// How long the person has to answer before the call is ended.
+const CHECK_MS = 40_000;
+// The provider is kept informed this often that the page is still open.
+const HEARTBEAT_MS = 20_000;
+const norm = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** A sentence as it is being said, drawn under the transcript until the chat itself has it. */
 export type LiveLine = { id: number; chat: string; role: Role; text: string; done: boolean };
 export const useLive = defineStore('live', () => {
-  const active = ref(false), state = ref<State>('connecting'), error = ref(''), remaining = ref(300), muted = ref(false);
+  const active = ref(false), state = ref<State>('connecting'), error = ref(''), remaining = ref(300), muted = ref(false), idleLeft = ref(0);
   const chat = useChat();
   let connection: ReturnType<typeof createLiveConnection> | null = null;
-  let generation = 0, target: string | null = null, timer = 0, expiresAt = 0, speakingTurn = false, lastOutput = 0;
+  let generation = 0, target: string | null = null, timer = 0, beat = 0, expiresAt = 0, speakingTurn = false, lastOutput = 0;
+  let lastActivity = 0, checkEndsAt = 0;
+  const checking = computed(() => idleLeft.value > 0);
+  const countdown = computed(() => checking.value ? idleLeft.value : remaining.value);
+  const showEnding = computed(() => !error.value && (checking.value || remaining.value <= 60));
   let callId: string | null = null;
   let saving: Promise<void> = Promise.resolve(), closing: Promise<void> = Promise.resolve();
   let delegations: Promise<void> = Promise.resolve(), releaseSaves: (() => void) | null = null;
@@ -43,7 +54,7 @@ export const useLive = defineStore('live', () => {
   // Ending never waits on the server: stop() lets go of the mic and the peer before
   // it first waits, and a hang-up that fails there must not hold the box open.
   function end(keepalive = false, keepError = false) {
-    generation++; clearInterval(timer); timer = 0;
+    generation++; clearInterval(timer); timer = 0; clearInterval(beat); beat = 0; checkEndsAt = 0; idleLeft.value = 0;
     state.value = 'ending';
     // What was on screen mid-sentence is kept. Not when the page or the session is going away.
     if (!keepalive) for (const line of heard.value.filter((line) => !line.done)) settle(line.role, line.text);
@@ -94,7 +105,7 @@ export const useLive = defineStore('live', () => {
     if (active.value && !error.value) return;
     end();
     const token = ++generation;
-    target = id; active.value = true; error.value = ''; muted.value = false; remaining.value = 300; state.value = 'connecting'; speakingTurn = false; lastOutput = 0;
+    target = id; active.value = true; error.value = ''; muted.value = false; remaining.value = 300; state.value = 'connecting'; speakingTurn = false; lastOutput = 0; lastActivity = Date.now(); checkEndsAt = 0; idleLeft.value = 0;
     // A new chat is not open yet: its events wait, so their order holds.
     const buffered: LiveEvent[] = [];
     let ready = Boolean(id);
@@ -113,6 +124,10 @@ export const useLive = defineStore('live', () => {
       if (event.type === 'turn.done') {
         const turn = event.turn;
         if (turn?.role === 'user' || turn?.role === 'assistant') settle(turn.role, typeof turn.transcript === 'string' ? turn.transcript : '');
+        // Someone spoke. Whether it was the person or the room is for the model to judge, below.
+        if (turn?.role === 'user' && typeof turn.transcript === 'string' && turn.transcript.trim()) lastActivity = Date.now();
+        // Only the model's own word that it was answered by the person ends the check, so talk in the room does not.
+        if (turn?.role === 'assistant' && checkEndsAt && typeof turn.transcript === 'string' && norm(turn.transcript).includes(norm(t('Okay, we continue.')))) activity();
         if (turn?.role === 'assistant') speakingTurn = false;
       }
       if (event.type === 'session.started' && state.value === 'connecting') state.value = muted.value ? 'muted' : 'listening';
@@ -136,8 +151,13 @@ export const useLive = defineStore('live', () => {
         remaining.value = Math.max(0, Math.ceil(expiresAt - Date.now() / 1000));
         if (current.levels().output > .008) lastOutput = Date.now();
         state.value = speakingTurn || Date.now() - lastOutput < 500 ? 'speaking' : muted.value ? 'muted' : 'listening';
-        if (!remaining.value) end();
+        if (!remaining.value) { end(); return; }
+        if (checkEndsAt) {
+          idleLeft.value = Math.max(1, Math.ceil((checkEndsAt - Date.now()) / 1000));
+          if (Date.now() >= checkEndsAt) end();
+        } else if (!speakingTurn && Date.now() - lastOutput > 2000 && Date.now() - lastActivity > IDLE_MS) askIfPresent(current);
       }, 250);
+      beat = window.setInterval(() => { void heartbeat(current); }, HEARTBEAT_MS);
     } catch (err) {
       if (token !== generation) return;
       const failure = err as ApiError;
@@ -145,18 +165,42 @@ export const useLive = defineStore('live', () => {
       fail(message);
     }
   }
+  /** Tells the provider this page is still here, so the call is not let go while it is. */
+  async function heartbeat(call: ReturnType<typeof createLiveConnection>) {
+    const id = callId, token = generation;
+    if (!id || connection !== call) return;
+    try {
+      const result = await api.post<{ expiresAt: number }>(`/api/live/${encodeURIComponent(id)}/keepalive`, {});
+      if (token === generation && result && Number.isFinite(result.expiresAt)) expiresAt = result.expiresAt;
+    } catch (err) {
+      // The provider no longer has the call; there is nothing left to keep.
+      if (token === generation && (err as ApiError).status === 404) end();
+    }
+  }
+  /** The person did something, or the model heard them answer: the call goes on. */
+  function activity() {
+    lastActivity = Date.now(); checkEndsAt = 0; idleLeft.value = 0;
+  }
+  function askIfPresent(call: ReturnType<typeof createLiveConnection>) {
+    checkEndsAt = Date.now() + CHECK_MS; idleLeft.value = Math.ceil(CHECK_MS / 1000);
+    try {
+      call.sendText(`No one has spoken for a while. Briefly ask in the user's language whether they are still there. If, and only if, the person themselves clearly answers that they are, or talks to you, say exactly this and nothing else: "${t('Okay, we continue.')}". If you hear only unrelated talk or noise, say nothing more.`);
+    } catch { /* the call is not ready; the check ends it in time */ }
+  }
   async function sendText() {
     const text = chat.draft.trim();
     if (!text || !connection || error.value) return;
-    try { connection.sendText(text); chat.draft = ''; await save('user', text, true); }
+    try { connection.sendText(text); activity(); chat.draft = ''; await save('user', text, true); }
     catch (err) { fail(err instanceof Error ? err.message : t('Could not send text.')); }
   }
   async function renew() { const id = target; const token = generation; await saving; if (token !== generation) return; end(); await start(id); }
-  function toggleMute() { muted.value = !muted.value; connection?.mute(muted.value); state.value = muted.value ? 'muted' : 'listening'; }
+  function toggleMute() { activity(); muted.value = !muted.value; connection?.mute(muted.value); state.value = muted.value ? 'muted' : 'listening'; }
   function init() {
     watch(() => chat.chatId, (id) => { if (active.value && id !== target) end(); });
+    // A tap or key press on the page is the person being there.
+    for (const name of ['pointerdown', 'keydown']) addEventListener(name, () => { if (active.value) activity(); }, { capture: true, passive: true });
     addEventListener('pagehide', () => end(true));
     addEventListener('tinywebui:logout', () => end(true));
   }
-  return { active, state, error, remaining, muted, status, lines, blank, levels, start, end, sendText, renew, toggleMute, init };
+  return { active, state, error, remaining, countdown, showEnding, checking, muted, status, lines, blank, levels, start, end, sendText, renew, toggleMute, init, confirmPresence: activity };
 });

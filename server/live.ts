@@ -10,6 +10,8 @@ type Call = { id: string; upstreamId: string; endpoint: URL; key: string; owner:
 const outage = outageLogger('live');
 const LIMIT = 256 * 1024;
 const HANGUP_ATTEMPTS = 3;
+// Longest a call may be kept alive, whatever the provider says.
+const MAX_CALL_SECONDS = 7200;
 
 export class LiveError extends Error {
   status: number;
@@ -99,7 +101,7 @@ export function createLiveCalls({ retryMs = 3000 } = {}) {
         }
         const data = await readReply(response);
         if (!data || typeof data !== 'object' || !('id' in data) || typeof data.id !== 'string' || !data.id || data.id.length > 256 || !('sdp' in data) || typeof data.sdp !== 'string' || !data.sdp.startsWith('v=0') || !('expires_at' in data) || typeof data.expires_at !== 'number' || !Number.isFinite(data.expires_at)) throw new Error('invalid response');
-        const call: Call = { id: randomUUID(), upstreamId: data.id, endpoint, key, owner, chatId, expiresAt: Math.min(data.expires_at, Math.floor(Date.now() / 1000) + 300) };
+        const call: Call = { id: randomUUID(), upstreamId: data.id, endpoint, key, owner, chatId, expiresAt: Math.min(data.expires_at, Math.floor(Date.now() / 1000) + MAX_CALL_SECONDS) };
         calls.set(call.id, call); retained = true;
         call.timer = setTimeout(() => { void release(call); }, Math.max(0, call.expiresAt * 1000 - Date.now()));
         call.timer.unref();
@@ -111,6 +113,30 @@ export function createLiveCalls({ retryMs = 3000 } = {}) {
         outage.failure(`Live provider failed; ${diagnosticContext(endpoint, config.liveModel, [key])}: ${transportReason(error)}`);
         throw new LiveError(502, 'Voice provider could not start the conversation.');
       } finally { if (!retained) owners.delete(owner); pending.delete(settled); finished(); }
+    },
+    /** Asks the provider to extend the call. A call nobody extends ends at its expiry, so a tab that went away does not hold it. */
+    async keepalive(id: string, owner: Scope) {
+      const call = calls.get(id);
+      if (!call || call.owner !== owner) throw new LiveError(404, 'Voice conversation not found.');
+      const url = new URL(`${call.endpoint.href.replace(/\/$/, '')}/${encodeURIComponent(call.upstreamId)}/keepalive`);
+      let expiresAt: number;
+      try {
+        const response = await fetch(url, { method: 'POST', headers: call.key ? { authorization: `Bearer ${call.key}` } : {}, redirect: 'error', signal: AbortSignal.timeout(10_000) });
+        if (!response.ok) { await response.body?.cancel(); throw new LiveError(response.status === 404 ? 404 : 502, 'Voice keepalive failed.'); }
+        const data = await readReply(response);
+        if (!data || typeof data !== 'object' || !('expires_at' in data) || typeof data.expires_at !== 'number' || !Number.isFinite(data.expires_at)) throw new Error('invalid response');
+        expiresAt = data.expires_at;
+      } catch (error) {
+        if (error instanceof LiveError) throw error;
+        outage.failure(`Live provider keepalive failed; ${diagnosticContext(url, '', [call.key])}: ${transportReason(error)}`);
+        throw new LiveError(502, 'Voice keepalive failed.');
+      }
+      if (calls.get(call.id) !== call) throw new LiveError(404, 'Voice conversation not found.');
+      call.expiresAt = Math.min(Math.max(call.expiresAt, expiresAt), Math.floor(Date.now() / 1000) + MAX_CALL_SECONDS);
+      clearTimeout(call.timer);
+      call.timer = setTimeout(() => { void release(call); }, Math.max(0, call.expiresAt * 1000 - Date.now()));
+      call.timer.unref();
+      return { expiresAt: call.expiresAt };
     },
     /** Throws at once for a call that is not the owner's; resolves when the provider has been told, or given up on. */
     end(id: string, owner: Scope) {

@@ -119,7 +119,7 @@ function onTitleKey(e: KeyboardEvent) {
         <LiveVisual :state="live.state" :levels="live.levels" />
         <div class="live-status" aria-live="polite">
           <span>{{ live.status }}</span>
-          <template v-if="!live.error && live.remaining <= 60"><span class="live-ending">{{ t('Call ends in {time}', { time: `${Math.floor(live.remaining / 60)}:${String(live.remaining % 60).padStart(2, '0')}` }) }}</span><button type="button" class="link live-continue" @click="live.renew()">{{ t('Keep talking') }}</button></template>
+          <template v-if="live.showEnding"><span class="live-ending">{{ t('Call ends in {time}', { time: `${Math.floor(live.countdown / 60)}:${String(live.countdown % 60).padStart(2, '0')}` }) }}</span><button type="button" class="link live-continue" @click="live.checking ? live.confirmPresence() : live.renew()">{{ t('Keep talking') }}</button></template>
           <template v-if="live.error"><button type="button" class="link" @click="live.start()">{{ t('Retry') }}</button><button type="button" class="link" @click="live.end()">{{ t('Close') }}</button></template>
         </div>
       </div>
