@@ -230,7 +230,9 @@ already there is skipped, so importing the same file twice changes nothing.
 ## Page design
 
 The Peyk theme keeps the satellite in the transcript margin and fades it out
-when there is no room. While the message field has focus, the page follows
+when there is no room. There, while a reply is written, the button that opens
+its game sits in the transcript's bottom right corner, clear of the composer.
+While the message field has focus, the page follows
 the visible keyboard boundary on browsers that only resize the visual viewport.
 Layout-resizing browsers use the normal dynamic viewport height.
 

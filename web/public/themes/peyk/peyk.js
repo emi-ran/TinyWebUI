@@ -530,8 +530,11 @@ export function mount() {
     if (peek) {
       peek.hidden = !(hide && ctx.mode === 'busy');
       if (!peek.hidden) {
-        peek.style.left = home.x + 'px';
-        peek.style.top = home.y + 'px';
+        // The transcript's bottom right corner: the text field is only part of the
+        // composer's box, and a queue or task card may stand between the two.
+        const log = ctx.anchor('scroller');
+        peek.style.left = (log ? log.right - 36 : home.x) + 'px';
+        peek.style.top = (log ? log.bottom - 28 : home.y) + 'px';
       }
     }
 
