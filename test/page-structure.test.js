@@ -87,7 +87,9 @@ test('outside text becomes HTML only through the escaping renderers', () => {
   // injection in markdown.test.js; nothing else may produce HTML.
   for (const f of files) {
     assert.doesNotMatch(source[f], /\binnerHTML\b|outerHTML|insertAdjacentHTML/, `${f} writes HTML directly`);
-    for (const [, expr] of source[f].matchAll(/v-html="([^"]*)"/g)) {
+    assert.ok(!/'text\/html'|createContextualFragment/.test(source[f]) || f === 'web/src/chat/live_html.ts', `${f} parses HTML directly`);
+    assert.ok(!/live_html|v-live-html/.test(source[f]) || ['web/src/chat/Markdown.vue', 'web/src/chat/live_html.ts'].includes(f), `${f}: render through chat/Markdown.vue instead`);
+    for (const [, expr] of source[f].matchAll(/v-(?:live-)?html="([^"]*)"/g)) {
       const ok = (f === 'web/src/chat/Markdown.vue' && expr === 'html') || /^markSnippet\(/.test(expr);
       assert.ok(ok, `${f}: v-html="${expr}" -- render through chat/Markdown.vue instead`);
     }

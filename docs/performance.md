@@ -71,7 +71,7 @@ What changed:
 
 - **Compression.** The server compresses its own files (brotli at the strongest setting, or gzip; each made once and kept in memory) and JSON replies over 8 kB (at a fast setting, per request). It also stopped reading and hashing every file from disk on every request. And the year-long `immutable` cache meant for `assets/` now applies: a leading slash had kept every asset at `no-cache`.
 - **Split pages.** The settings sections, Files, MCP and the file viewer are their own chunks (`web/src/app/lazy.ts`), fetched on first open or once the browser is idle, and mounted only once opened.
-- **Markdown block by block.** `chat/Markdown.vue` renders one element per top-level block and reuses the HTML of the blocks already rendered (`renderBlocks` in `core/md.ts`). While an answer streams, a frame re-renders the block being written, and the DOM of the finished ones is left alone.
+- **Markdown block by block.** `chat/Markdown.vue` renders one element per top-level block and reuses the HTML of the blocks already rendered (`renderBlocks` in `core/md.ts`). While an answer streams, a frame re-renders the block being written, and the DOM of the finished ones is left alone. The block being written is edited in place (`chat/live_html.ts`) rather than replaced, so its sideways scroll and a text selection survive.
 - **Off-screen turns.** Finished turns and questions use `content-visibility: auto`, so a long chat's layout and paint scale with what is on screen.
 
 | | Before | After |

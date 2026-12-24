@@ -2,11 +2,12 @@
 /**
  * The one place model-written text becomes HTML. renderBlocks escapes
  * everything before it produces a tag (see core/md.ts and its tests), and a
- * test keeps v-html out of every other component.
+ * test keeps v-html and v-live-html out of every other component.
  *
  * One element per top-level block, each rendered once: while an answer
  * streams only its last block changes, so a frame re-renders that block and
- * Vue leaves the DOM of the finished ones alone. The wrappers take no box of
+ * Vue leaves the DOM of the finished ones alone. The changing block is edited
+ * in place (live_html.ts), so its scroll and selection survive. The wrappers take no box of
  * their own (display: contents), so the blocks lay out as one flow.
  */
 import { computed, ref, watch, watchEffect } from 'vue';
@@ -15,6 +16,7 @@ import { parseCitation } from '../../../shared/citation.ts';
 import { useViewer } from '../stores/viewer.ts';
 import { parseStudyBlocks, type StudyBlock as StudyPart } from '../core/study.ts';
 import StudyBlock from './StudyBlock.vue';
+import { vLiveHtml } from './live_html.ts';
 
 const props = defineProps<{ text: string, streaming?: boolean, identity?: string, sentResults?: string[], queuedResults?: string[], interactive?: boolean, sendResult?: (text: string) => Promise<boolean> }>();
 const cache = new Map<string, string>();
@@ -63,9 +65,9 @@ const parts = computed(() => {
 <template>
   <div ref="root" class="md" @click="openCitation">
     <template v-for="({ part, html }, i) in parts" :key="i">
-      <div v-if="part.type === 'markdown'" class="md-part" v-html="html" />
+      <div v-if="part.type === 'markdown'" class="md-part" v-live-html="html" />
       <StudyBlock v-else :block="part" :identity="identity ? `${identity}:${i}` : undefined" :sent-results="sentResults" :queued-results="queuedResults" :interactive="interactive" :send-result="sendResult">
-        <template #markup="{ html }"><div class="md-part" v-html="html" /></template>
+        <template #markup="{ html }"><div class="md-part" v-live-html="html" /></template>
         <template #card-body="{ html }"><span v-html="html" /></template>
       </StudyBlock>
     </template>
