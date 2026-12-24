@@ -104,10 +104,9 @@ export const useAttachments = defineStore('attachments', () => {
   // sibling failed. Already in the store, so the retry reuses them.
   let carried: { docs: Doc[], images: Img[] } = { docs: [], images: [] };
 
-  /** A chat switch: nothing staged or carried belongs to the next one. */
+  /** A chat switch: nothing staged or carried belongs to the next one. An edit's files stay with its edit. */
   function reset(docs: Doc[] = [], images: Img[] = []) {
     pending.value = [];
-    editing.value = [];
     setChatFiles(docs, images);
     carried = { docs: [], images: [] };
   }
@@ -123,6 +122,7 @@ export const useAttachments = defineStore('attachments', () => {
   const clearEdit = () => { editing.value = []; };
   /** Restore the original composer chips after an unsuccessful queue request. */
   function restorePending(entries: Staged[]) { pending.value = [...entries, ...pending.value]; }
+  function restoreEdit(entries: Staged[]) { editing.value = [...entries, ...editing.value]; }
   /** Restage already-normalized queue images without re-uploading their bytes. */
   function restoreImages(images: Img[]) {
     for (const image of images) {
@@ -211,8 +211,10 @@ export const useAttachments = defineStore('attachments', () => {
    * Images have no text for read_document to look up later, so they ride
    * straight into the message as base64 instead of going through the
    * documents endpoint first.
+   * `here`: whether the chat is still on screen when the uploads end; `keep`:
+   * whether files that failed still have a box to go back to.
    */
-  async function commit(chatId: string, onError: (text: string) => void, l: Lane = 'compose') {
+  async function commit(chatId: string, onError: (text: string) => void, l: Lane = 'compose', { here = () => true, keep = here }: { here?: () => boolean, keep?: () => boolean } = {}) {
     const staged = lane(l).value;
     lane(l).value = [];
     // Only the composer carries uploads over a failed send; an edit that
@@ -249,15 +251,18 @@ export const useAttachments = defineStore('attachments', () => {
       }
     }
     if (failed.length) {
-      if (compose) carried = { docs, images };
-      lane(l).value = failed;
+      if (keep()) {
+        if (compose) carried = { docs, images };
+        lane(l).value = [...(compose ? failed : staged), ...lane(l).value];
+      }
       return { docs: [] as Doc[], images: [] as Img[], failed };
     }
+    if (!here()) return { docs, images, failed };
     // A file the chat already had comes back as its existing document.
     chatDocuments.value.push(...docs.filter((d) => !chatDocuments.value.some((x) => x.id === d.id)));
     chatImages.value.push(...images.map((i) => ({ filename: i.filename, mime: i.mime, data: i.dataBase64 })));
     return { docs, images, failed };
   }
 
-  return { pending, editing, chatDocuments, chatImages, reset, setChatFiles, remove, clearEdit, restorePending, restoreImages, stage, replace, prepare, pastedFile, stageExisting, invalid, commit };
+  return { pending, editing, chatDocuments, chatImages, reset, setChatFiles, remove, clearEdit, restorePending, restoreEdit, restoreImages, stage, replace, prepare, pastedFile, stageExisting, invalid, commit };
 });

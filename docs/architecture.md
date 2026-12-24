@@ -222,6 +222,9 @@ already there is skipped, so importing the same file twice changes nothing.
 | The browser loses the stream | The page reopens the chat from the store and follows the turn again. A reader who had scrolled up stays where they were. |
 | An answer is stopped while it is being written | The part already written is stored as the answer, so a reload keeps it and the next turn's model sees it. A half-sent tool call is not kept. Queued messages go back into the composer. |
 | A message is refused or the network drops while sending | The text and its files go back into the composer. Unsent text is kept per chat in the browser (`web/src/core/drafts.ts`), except for temporary chats, and cleared on log out. |
+| Another chat is opened while a message's files are still uploading | The message still goes to its own chat. If it cannot, it returns to that chat's box with its files, and the chat now on screen says so. |
+| Saving an edited question or answer fails, or the chat is redrawn meanwhile | The edit is the chat store's, not the message's, so it stays open with its text until it is saved or cancelled. |
+| A Deep Research question or plan change is refused | The text goes back into the composer. |
 | A temporary chat is left open when its tab closes or the server restarts | A temporary chat (`chats.temporary`) is stored like any other so a run can survive a dropped stream, but it is left out of the list, search, `allFor` (backups, `search_chats`) and the chat index, and it cannot save memory. The page deletes it, files included, when its owner leaves it or the tab closes; the server deletes any still stored at startup (`purgeTemporary`). |
 
 ## Page design

@@ -24,9 +24,11 @@ const props = defineProps<{ item: UserItem }>();
 const chat = useChat();
 
 const editing = computed(() => chat.editing === props.item.id);
-const text = ref('');
-const keptDocs = ref(new Set<string>());
-const keptImages = ref(new Set<number>());
+// The edit itself is the store's, so a chat redrawn in the background does not lose it.
+const text = computed({ get: () => chat.questionEdit?.text ?? '', set: (value) => { if (chat.questionEdit) chat.questionEdit.text = value; } });
+const keptDocs = computed(() => chat.questionEdit?.docs ?? new Set<string>());
+const keptImages = computed(() => chat.questionEdit?.images ?? new Set<number>());
+const saving = computed(() => chat.applying === chat.chatId);
 const area = ref<InstanceType<typeof MessageInput>>();
 const bar = ref<InstanceType<typeof ComposerBar>>();
 const voice = ref<InstanceType<typeof VoiceRecorder>>();
@@ -55,12 +57,12 @@ function view(kind: 'doc' | 'image', i: number) {
 }
 
 function beginEdit() {
-  if (chat.busy) return;
-  text.value = written.value;
+  if (chat.busy || props.item.seq == null) return;
   dictated = null;
-  keptDocs.value = new Set(props.item.docs.map((d) => d.id));
-  keptImages.value = new Set(props.item.images.map((_, i) => i));
-  chat.beginEdit(props.item.id);
+  chat.beginEdit({
+    seq: props.item.seq, text: written.value,
+    docs: new Set(props.item.docs.map((d) => d.id)), images: new Set(props.item.images.map((_, i) => i))
+  });
   nextTick(() => { area.value?.focus(); });
 }
 const cancel = () => chat.beginEdit(null);
@@ -72,7 +74,8 @@ async function save() {
   const { docs, images, seq } = props.item;
   if ((!next && !keepsFiles.value) || seq == null) return;
   const voiceTranscript = isDictatedDraft(text.value, dictated);
-  const confirmed = await chat.askAction({
+  // The box stays, with the text, until the edit is saved; the store closes it then.
+  await chat.askAction({
     kind: 'edit-question', itemId: props.item.id, seq,
     payload: {
       seq,
@@ -83,7 +86,6 @@ async function save() {
       ...(voiceTranscript ? { voiceTranscript: true } : {})
     }
   });
-  if (confirmed) chat.beginEdit(null);
 }
 
 // The transcript goes after the edited text, then the normal resubmit runs. If the
@@ -133,7 +135,7 @@ function onKey(e: KeyboardEvent) {
         <img class="msg-image-thumb" :src="src(img)" :alt="img.filename || t('attached image')">
       </button>
     </div>
-    <form v-if="editing" class="composer composer-inline" :class="{ 'voice-live': voice?.active }" @submit.prevent="voice?.active ? voice.submit() : save()" @dragover.prevent @dragenter.prevent
+    <form v-if="editing" class="composer composer-inline" :class="{ 'voice-live': voice?.active }" :inert="saving" :aria-busy="saving" @submit.prevent="voice?.active ? voice.submit() : save()" @dragover.prevent @dragenter.prevent
           @drop.prevent="bar?.stageAll($event.dataTransfer?.files)">
       <div v-if="item.docs.length || item.images.length" class="edit-artifacts">
         <button v-for="d in item.docs" :key="d.id" type="button" class="attachment-chip removable" :class="{ removed: !keptDocs.has(d.id) }"
@@ -149,7 +151,7 @@ function onKey(e: KeyboardEvent) {
         <VoiceRecorder ref="voice" edit @transcript="onDictated" />
         <button type="button" class="edit-cancel" @click="cancel">{{ t('Cancel') }}</button>
         <button type="submit" class="primary composer-send" :aria-label="t('Resubmit')" :title="voice?.active ? t('Transcribe and resubmit') : t('Resubmit (Enter)')"
-                :disabled="(!voice?.active && !text.trim() && !keepsFiles) || voice?.state === 'starting' || voice?.state === 'transcribing'">
+                :disabled="chat.busy || saving || (!voice?.active && !text.trim() && !keepsFiles) || voice?.state === 'starting' || voice?.state === 'transcribing'">
           <Icon name="send" />
         </button>
       </ComposerBar>

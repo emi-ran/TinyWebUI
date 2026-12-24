@@ -30,6 +30,8 @@ export const useChats = defineStore('chats', () => {
 
   const query = ref('');
   const results = ref<SearchHit[] | null>(null);
+  /** The last search did not get through, which is not the same as finding nothing. */
+  const failed = ref(false);
   /** The query `results` answer; while it trails `query`, a search is on its way. */
   const answered = ref('');
   const pending = computed(() => Boolean(query.value.trim()) && answered.value !== query.value);
@@ -58,11 +60,13 @@ export const useChats = defineStore('chats', () => {
 
   async function run(q: string) {
     const seq = ++searchSeq;
-    if (!q.trim()) { results.value = null; answered.value = q; return; }
+    if (!q.trim()) { results.value = null; failed.value = false; answered.value = q; return; }
     let hits: SearchHit[] = [];
-    try { hits = (await api.get(`/api/search?q=${encodeURIComponent(q)}`)).results || []; } catch { /* the next keystroke retries */ }
+    let lost = false;
+    try { hits = (await api.get(`/api/search?q=${encodeURIComponent(q)}`)).results || []; } catch { lost = true; }
     if (seq !== searchSeq) return; // a newer query landed first
     results.value = hits;
+    failed.value = lost;
     answered.value = q;
   }
 
@@ -71,6 +75,7 @@ export const useChats = defineStore('chats', () => {
     searchSeq++; // a slow reply must not land after this
     query.value = '';
     results.value = null;
+    failed.value = false;
     answered.value = '';
   }
 
@@ -129,5 +134,5 @@ export const useChats = defineStore('chats', () => {
     await load();
   }
 
-  return { chats, folders, projects, selectedProjectId, prompts, expanded, saveFolder, query, results, pending, load, search, clearSearch, markRead, createFolder, setFolderChats, renameChat, pinChat, deleteFolder };
+  return { chats, folders, projects, selectedProjectId, prompts, expanded, saveFolder, query, results, failed, pending, load, search, clearSearch, markRead, createFolder, setFolderChats, renameChat, pinChat, deleteFolder };
 });

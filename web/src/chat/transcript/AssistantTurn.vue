@@ -6,8 +6,8 @@
  * settled answer can be copied, edited in place, forked from or deleted; each
  * change says what it will do first (HistoryDialog).
  */
-import { computed, nextTick, ref } from 'vue';
-import type { Turn, ToolStep } from '../../model/turn_model.ts';
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { questionSeqs, type Turn, type ToolStep } from '../../model/turn_model.ts';
 import ActivityDrawer from './ActivityDrawer.vue';
 import ApprovalPrompt from './ApprovalPrompt.vue';
 import QuestionCard from './QuestionCard.vue';
@@ -60,8 +60,15 @@ async function copy() {
 /* ---------- changing it: only once it is settled and stored ---------- */
 
 const stored = computed(() => props.turn.done && props.questionSeq != null);
-const editing = ref(false);
-const text = ref('');
+// The edit itself is the store's, so a chat redrawn in the background does not lose it. A question answered more than once is edited at its last answer.
+const editing = computed(() => {
+  const edit = chat.answerEdit;
+  if (!edit || !stored.value || edit.chatId !== chat.chatId || edit.seq !== props.questionSeq) return false;
+  const seqs = questionSeqs(chat.model);
+  return chat.model.items.findLast((item) => item.kind === 'turn' && seqs.get(item.id) === edit.seq)?.id === props.turn.id;
+});
+const text = computed({ get: () => chat.answerEdit?.text ?? '', set: (value) => { if (chat.answerEdit) chat.answerEdit.text = value; } });
+const saving = computed(() => chat.applying === chat.chatId);
 const area = ref<HTMLTextAreaElement>();
 
 /** Grow with the text (wrapped lines included, which counting \n misses); CSS caps it at 60vh, then it scrolls. */
@@ -72,22 +79,24 @@ function fit() {
   el.style.height = `${el.scrollHeight + 2}px`;
 }
 function beginEdit() {
-  if (chat.busy) return;
-  text.value = props.turn.answer;
-  editing.value = true;
+  if (chat.busy || props.questionSeq == null) return;
+  chat.beginAnswerEdit({ seq: props.questionSeq, text: props.turn.answer });
   nextTick(() => { fit(); area.value?.focus(); });
 }
+const cancel = () => chat.beginAnswerEdit(null);
+onMounted(() => { if (editing.value) fit(); });
 async function save() {
   const content = text.value;
   const seq = props.questionSeq;
   if (!content.trim() || seq == null) return;
-  if (content === props.turn.answer) { editing.value = false; return; }
-  if (await chat.askAction({ kind: 'edit-answer', itemId: props.turn.id, seq, content })) editing.value = false;
+  if (content === props.turn.answer) { cancel(); return; }
+  // The box stays, with the text, until the edit is saved; the store closes it then.
+  await chat.askAction({ kind: 'edit-answer', itemId: props.turn.id, seq, content });
 }
 function fork() { if (props.questionSeq != null) chat.askAction({ kind: 'fork', itemId: props.turn.id, seq: props.questionSeq, at: 'answer' }); }
 function remove() { if (props.questionSeq != null) chat.askAction({ kind: 'delete-answer', itemId: props.turn.id, seq: props.questionSeq }); }
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editing.value = false; }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
   // Answers are long and markdown: Enter is a new line here; Ctrl/Cmd+Enter saves.
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
 }
@@ -109,14 +118,14 @@ function onKey(e: KeyboardEvent) {
     <div v-if="turn.answer && !editing" class="msg assistant answer" :class="{ final: turn.done, streaming: !turn.done }">
       <Markdown :text="turn.answer" :streaming="!turn.done" :identity="quizIdentity" :sent-results="quizResults" :queued-results="queuedQuizResults" :interactive="session.can(FEATURE.CHAT)" :send-result="sendQuiz" />
     </div>
-    <form v-if="editing" class="composer composer-inline answer-edit" @submit.prevent="save">
+    <form v-if="editing" class="composer composer-inline answer-edit" :inert="saving" :aria-busy="saving" @submit.prevent="save">
       <textarea ref="area" v-model="text" class="composer-input" rows="3" :aria-label="t('Edit answer')" spellcheck="true"
                 @keydown="onKey" @input="fit" />
       <div class="composer-bar">
         <span class="edit-hint">{{ t('Markdown · Ctrl+Enter saves · Esc cancels') }}</span>
         <span class="grow" />
-        <button type="button" class="edit-cancel" @click="editing = false">{{ t('Cancel') }}</button>
-        <button type="submit" class="primary edit-save" :disabled="!text.trim()">{{ t('Save') }}</button>
+        <button type="button" class="edit-cancel" @click="cancel">{{ t('Cancel') }}</button>
+        <button type="submit" class="primary edit-save" :disabled="!text.trim() || chat.busy || saving">{{ t('Save') }}</button>
       </div>
     </form>
     <div v-for="(e, i) in turn.errors" :key="`e${i}`" class="err">{{ e }}</div>

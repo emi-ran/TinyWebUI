@@ -28,6 +28,8 @@ const offered = computed(() => canOfferMic(available.value, active.value, chat.e
 // The live input, for the waveform while the mic is open.
 const live = shallowRef<MediaStream | null>(null);
 const elapsed = computed(() => `${Math.floor(seconds.value / 60)}:${String(seconds.value % 60).padStart(2, '0')}`);
+// Where the recording was started: the chat, and the edit if one was open.
+let place: { model: typeof chat.model, chatId: string | null, edit: typeof chat.questionEdit } | null = null;
 let generation = 0;
 let stream: MediaStream | null = null;
 let recorder: MediaRecorder | null = null;
@@ -64,6 +66,7 @@ async function start() {
   if (active.value) return;
   const id = ++generation;
   error.value = '';
+  place = { model: chat.model, chatId: chat.chatId, edit: chat.questionEdit };
   state.value = 'starting';
   try {
     if (!window.isSecureContext) throw new Error(t('Microphone access requires HTTPS or localhost.'));
@@ -141,8 +144,16 @@ async function submit() {
   } finally { if (id === generation) { controller = null; submitting = false; } }
 }
 function onKey(event: KeyboardEvent) { if (event.key === 'Escape' && active.value) { event.preventDefault(); cancel(); } }
-// Switching chat or model, or opening / closing an edit, ends the recording: a transcript never lands elsewhere.
-watch(() => [chat.model, chat.loading, session.me.user?.id, chat.editing], () => { if (active.value) cancel(); }, { flush: 'sync' });
+// Switching chat, or opening / closing an edit, ends the recording: a transcript never lands elsewhere.
+// The same chat redrawn in place (a dropped connection, a run started elsewhere) does not.
+function moved() {
+  if (!place) return false;
+  if (chat.loading && chat.loading !== place.chatId) return true;
+  if (chat.questionEdit !== place.edit) return true;
+  return chat.model !== place.model && (!place.chatId || chat.chatId !== place.chatId);
+}
+watch(() => [chat.model, chat.loading, chat.questionEdit], () => { if (active.value && moved()) cancel(); }, { flush: 'sync' });
+watch(() => session.me.user?.id, () => { if (active.value) cancel(); }, { flush: 'sync' });
 onMounted(() => { window.addEventListener('keydown', onKey); window.addEventListener('pagehide', cancel); });
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); window.removeEventListener('pagehide', cancel); cancel(); });
 defineExpose({ active, state, submit });

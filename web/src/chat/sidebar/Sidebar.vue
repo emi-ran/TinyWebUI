@@ -423,7 +423,8 @@ function rowKey(e: KeyboardEvent, go: () => void) {
             <span>{{ chats.pending ? t('Searching…') : t('Search results') }}</span>
             <span v-if="chats.pending" class="side-spinner" aria-hidden="true" />
           </div>
-          <div v-if="!chats.pending && !chats.results?.length" class="empty">{{ t('No matches for “{query}”', { query: chats.query }) }}</div>
+          <div v-if="!chats.pending && chats.failed" class="empty">{{ t('Could not search. Check your connection.') }}</div>
+          <div v-else-if="!chats.pending && !chats.results?.length" class="empty">{{ t('No matches for “{query}”', { query: chats.query }) }}</div>
           <div v-for="(r, i) in chats.results" :key="`${r.chatId}:${i}`" class="chat-item search-hit" :class="{ stale: chats.pending }" tabindex="0" role="button"
                @click="openChat(r.chatId)" @keydown="rowKey($event, () => openChat(r.chatId))">
             <div class="t">

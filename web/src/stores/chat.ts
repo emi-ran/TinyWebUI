@@ -41,6 +41,10 @@ const join = (...texts: string[]) => texts.filter(Boolean).join('\n\n');
 
 type Held = { id: string, content: string };
 
+/** A question or an answer being edited in place, named by its stored seq: an item's id changes when the chat is redrawn. */
+export type QuestionEdit = { chatId: string, seq: number, text: string, docs: Set<string>, images: Set<number> };
+export type AnswerEdit = { chatId: string, seq: number, text: string };
+
 /**
  * A change to the history the person asked for, waiting on the dialog that
  * says what it will do. `itemId` is the transcript item it was asked on (the
@@ -94,35 +98,59 @@ export const useChat = defineStore('chat', () => {
 
   /* ---------- drafts, one per chat ---------- */
 
-  // An id this page made up, which the server has not taken yet: until it does, what is typed belongs to the new chat.
-  let unsent: string | null = null;
+  // Ids this page made up, which the server has not taken yet: until it does, what is typed belongs to the new chat.
+  const unsent = new Set<string>();
+  // Chats deleted here: nothing goes to them, or is kept for them.
+  const gone = new Set<string>();
+  // Files of a message that could not go out after its chat was left, by draft key, until that chat is opened again.
+  const parked = new Map<string, Staged[]>();
   const draftUser = () => useSession().me.user?.id ?? '';
-  const draftKey = (id: string | null) => (id && id !== unsent ? id : '');
+  const draftKey = (id: string | null) => (id && !unsent.has(id) ? id : '');
   // Sync, so a change is filed under the chat it was typed in even when the chat changes right after.
   watch(draft, (text) => { if (!temporary.value) saveDraft(draftUser(), draftKey(chatId.value), text); }, { flush: 'sync' });
   /** Fills the box with what was left in the chat now on screen. */
   function restoreDraft() { draft.value = temporary.value ? '' : loadDraft(draftUser(), draftKey(chatId.value)); }
-  const forgetDraft = (id: string) => saveDraft(draftUser(), id, '');
+  /** The chat was deleted: its unsent words go too. */
+  function forgetDraft(id: string) {
+    gone.add(id);
+    parked.delete(id);
+    saveDraft(draftUser(), id, '');
+  }
+  function restoreParked() {
+    const key = draftKey(chatId.value);
+    const files = parked.get(key);
+    if (!files || temporary.value) return;
+    parked.delete(key);
+    useAttachments().restorePending(files);
+  }
   /** The server has the chat: what was typed since the send moves from the new chat to it. */
   function settled(id: string) {
-    if (unsent !== id) return;
-    unsent = null;
+    if (!unsent.delete(id)) return;
     if (temporary.value || chatId.value !== id) return;
     saveDraft(draftUser(), '', '');
     saveDraft(draftUser(), id, draft.value);
   }
-  /** Text that did not go out returns to the box of the chat it was meant for, ahead of anything typed since. */
-  function giveBack(m: Model, text: string, voice: boolean) {
-    if (model.value === m || (m.chat.id && m.chat.id === chatId.value)) {
+  /** What did not go out returns to the box of the chat it was meant for, ahead of anything typed since. */
+  function giveBack(m: Model, text: string, voice: boolean, files: Staged[] = []) {
+    const key = draftKey(m.chat.id);
+    if (model.value !== m && m.chat.id && gone.has(m.chat.id)) return;
+    if (model.value === m || (!temporary.value && key === draftKey(chatId.value))) {
       draft.value = join(text, draft.value);
       if (voice) recoveredVoiceDraft = draft.value;
+      if (files.length) useAttachments().restorePending(files);
       return;
     }
-    const key = draftKey(m.chat.id);
     saveDraft(draftUser(), key, join(text, loadDraft(draftUser(), key)));
+    if (files.length) parked.set(key, [...files, ...(parked.get(key) || [])]);
   }
 
   const addError = (text: string) => modelError(model.value, text);
+  const titleOf = (m: Model) => (m.chat.title === 'New chat' ? t('New chat') : m.chat.title);
+  /** Why a message did not go out: in its chat, or, when that was left meanwhile, here with the chat's name. */
+  function sendError(m: Model, error: string) {
+    if (model.value === m || m.chat.id === chatId.value) addError(error);
+    else if (!gone.has(m.chat.id || '')) addError(t('“{title}”: your message was not sent and is back in that chat\'s box. {error}', { title: titleOf(m), error }));
+  }
 
   /* ---------- the address bar ---------- */
 
@@ -282,6 +310,7 @@ export const useChat = defineStore('chat', () => {
    * flight would keep writing into it; a delete refused as busy is tried once more once it has wound down.
    */
   function discardTemporary(id: string, keepalive = false) {
+    gone.add(id);
     // The page is going away mid-run: deleting its files is refused while the run lives, so only the chat goes.
     const files = useSession().can(FEATURE.ATTACHMENTS) && !(keepalive && busy.value) ? '?deleteFiles=true' : '';
     const url = `/api/chats/${encodeURIComponent(id)}${files}`;
@@ -312,8 +341,8 @@ export const useChat = defineStore('chat', () => {
     model.value = createModel();
     restoreDraft();
     draftFolder.value = folder;
-    editing.value = null;
     useAttachments().reset();
+    restoreParked();
     // Starting fresh is a clear signal that browsing is done; a lingering
     // search would still sit over the sidebar, and on a phone the drawer over
     // the composer.
@@ -371,6 +400,7 @@ export const useChat = defineStore('chat', () => {
     loadCtrl = null;
     loading.value = null;
     leaveView();
+    gone.delete(found.id);
     const switched = found.id !== chatId.value;
     const early = switched && boxWasEmpty ? draft.value : '';
     if (early && !temporary.value) saveDraft(draftUser(), leftKey, left);
@@ -387,8 +417,8 @@ export const useChat = defineStore('chat', () => {
     m.queue = found.queued || [];
     m.tasks = found.tasks || [];
     model.value = m;
+    checkEdits();
     if (switched) { restoreDraft(); draft.value = join(draft.value, early); }
-    editing.value = null;
     // No images endpoint: every image rides on the user message that attached it.
     const images = (found.messages || [])
       .filter((msg: StoredMessage) => msg.role === 'user' && msg.images?.length)
@@ -396,6 +426,7 @@ export const useChat = defineStore('chat', () => {
     if (resume) useAttachments().setChatFiles(found.documents || [], images);
     else {
       useAttachments().reset(found.documents || [], images);
+      restoreParked();
       useChats().clearSearch();
       useUi().closeDrawer();
     }
@@ -417,6 +448,7 @@ export const useChat = defineStore('chat', () => {
     m.queue = found.queued || [];
     m.tasks = found.tasks || [];
     model.value = m;
+    checkEdits();
   }
 
   /* ---------- sending ---------- */
@@ -504,8 +536,10 @@ export const useChat = defineStore('chat', () => {
     // follows land on the same not-yet-created chat.
     const chatWasStarted = Boolean(m.chat.id);
     const folder = chatWasStarted ? null : draftFolder.value;
-    if (!m.chat.id) { unsent = newId(); m.chat.id = unsent; }
+    if (!m.chat.id) { m.chat.id = newId(); unsent.add(m.chat.id); }
     const id = m.chat.id;
+    const asTemporary = temporary.value;
+    const here = () => chatId.value === id;
     // The question shows at once. A document is read on the server before it
     // can go with the message, which can take a while, so its chip says it is
     // still uploading until then, rather than nothing showing at all.
@@ -517,11 +551,13 @@ export const useChat = defineStore('chat', () => {
     const shown = m.items[m.items.length - 1];
     const takeBack = () => { const at = m.items.indexOf(shown); if (at >= 0) m.items.splice(at, 1); };
 
-    const { docs, images, failed } = directText === undefined ? await attachments.commit(id, addError) : { docs: [], images: directImages, failed: [] };
-    if (directImages.length) attachments.chatImages.push(...directImages.map((i) => ({ filename: i.filename, mime: i.mime, data: i.dataBase64 })));
+    const { docs, images, failed } = directText === undefined ? await attachments.commit(id, (error) => sendError(m, error), 'compose', { here }) : { docs: [], images: directImages, failed: [] };
+    // Deleted during the upload, which made the chat again: a temporary one must leave nothing behind.
+    if (gone.has(id)) { if (asTemporary) discardTemporary(id); return undefined; }
+    if (directImages.length && here()) attachments.chatImages.push(...directImages.map((i) => ({ filename: i.filename, mime: i.mime, data: i.dataBase64 })));
     if (failed.length || (!text && !docs.length && !images.length)) {
       takeBack();
-      if (failed.length) giveBack(m, text, voiceTranscript);
+      if (failed.length) giveBack(m, text, voiceTranscript, here() ? [] : staged);
       if (viewCtrl === ctrl) { viewCtrl = null; busy.value = false; }
       return undefined;
     }
@@ -529,14 +565,16 @@ export const useChat = defineStore('chat', () => {
 
     let outcome: Outcome | undefined;
     let accepted = false;
+    // Leaving the chat stops the reading, never the sending: a message on its way still goes.
+    const post = new AbortController();
     try {
       // Only the new turn goes up. The server replays the rest from its own
       // copy, so a page-sized tool result crosses the wire once, not every turn.
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chatId: id, message, documentIds: docs.map((d) => d.id), images, thinking: useSession().thinkingPick, ...(folder ? { folder } : {}), ...(temporary.value && !chatWasStarted ? { temporary: true } : {}), ...(voiceTranscript ? { voiceTranscript: true } : {}) }),
-        signal: ctrl.signal
+        body: JSON.stringify({ chatId: id, message, documentIds: docs.map((d) => d.id), images, thinking: useSession().thinkingPick, ...(folder ? { folder } : {}), ...(asTemporary && !chatWasStarted ? { temporary: true } : {}), ...(voiceTranscript ? { voiceTranscript: true } : {}) }),
+        signal: post.signal
       });
       if (!res.ok) {
         const out = await res.json().catch(() => ({}));
@@ -546,6 +584,15 @@ export const useChat = defineStore('chat', () => {
       settled(id);
       void saveChatOriginals(id, staged, addError);
       void startChatPdfs(docs);
+      if (ctrl.signal.aborted) {
+        post.abort();
+        void useChats().load();
+        if (gone.has(id)) { if (asTemporary) discardTemporary(id); }
+        // Back in the chat already, on a view from before the message went.
+        else if (here() && !busy.value && !loading.value) void openChat(id, { url: false, resume: true });
+        return true;
+      }
+      ctrl.signal.addEventListener('abort', () => post.abort());
       outcome = await consume(res, m);
       if (!outcome.lost) recoveries = 0;
       useChats().load();
@@ -554,12 +601,10 @@ export const useChat = defineStore('chat', () => {
         // Nothing was sent: the question goes back where it was written, with its files, ready to try again.
         if (!accepted) {
           takeBack();
-          if (directText === undefined) {
-            giveBack(m, text, voiceTranscript);
-            if (model.value === m) attachments.restorePending(staged);
-          }
+          if (directText === undefined) giveBack(m, text, voiceTranscript, staged);
         }
-        modelError(m, err.message);
+        if (directText === undefined) sendError(m, err.message);
+        else modelError(m, err.message);
       }
     } finally {
       if (viewCtrl === ctrl) {
@@ -603,8 +648,9 @@ export const useChat = defineStore('chat', () => {
         // Cleared before the upload, so what is typed during it stays in the box.
         draft.value = '';
         recoveredVoiceDraft = null;
-        const committed = await attachments.commit(id, addError);
-        if (committed.failed.length) { giveBack(m, text, voiceTranscript); return; }
+        const here = () => chatId.value === id;
+        const committed = await attachments.commit(id, (error) => sendError(m, error), 'compose', { here });
+        if (committed.failed.length) { giveBack(m, text, voiceTranscript, here() ? [] : staged); return; }
         docs = committed.docs;
         images = committed.images;
       } finally { if (preparingFor.value === m) preparingFor.value = null; }
@@ -616,9 +662,8 @@ export const useChat = defineStore('chat', () => {
     const message = text || (docs.length ? DOCUMENT_ONLY : IMAGE_ONLY);
     const queued = await enqueue(kind, message, voiceTranscript, docs, images, m);
     if (queued === 'ok') { void saveChatOriginals(id, staged, addError); void startChatPdfs(docs); return; }
-    giveBack(m, text, voiceTranscript);
-    if (chatId.value !== id) return;
-    attachments.restorePending(staged);
+    giveBack(m, text, voiceTranscript, staged);
+    if (chatId.value !== id) { if (queued === 'ended') sendError(m, t('The answer had already ended.')); return; }
     if (queued === 'ended') { busy.value = false; await send(voiceTranscript); }
   }
 
@@ -639,7 +684,7 @@ export const useChat = defineStore('chat', () => {
       m.queue = out.items;
     } catch (err) {
       if (err.status === 409) return 'ended';
-      modelError(m, err.message);
+      sendError(m, err.message);
       return 'error';
     }
     return 'ok';
@@ -723,30 +768,58 @@ export const useChat = defineStore('chat', () => {
    * Everything after it is gone; reopening the chat redraws what is left and
    * rejoins the run now producing the rest, as a reload mid-turn would.
    */
-  async function rewind(payload: Record<string, unknown>) {
-    const id = chatId.value;
-    if (busy.value || !id) return;
-    try { await api.post(`/api/chats/${id}/edit`, { ...payload, thinking: useSession().thinkingPick }); } catch (err) { addError(err.message); return; }
+  async function rewind(id: string, seq: number, payload: Record<string, unknown>) {
+    await api.post(`/api/chats/${encodeURIComponent(id)}/edit`, { ...payload, thinking: useSession().thinkingPick });
+    dropEdits(id, seq);
+    if (!onScreen(id)) { void useChats().load(); return; }
     await openChat(id, { url: false });
     landTick.value++;
   }
+  /** The chat is the one shown, and no other is being opened over it. */
+  const onScreen = (id: string) => chatId.value === id && (!loading.value || loading.value === id);
 
   /* ---------- changing the history: asked, confirmed, then done ---------- */
 
-  /** The question being edited in place (its item id): one at a time, as they share one staging lane. */
-  const editing = ref<string | null>(null);
-  function beginEdit(itemId: string | null) {
-    editing.value = itemId;
+  /**
+   * The question being edited in place: one at a time, as they share one staging lane. Kept here rather than
+   * in the message, so a chat redrawn in the background, or left and opened again, still has it.
+   */
+  const questionEdit = ref<QuestionEdit | null>(null);
+  const answerEdit = ref<AnswerEdit | null>(null);
+  /** The item id of the question being edited in the chat on screen. */
+  const editing = computed(() => {
+    const e = questionEdit.value;
+    if (!e || e.chatId !== chatId.value) return null;
+    return model.value.items.find((it) => it.kind === 'user' && it.seq === e.seq)?.id ?? null;
+  });
+  function beginEdit(edit: Omit<QuestionEdit, 'chatId'> | null) {
+    questionEdit.value = edit && chatId.value ? { ...edit, chatId: chatId.value } : null;
     useAttachments().clearEdit();
+  }
+  function beginAnswerEdit(edit: Omit<AnswerEdit, 'chatId'> | null) {
+    answerEdit.value = edit && chatId.value ? { ...edit, chatId: chatId.value } : null;
+  }
+  /** Ends the edits of what a change to the history replaced or removed: a later question can be given the same seq. */
+  function dropEdits(id: string, from: number) {
+    if (questionEdit.value?.chatId === id && questionEdit.value.seq >= from) beginEdit(null);
+    if (answerEdit.value?.chatId === id && answerEdit.value.seq >= from) beginAnswerEdit(null);
+  }
+  /** After a redraw: an edit whose question is no longer in the chat ends. */
+  function checkEdits() {
+    const here = (e: { chatId: string, seq: number }) => e.chatId !== chatId.value || model.value.items.some((it) => 'seq' in it && it.seq === e.seq);
+    if (questionEdit.value && !here(questionEdit.value)) beginEdit(null);
+    if (answerEdit.value && !here(answerEdit.value)) beginAnswerEdit(null);
   }
 
   /** The change the confirmation dialog is showing, if any. */
   const action = ref<HistoryAction | null>(null);
-  let settle: ((confirmed: boolean) => void) | null = null;
+  let settle: ((done: boolean) => void) | null = null;
+  /** The chat a confirmed change is being saved in. */
+  const applying = ref<string | null>(null);
 
-  /** Shows the dialog for a change; true once the person confirmed it (and it is under way), false if they backed out. */
+  /** Shows the dialog for a change; true once it is saved, false if the person backed out or it failed. */
   function askAction(a: HistoryAction): Promise<boolean> {
-    if (busy.value || !chatId.value) return Promise.resolve(false);
+    if (busy.value || !chatId.value || applying.value === chatId.value) return Promise.resolve(false);
     settle?.(false);
     action.value = a;
     return new Promise((resolve) => { settle = resolve; });
@@ -761,40 +834,67 @@ export const useChat = defineStore('chat', () => {
   async function confirmAction({ withFiles = false } = {}) {
     const a = action.value;
     const id = chatId.value;
+    const done = settle;
     action.value = null;
-    settle?.(true);
     settle = null;
-    if (!a || !id || busy.value) return;
+    if (!a || !id || busy.value) { done?.(false); return; }
+    const title = titleOf(model.value);
+    const report = (error: string) => {
+      if (chatId.value === id) addError(error);
+      else if (!gone.has(id)) addError(t('“{title}”: the change was not saved. {error}', { title, error }));
+    };
+    applying.value = id;
+    let ok = false;
+    try { ok = await applyAction(a, id, withFiles, report); } catch (err) { report(err.message); } finally {
+      if (applying.value === id) applying.value = null;
+      done?.(ok);
+    }
+  }
+
+  /** Makes a confirmed change in chat `id`, which may no longer be the one on screen by the time it is saved. */
+  async function applyAction(a: HistoryAction, id: string, withFiles: boolean, report: (error: string) => void): Promise<boolean> {
     const base = `/api/chats/${encodeURIComponent(id)}/questions/${a.seq}`;
-    try {
-      if (a.kind === 'edit-question') {
-        // Files added while editing are uploaded only now, the edit being certain.
-        const attachments = useAttachments();
-        const staged = [...attachments.editing];
-        const added = await attachments.commit(id, addError, 'edit');
-        if (added.failed.length) return;
-        const payload = a.payload as { documentIds?: string[], images?: unknown[] };
-        await rewind({
+    if (a.kind === 'edit-question') {
+      // Files added while editing are uploaded only now, the edit being certain.
+      const attachments = useAttachments();
+      const edit = questionEdit.value;
+      const keep = () => questionEdit.value === edit;
+      const asTemporary = temporary.value;
+      const staged = [...attachments.editing];
+      const added = await attachments.commit(id, report, 'edit', { here: () => chatId.value === id, keep });
+      if (gone.has(id)) { if (asTemporary) discardTemporary(id); return false; }
+      if (added.failed.length) return false;
+      const payload = a.payload as { documentIds?: string[], images?: unknown[] };
+      try {
+        await rewind(id, a.seq, {
           ...a.payload,
           documentIds: [...(payload.documentIds || []), ...added.docs.map((d) => d.id)],
           images: [...(payload.images || []), ...added.images.map((i) => ({ mime: i.mime, data: i.dataBase64 }))]
         });
-        void saveChatOriginals(id, staged, addError);
-        return;
+      } catch (err) {
+        if (keep()) attachments.restoreEdit(staged);
+        throw err;
       }
-      if (a.kind === 'retry') { await rewind(a.payload); return; }
-      if (a.kind === 'fork') {
-        const out = await api.post(`${base}/fork`, { at: a.at, withFiles });
-        await useChats().load();
-        await openChat(out.chat.id);
-        return;
-      }
-      if (a.kind === 'delete-question') await api.del(base);
-      else if (a.kind === 'delete-answer') await api.del(`${base}/answer`);
-      else await api.patch(`${base}/answer`, { content: a.content });
-    } catch (err) { addError(err.message); return; }
-    await openChat(id, { url: false, resume: true });
-    useChats().load();
+      void saveChatOriginals(id, staged, addError);
+      return true;
+    }
+    if (a.kind === 'retry') { await rewind(id, a.seq, a.payload); return true; }
+    if (a.kind === 'fork') {
+      const out = await api.post(`${base}/fork`, { at: a.at, withFiles });
+      await useChats().load();
+      await openChat(out.chat.id);
+      return true;
+    }
+    if (a.kind === 'edit-answer') {
+      await api.patch(`${base}/answer`, { content: a.content });
+      if (answerEdit.value?.chatId === id && answerEdit.value.seq === a.seq) beginAnswerEdit(null);
+    } else {
+      await api.del(a.kind === 'delete-question' ? base : `${base}/answer`);
+      dropEdits(id, a.seq);
+    }
+    if (onScreen(id)) await openChat(id, { url: false, resume: true });
+    void useChats().load();
+    return true;
   }
 
   /* ---------- wiring ---------- */
@@ -840,7 +940,7 @@ export const useChat = defineStore('chat', () => {
     // A closed tab ends a temporary chat; a page kept for the back button (persisted) is still alive.
     addEventListener('pagehide', (e) => { if (!e.persisted && temporary.value && chatId.value) discardTemporary(chatId.value, true); });
     // The next person on this browser must not find this one's unsent words.
-    addEventListener('tinywebui:logout', () => clearDrafts(draftUser()));
+    addEventListener('tinywebui:logout', () => { clearDrafts(draftUser()); parked.clear(); beginEdit(null); beginAnswerEdit(null); });
     addEventListener('popstate', () => {
       const id = new URLSearchParams(location.search).get('chat');
       if (id && id !== chatId.value) openChat(id, { url: false });
@@ -858,7 +958,7 @@ export const useChat = defineStore('chat', () => {
   return {
     model, busy, preparing, loading, draft, draftFolder, temporary, focusTick, landTick, chatId, empty, heldHere,
     addError, forgetDraft, giveBack, newChat, setTemporary, discardTemporary, refresh, openChat, send, delegate, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
-    approve, answer, rewind, init, start,
-    action, askAction, cancelAction, confirmAction, editing, beginEdit
+    approve, answer, init, start,
+    action, askAction, cancelAction, confirmAction, applying, editing, questionEdit, beginEdit, answerEdit, beginAnswerEdit
   };
 });

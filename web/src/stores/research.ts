@@ -279,20 +279,27 @@ export const useResearch = defineStore('research', () => {
     mode.value = next;
   }
 
+  /** Whether the chat a request was made in is no longer on screen; the same chat redrawn in place still is. */
+  const left = (from: typeof chat.model) => chat.model !== from && (!from.chat.id || chat.chatId !== from.chat.id);
+
   async function submitQuestion(rawQuestion: string) {
     const question = rawQuestion.trim();
     if (!question || submitting.value) return;
     clearErrors();
     triage.value = null;
     submitting.value = true;
+    const from = chat.model;
     try {
       const result = await api.post<ResearchTriage>('/api/research/triage', { question });
+      // Gone to another chat meanwhile: the question waits in the box of the one it was typed in.
+      if (left(from)) { chat.giveBack(from, question, false); return; }
       if (result.simple) {
         triage.value = { question, mode: mode.value };
         return;
       }
       await createRun(question, mode.value);
     } catch (err) {
+      chat.giveBack(from, question, false);
       if (isPlanRevisionLimitError(err)) {
         editingRunId.value = null;
         error.value = 'This research plan has reached its revision limit. Start with the current plan or create a new research.';
@@ -318,9 +325,11 @@ export const useResearch = defineStore('research', () => {
     if (!pending || submitting.value) return;
     triage.value = null;
     submitting.value = true;
+    const from = chat.model;
     try {
       await createRun(pending.question, pending.mode);
     } catch (err) {
+      chat.giveBack(from, pending.question, false);
       if (isPlanRevisionLimitError(err)) {
         editingRunId.value = null;
         error.value = 'This research plan has reached its revision limit. Start with the current plan or create a new research.';
@@ -340,11 +349,14 @@ export const useResearch = defineStore('research', () => {
     clearErrors();
     leaveFollowUp(false);
     const effectiveMode: ResearchMode = runMode === 'deep' && !allowDeep.value ? 'standard' : runMode;
+    const from = chat.model;
     const { run, chat: createdChat } = await api.post<ResearchReply>('/api/research', {
       ...(chat.chatId ? { chatId: chat.chatId } : { chatId: '' }),
       question,
       mode: effectiveMode
     });
+    // Gone to another chat meanwhile: the research runs in its own, listed in the sidebar.
+    if (left(from)) { void chats.load(); return; }
     // If this started on a fresh chat and the server created one, adopt it like a normal new chat.
     const newChatId = createdChat?.id || (!chat.chatId ? run.chatId : '');
     if (newChatId && newChatId !== chat.chatId) {
@@ -389,6 +401,7 @@ export const useResearch = defineStore('research', () => {
     if (!run || !latestPlan) return;
     clearErrors();
     submitting.value = true;
+    const from = chat.model;
     setRunBusy(runId, true);
     try {
       const { run: updated } = await api.patch<ResearchReply>(`/api/research/${enc(runId)}/plan`, {
@@ -398,6 +411,7 @@ export const useResearch = defineStore('research', () => {
       editingRunId.value = null;
       upsertRun(updated);
     } catch (err) {
+      chat.giveBack(from, instruction, false);
       if (isPlanRevisionLimitError(err)) {
         editingRunId.value = null;
         error.value = 'This research plan has reached its revision limit. Start with the current plan or create a new research.';
@@ -543,6 +557,7 @@ export const useResearch = defineStore('research', () => {
     if (!question || !runId || submitting.value) return;
     clearErrors();
     submitting.value = true;
+    const from = chat.model;
     setRunBusy(runId, true);
     try {
       const { run: updated } = await api.post<ResearchReply>(`/api/research/${enc(runId)}/follow-up`, { question });
@@ -550,6 +565,7 @@ export const useResearch = defineStore('research', () => {
       upsertRun(updated);
       openPanel(updated.id, 'progress');
     } catch (err) {
+      chat.giveBack(from, question, false);
       if (isPlanRevisionLimitError(err)) {
         editingRunId.value = null;
         error.value = 'This research plan has reached its revision limit. Start with the current plan or create a new research.';
