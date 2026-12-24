@@ -4,13 +4,15 @@
  * this tab -- so the page only ever follows one: by sending, or by rejoining
  * a run already in flight from the top of its event buffer.
  */
-import { DOCUMENT_ONLY, IMAGE_ONLY } from '../../../shared/attachment_only.ts';
+import { DOCUMENT_ONLY, IMAGE_ONLY, isAttachmentOnly } from '../../../shared/attachment_only.ts';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
 import { api, type ApiError } from '../core/api.ts';
 import { t } from '../i18n/i18n.ts';
 import { events } from '../core/sse.ts';
 import { newId } from '../core/id.ts';
+import { clearDrafts, loadDraft, saveDraft } from '../core/drafts.ts';
+import { occupied } from '../core/reading.ts';
 import {
   createModel, applyEvent, replay, finishTurn, beginTurn, addUser, UPLOADING, addError as modelError, adoptSeqs,
   type Model, type StreamEvent, type StoredMessage, type Doc, type Img, type QueueItem
@@ -19,8 +21,8 @@ import { EVENT } from '../../../shared/events.ts';
 import { isDictatedDraft } from '../model/dictation.ts';
 import { useSession } from './session.ts';
 import { useChats } from './chats.ts';
-import { useAttachments, stagedName, saveChatOriginals } from './attachments.ts';
-import { useUi } from './ui.ts';
+import { useAttachments, stagedName, saveChatOriginals, type Staged } from './attachments.ts';
+import { useUi, type BusySend } from './ui.ts';
 import { useFileProcessing } from './file_processing.ts';
 import type { FileLimitsReply } from '../../../shared/api.ts';
 import { wrapVoiceRequest } from '../../../shared/voice_request.ts';
@@ -34,6 +36,8 @@ const unless409 = (err: ApiError) => { if (err.status !== 409) throw err; };
 type Outcome = { next: boolean, lost: boolean };
 // Every finished turn ends its stream with one of these.
 const ENDS_TURN = new Set<string>([EVENT.DONE, EVENT.ERROR]);
+
+const join = (...texts: string[]) => texts.filter(Boolean).join('\n\n');
 
 type Held = { id: string, content: string };
 
@@ -70,6 +74,10 @@ export const useChat = defineStore('chat', () => {
   const temporary = ref(false);
   /** Bumped to ask the composer for focus (after a turn, after New). */
   const focusTick = ref(0);
+  /** After a turn, unless the person is selecting text or typing somewhere else: taking the focus would undo it. */
+  const offerFocus = () => { if (!occupied()) focusTick.value++; };
+  /** Bumped when the transcript should show its newest message even though the chat stays the same (a question asked again). */
+  const landTick = ref(0);
   // Follow-ups held in the browser per chat until their send is clicked. They
   // survive switching chats, not a reload.
   const held = reactive(new Map<string, Held[]>());
@@ -83,6 +91,36 @@ export const useChat = defineStore('chat', () => {
   const chatId = computed(() => model.value.chat.id);
   const empty = computed(() => model.value.items.length === 0 && !loading.value);
   const heldHere = computed(() => (chatId.value && held.get(chatId.value)) || []);
+
+  /* ---------- drafts, one per chat ---------- */
+
+  // An id this page made up, which the server has not taken yet: until it does, what is typed belongs to the new chat.
+  let unsent: string | null = null;
+  const draftUser = () => useSession().me.user?.id ?? '';
+  const draftKey = (id: string | null) => (id && id !== unsent ? id : '');
+  // Sync, so a change is filed under the chat it was typed in even when the chat changes right after.
+  watch(draft, (text) => { if (!temporary.value) saveDraft(draftUser(), draftKey(chatId.value), text); }, { flush: 'sync' });
+  /** Fills the box with what was left in the chat now on screen. */
+  function restoreDraft() { draft.value = temporary.value ? '' : loadDraft(draftUser(), draftKey(chatId.value)); }
+  const forgetDraft = (id: string) => saveDraft(draftUser(), id, '');
+  /** The server has the chat: what was typed since the send moves from the new chat to it. */
+  function settled(id: string) {
+    if (unsent !== id) return;
+    unsent = null;
+    if (temporary.value || chatId.value !== id) return;
+    saveDraft(draftUser(), '', '');
+    saveDraft(draftUser(), id, draft.value);
+  }
+  /** Text that did not go out returns to the box of the chat it was meant for, ahead of anything typed since. */
+  function giveBack(m: Model, text: string, voice: boolean) {
+    if (model.value === m || (m.chat.id && m.chat.id === chatId.value)) {
+      draft.value = join(text, draft.value);
+      if (voice) recoveredVoiceDraft = draft.value;
+      return;
+    }
+    const key = draftKey(m.chat.id);
+    saveDraft(draftUser(), key, join(text, loadDraft(draftUser(), key)));
+  }
 
   const addError = (text: string) => modelError(model.value, text);
 
@@ -231,7 +269,7 @@ export const useChat = defineStore('chat', () => {
     if (viewCtrl === ctrl) {
       viewCtrl = null;
       busy.value = false;
-      focusTick.value++;
+      offerFocus();
       useChats().load();
       await afterRun(outcome, id);
     }
@@ -261,6 +299,8 @@ export const useChat = defineStore('chat', () => {
   function setTemporary(on: boolean) {
     if (chatId.value || !empty.value) return;
     temporary.value = on;
+    // A temporary chat leaves nothing behind, its draft included.
+    saveDraft(draftUser(), '', on ? '' : draft.value);
     focusTick.value++;
   }
 
@@ -270,6 +310,7 @@ export const useChat = defineStore('chat', () => {
     dropTemporary();
     temporary.value = asTemporary;
     model.value = createModel();
+    restoreDraft();
     draftFolder.value = folder;
     editing.value = null;
     useAttachments().reset();
@@ -305,6 +346,10 @@ export const useChat = defineStore('chat', () => {
     const ctrl = new AbortController();
     loadCtrl = ctrl;
     loading.value = id;
+    // Typing can start before the chat has loaded (right after a reload): those words are meant for it.
+    const boxWasEmpty = !draft.value;
+    const leftKey = draftKey(chatId.value);
+    const left = loadDraft(draftUser(), leftKey);
     let found;
     try {
       found = await api.get(`/api/chats/${encodeURIComponent(id)}`, { signal: ctrl.signal });
@@ -313,6 +358,7 @@ export const useChat = defineStore('chat', () => {
         loadCtrl = null;
         loading.value = null;
         if (err.name !== 'AbortError') {
+          if (!chatId.value && !draft.value) restoreDraft();
           addError(t('Could not open chat ({error})', { error: err.message }));
           // A chat named in the address that no longer exists (or is not
           // yours) should not stay named there.
@@ -325,7 +371,10 @@ export const useChat = defineStore('chat', () => {
     loadCtrl = null;
     loading.value = null;
     leaveView();
-    if (found.id !== chatId.value) dropTemporary();
+    const switched = found.id !== chatId.value;
+    const early = switched && boxWasEmpty ? draft.value : '';
+    if (early && !temporary.value) saveDraft(draftUser(), leftKey, left);
+    if (switched) dropTemporary();
     temporary.value = Boolean(found.temporary);
     draftFolder.value = null;
     // Built outside reactivity, then swapped in whole: replaying a long chat
@@ -338,6 +387,7 @@ export const useChat = defineStore('chat', () => {
     m.queue = found.queued || [];
     m.tasks = found.tasks || [];
     model.value = m;
+    if (switched) { restoreDraft(); draft.value = join(draft.value, early); }
     editing.value = null;
     // No images endpoint: every image rides on the user message that attached it.
     const images = (found.messages || [])
@@ -411,7 +461,7 @@ export const useChat = defineStore('chat', () => {
       return result === 'ok';
     }
     if (busy.value) {
-      if (draft.value.trim()) { await queueInput('steer', voiceTranscript); return undefined; }
+      if (draft.value.trim() || useAttachments().pending.length) { await queueInput(useUi().busySend, voiceTranscript); return undefined; }
       await stop();
       return undefined;
     }
@@ -454,7 +504,7 @@ export const useChat = defineStore('chat', () => {
     // follows land on the same not-yet-created chat.
     const chatWasStarted = Boolean(m.chat.id);
     const folder = chatWasStarted ? null : draftFolder.value;
-    if (!m.chat.id) m.chat.id = newId();
+    if (!m.chat.id) { unsent = newId(); m.chat.id = unsent; }
     const id = m.chat.id;
     // The question shows at once. A document is read on the server before it
     // can go with the message, which can take a while, so its chip says it is
@@ -471,7 +521,7 @@ export const useChat = defineStore('chat', () => {
     if (directImages.length) attachments.chatImages.push(...directImages.map((i) => ({ filename: i.filename, mime: i.mime, data: i.dataBase64 })));
     if (failed.length || (!text && !docs.length && !images.length)) {
       takeBack();
-      if (failed.length) { draft.value = text; if (voiceTranscript) recoveredVoiceDraft = text; }
+      if (failed.length) giveBack(m, text, voiceTranscript);
       if (viewCtrl === ctrl) { viewCtrl = null; busy.value = false; }
       return undefined;
     }
@@ -493,6 +543,7 @@ export const useChat = defineStore('chat', () => {
         throw new Error(out.error ? t(String(out.error)) : t('status {status}', { status: res.status }));
       }
       accepted = true;
+      settled(id);
       void saveChatOriginals(id, staged, addError);
       void startChatPdfs(docs);
       outcome = await consume(res, m);
@@ -500,20 +551,21 @@ export const useChat = defineStore('chat', () => {
       useChats().load();
     } catch (err) {
       if (err.name !== 'AbortError') {
-        modelError(m, err.message);
-        if (directText !== undefined && !accepted) takeBack();
-        if (voiceTranscript && model.value === m) {
-          draft.value = [text, draft.value].filter(Boolean).join('\n\n');
-          recoveredVoiceDraft = draft.value;
-          attachments.restorePending(staged);
+        // Nothing was sent: the question goes back where it was written, with its files, ready to try again.
+        if (!accepted) {
           takeBack();
+          if (directText === undefined) {
+            giveBack(m, text, voiceTranscript);
+            if (model.value === m) attachments.restorePending(staged);
+          }
         }
+        modelError(m, err.message);
       }
     } finally {
       if (viewCtrl === ctrl) {
         viewCtrl = null;
         busy.value = false;
-        focusTick.value++;
+        offerFocus();
         afterRun(outcome, id);
       }
     }
@@ -528,37 +580,46 @@ export const useChat = defineStore('chat', () => {
 
   /* ---------- queued and held input ---------- */
 
-  /** Sends what is typed into the running turn instead of starting a new one. */
-  async function queueInput(kind: 'steer' | 'followup', voiceTranscript = false) {
+  /** Sends what is typed and staged into the running turn instead of starting a new one. */
+  async function queueInput(kind: BusySend, voiceTranscript = false) {
     if (voiceTranscript) recoveredVoiceDraft = draft.value;
-    const text = draft.value.trim();
     const m = model.value;
     const id = chatId.value;
-    if (!text || !id) return;
     const attachments = useAttachments();
+    if (!id || preparing.value) return;
     let docs: Doc[] = [];
     let images: Img[] = [];
-    const staged = voiceTranscript ? [...attachments.pending] : [];
-    if (voiceTranscript && attachments.pending.length) {
-      const invalid = await attachments.invalid();
-      if (model.value !== m) return;
-      if (invalid.length) { addError(t('remove {names} before sending', { names: invalid.map((a) => `"${stagedName(a)}"`).join(', ') })); return; }
-      const committed = await attachments.commit(id, addError);
-      if (model.value !== m || committed.failed.length) return;
-      docs = committed.docs;
-      images = committed.images;
+    let staged: Staged[] = [];
+    let text = draft.value.trim();
+    if (attachments.pending.length) {
+      preparingFor.value = m;
+      try {
+        const invalid = await attachments.invalid();
+        // Gone to another chat meanwhile: the text waits in this one's draft.
+        if (chatId.value !== id) return;
+        if (invalid.length) { addError(t('remove {names} before sending', { names: invalid.map((a) => `"${stagedName(a)}"`).join(', ') })); return; }
+        text = draft.value.trim();
+        staged = [...attachments.pending];
+        // Cleared before the upload, so what is typed during it stays in the box.
+        draft.value = '';
+        recoveredVoiceDraft = null;
+        const committed = await attachments.commit(id, addError);
+        if (committed.failed.length) { giveBack(m, text, voiceTranscript); return; }
+        docs = committed.docs;
+        images = committed.images;
+      } finally { if (preparingFor.value === m) preparingFor.value = null; }
+    } else {
+      draft.value = '';
+      recoveredVoiceDraft = null;
     }
-    draft.value = '';
-    recoveredVoiceDraft = null;
-    const queued = await enqueue(kind, text, voiceTranscript, docs, images);
-    if (queued === 'ok') { void saveChatOriginals(id, staged, addError); void startChatPdfs(docs); }
-    if (queued !== 'ok') {
-      if (model.value !== m) return;
-      attachments.restorePending(staged);
-      draft.value = [text, draft.value].filter(Boolean).join('\n\n');
-      if (voiceTranscript) recoveredVoiceDraft = draft.value;
-      if (queued === 'ended') { busy.value = false; await send(voiceTranscript); }
-    }
+    if (!text && !docs.length && !images.length) return;
+    const message = text || (docs.length ? DOCUMENT_ONLY : IMAGE_ONLY);
+    const queued = await enqueue(kind, message, voiceTranscript, docs, images, m);
+    if (queued === 'ok') { void saveChatOriginals(id, staged, addError); void startChatPdfs(docs); return; }
+    giveBack(m, text, voiceTranscript);
+    if (chatId.value !== id) return;
+    attachments.restorePending(staged);
+    if (queued === 'ended') { busy.value = false; await send(voiceTranscript); }
   }
 
   /**
@@ -567,15 +628,14 @@ export const useChat = defineStore('chat', () => {
    * and lines sent quickly in parallel can arrive in any order.
    */
   let enqueuing: Promise<unknown> = Promise.resolve();
-  function enqueue(kind: string, text: string, voiceTranscript = false, docs: Doc[] = [], images: Img[] = []): Promise<'ok' | 'ended' | 'error'> {
-    const m = model.value;
+  function enqueue(kind: string, text: string, voiceTranscript = false, docs: Doc[] = [], images: Img[] = [], m = model.value): Promise<'ok' | 'ended' | 'error'> {
     const done = enqueuing.then(() => postQueued(m, kind, text, voiceTranscript, docs, images));
     enqueuing = done.catch(() => {});
     return done;
   }
   async function postQueued(m: Model, kind: string, text: string, voiceTranscript: boolean, docs: Doc[], images: Img[]): Promise<'ok' | 'ended' | 'error'> {
     try {
-      const out = await api.post(`/api/chats/${m.chat.id}/queue`, { id: newId(), kind, message: text, ...(voiceTranscript ? { voiceTranscript: true, documentIds: docs.map((d) => d.id), images } : {}) });
+      const out = await api.post(`/api/chats/${m.chat.id}/queue`, { id: newId(), kind, message: text, ...(voiceTranscript ? { voiceTranscript: true } : {}), ...(docs.length ? { documentIds: docs.map((d) => d.id) } : {}), ...(images.length ? { images } : {}) });
       m.queue = out.items;
     } catch (err) {
       if (err.status === 409) return 'ended';
@@ -611,7 +671,7 @@ export const useChat = defineStore('chat', () => {
       }
       attachments.restoreImages(item.images || []);
     }
-    draft.value = [...recoverable.map((i) => i.content), draft.value].filter(Boolean).join('\n\n');
+    draft.value = join(...recoverable.map((i) => (isAttachmentOnly(i.content) ? '' : i.content)), draft.value);
     recoveredVoiceDraft = recoverable.some((item) => item.voiceTranscript) ? draft.value : null;
     m.queue = items.filter((item) => !recoverable.includes(item));
     await Promise.all(recoverable.map((i) => api.del(`/api/chats/${m.chat.id}/queue/${encodeURIComponent(i.id)}`).catch(() => {})));
@@ -633,9 +693,18 @@ export const useChat = defineStore('chat', () => {
 
   /** A held follow-up, confirmed: into the running turn, or as the next message. */
   function sendHeld(item: Held) {
+    if (busy.value) {
+      const m = model.value;
+      dropHeld(item);
+      void enqueue(useUi().busySend, item.content).then((queued) => {
+        if (queued === 'ok') return;
+        giveBack(m, item.content, false);
+        if (queued === 'ended' && model.value === m) { busy.value = false; void send(); }
+      });
+      return;
+    }
     dropHeld(item);
-    if (busy.value) { draft.value = item.content; queueInput('steer'); return; }
-    draft.value = [item.content, draft.value.trim()].filter(Boolean).join('\n\n');
+    draft.value = join(item.content, draft.value.trim());
     send();
   }
 
@@ -659,6 +728,7 @@ export const useChat = defineStore('chat', () => {
     if (busy.value || !id) return;
     try { await api.post(`/api/chats/${id}/edit`, { ...payload, thinking: useSession().thinkingPick }); } catch (err) { addError(err.message); return; }
     await openChat(id, { url: false });
+    landTick.value++;
   }
 
   /* ---------- changing the history: asked, confirmed, then done ---------- */
@@ -769,6 +839,8 @@ export const useChat = defineStore('chat', () => {
     }, 4000);
     // A closed tab ends a temporary chat; a page kept for the back button (persisted) is still alive.
     addEventListener('pagehide', (e) => { if (!e.persisted && temporary.value && chatId.value) discardTemporary(chatId.value, true); });
+    // The next person on this browser must not find this one's unsent words.
+    addEventListener('tinywebui:logout', () => clearDrafts(draftUser()));
     addEventListener('popstate', () => {
       const id = new URLSearchParams(location.search).get('chat');
       if (id && id !== chatId.value) openChat(id, { url: false });
@@ -784,8 +856,8 @@ export const useChat = defineStore('chat', () => {
   }
 
   return {
-    model, busy, preparing, loading, draft, draftFolder, temporary, focusTick, chatId, empty, heldHere,
-    addError, newChat, setTemporary, discardTemporary, refresh, openChat, send, delegate, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
+    model, busy, preparing, loading, draft, draftFolder, temporary, focusTick, landTick, chatId, empty, heldHere,
+    addError, forgetDraft, giveBack, newChat, setTemporary, discardTemporary, refresh, openChat, send, delegate, stop, queueInput, holdInput, dropHeld, sendHeld, removeQueued,
     approve, answer, rewind, init, start,
     action, askAction, cancelAction, confirmAction, editing, beginEdit
   };

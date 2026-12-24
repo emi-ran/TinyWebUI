@@ -116,6 +116,7 @@ async function remove() {
     deleting.value = false;
     await chats.load();
     if (current.chatId === id) current.newChat();
+    current.forgetDraft(id);
   } catch (err) {
     deleteError.value = t('Could not delete the chat: {message}', { message: (err as Error).message });
   } finally { deleteBusy.value = false; }

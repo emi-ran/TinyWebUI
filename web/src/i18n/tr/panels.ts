@@ -994,4 +994,8 @@ export default {
   'Misses': 'Iskalar',
   'All time': 'Tüm zamanlar',
   'Sampling': 'Örnekleme',
+  'A message sent while an answer is being written': 'Yanıt yazılırken gönderilen mesaj',
+  'Steers the answer at the next suitable point': 'İlk uygun noktada yanıtı yönlendirir',
+  'Waits until the answer is done': 'Yanıtın bitmesini bekler',
+  'Messages': 'Mesajlar',
 } as Record<string, string>;

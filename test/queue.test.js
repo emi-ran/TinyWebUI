@@ -21,6 +21,8 @@ const fake = createServer((req, res) => {
     const delta = reply.call
       ? { tool_calls: [{ index: 0, id: `t${seen.length}`, type: 'function', function: { name: 'expand_context', arguments: '{}' } }] }
       : { content: reply.text };
+    // A reply that starts, then never ends by itself.
+    if (reply.hangs) { res.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`); return; }
     setTimeout(() => {
       res.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`);
       res.write('data: [DONE]\n\n');
@@ -148,6 +150,20 @@ test('stop delivers nothing and keeps the queue for the composer to take back', 
   assert.deepEqual(chat.queued.map((q) => q.content), ['steer me', 'follow me']);
   await wait(400);
   assert.equal((await api(`/api/chats/${id}`)).data.running, false, 'and no follow-up started');
+});
+
+test('stop keeps the part of the answer already written, and the next turn sees it', async () => {
+  const id = await begin('go', [{ text: 'half an answer', hangs: true }]);
+  await wait(150);
+  await api(`/api/chats/${id}/stop`, { method: 'POST' });
+  const chat = await idle(id);
+  assert.deepEqual(chat.messages.map((m) => [m.role, m.content]), [['user', 'go'], ['assistant', 'half an answer']]);
+  script = [{ text: 'rest' }];
+  const res = await fetch(`${base}/api/chat`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chatId: id, message: 'go on' })
+  });
+  await res.text();
+  assert.ok(JSON.stringify(seen.at(-1).messages).includes('half an answer'));
 });
 
 test('queueing needs a running interactive turn', async () => {

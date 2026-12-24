@@ -47,15 +47,17 @@ async function newChat(voiceText?: string) {
   const id = project.value.id;
   const text = [message.value.trim(), voiceText].filter(Boolean).join('\n\n');
   const staged = [...attachments.pending];
-  const previousDraft = chat.draft;
   chat.newChat({ folder: project.value.name });
+  // What was already typed for a new chat waits in the box behind this message.
+  const previousDraft = chat.draft;
   attachments.restorePending(staged);
   if (text || staged.length) {
     message.value = '';
     chat.draft = text;
-    const accepted = await chat.send(Boolean(voiceText));
-    if (!accepted) projectDrafts[id] = [text, projectDrafts[id]].filter(Boolean).join('\n\n');
-    chat.draft = [previousDraft, chat.draft === text && !accepted ? '' : chat.draft].filter(Boolean).join('\n\n');
+    const sentIn = chat.model;
+    // A refused message is back in the box of the chat it opened, where the error shows.
+    await chat.send(Boolean(voiceText));
+    if (previousDraft) chat.giveBack(sentIn, previousDraft, false);
   }
 }
 function closed() { dialog.value = undefined; if (!project.value) panels.closeAll(); }

@@ -219,7 +219,9 @@ already there is skipped, so importing the same file twice changes nothing.
 | A promise somewhere rejects without being awaited | It is logged as a bug and the server keeps running, instead of ending every turn and stream with it. |
 | The server crashes or the disk fills while saving settings | Config, secrets and MCP files are written to a temporary file, then renamed over the old one. Each is replaced whole or not at all. |
 | Two people (or a person and the config file) change settings at once | A Save sends only the keys that page changed. If someone else changed the same key in the meantime, the page names it and asks for a second Save before overwriting it. |
-| The browser loses the stream | The page reopens the chat from the store and follows the turn again. |
+| The browser loses the stream | The page reopens the chat from the store and follows the turn again. A reader who had scrolled up stays where they were. |
+| An answer is stopped while it is being written | The part already written is stored as the answer, so a reload keeps it and the next turn's model sees it. A half-sent tool call is not kept. Queued messages go back into the composer. |
+| A message is refused or the network drops while sending | The text and its files go back into the composer. Unsent text is kept per chat in the browser (`web/src/core/drafts.ts`), except for temporary chats, and cleared on log out. |
 | A temporary chat is left open when its tab closes or the server restarts | A temporary chat (`chats.temporary`) is stored like any other so a run can survive a dropped stream, but it is left out of the list, search, `allFor` (backups, `search_chats`) and the chat index, and it cannot save memory. The page deletes it, files included, when its owner leaves it or the tab closes; the server deletes any still stored at startup (`purgeTemporary`). |
 
 ## Page design

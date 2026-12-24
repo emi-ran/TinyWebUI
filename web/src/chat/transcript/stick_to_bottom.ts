@@ -9,14 +9,18 @@
  * touch, keys, dragging the scrollbar) following stops, however little they
  * moved. Following resumes only at the very end or via Jump to latest. A
  * scroll the page makes by itself (content shrinking and clamping the
- * position) is not the reader's and never unpins.
+ * position) is not the reader's and never unpins. Selecting text is reading
+ * too: following stops rather than slide the text out from under the pointer.
  */
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
+import { hasSelection } from '../../core/reading.ts';
 
 // Within this many pixels of the end counts as "at the end" (sub-pixel rounding only).
 const SLACK = 2;
 // A scroll event this soon after wheel/touch/key/drag input is the reader's own.
 const INTENT_MS = 250;
+// How long a reload of the same chat may take to refill what the reader was looking at.
+const HOLD_MS = 5000;
 
 export function useStickToBottom(scroller: Ref<HTMLElement | undefined>, content: Ref<HTMLElement | undefined>) {
   const pinned = ref(true);
@@ -24,9 +28,11 @@ export function useStickToBottom(scroller: Ref<HTMLElement | undefined>, content
   let lastIntent = 0;
   let dragging = false;
   let touchY = 0;
+  // Where the reader was when the same chat was reloaded under them.
+  let held: { top: number, until: number } | null = null;
 
   const atBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < SLACK;
-  const intent = () => { lastIntent = performance.now(); };
+  const intent = () => { lastIntent = performance.now(); held = null; };
   const wanted = () => dragging || performance.now() - lastIntent < INTENT_MS;
 
   function toBottom() {
@@ -35,9 +41,22 @@ export function useStickToBottom(scroller: Ref<HTMLElement | undefined>, content
     const end = el.scrollHeight - el.clientHeight;
     if (el.scrollTop < end) el.scrollTop = end;
   }
+  /** Puts a held reader back as far as the content reaches so far. False when nobody is held. */
+  function keepPlace(): boolean {
+    if (held && performance.now() > held.until) held = null;
+    if (!held || !scroller.value) return false;
+    scroller.value.scrollTop = held.top;
+    return true;
+  }
+  function onSize() {
+    if (keepPlace() || !pinned.value) return;
+    if (hasSelection(content.value)) pinned.value = false;
+    else toBottom();
+  }
   function onScroll() {
     const el = scroller.value;
-    if (!el) return;
+    // While held, the end is only the end of what has been refilled so far.
+    if (!el || (held && performance.now() <= held.until)) return;
     if (atBottom(el)) pinned.value = true;
     else if (wanted()) pinned.value = false;
   }
@@ -60,12 +79,24 @@ export function useStickToBottom(scroller: Ref<HTMLElement | undefined>, content
   }
   /** Back to the newest output, following again (a chat switch, Jump to latest). */
   function pin() {
+    held = null;
+    if (hasSelection(content.value)) document.getSelection()?.removeAllRanges();
     pinned.value = true;
     requestAnimationFrame(toBottom);
   }
+  /**
+   * The same chat is about to be redrawn (a lost connection picked back up): a
+   * reader who had scrolled up stays there while it refills. Call it before the
+   * page is updated. False when they were following, and nothing is held.
+   */
+  function hold(): boolean {
+    if (pinned.value || !scroller.value) return false;
+    held = { top: scroller.value.scrollTop, until: performance.now() + HOLD_MS };
+    return true;
+  }
 
   onMounted(() => {
-    observer = new ResizeObserver(() => { if (pinned.value) toBottom(); });
+    observer = new ResizeObserver(onSize);
     if (scroller.value) observer.observe(scroller.value);
     if (content.value) observer.observe(content.value);
     const el = scroller.value;
@@ -91,5 +122,5 @@ export function useStickToBottom(scroller: Ref<HTMLElement | undefined>, content
     window.removeEventListener('keydown', onKey);
   });
 
-  return { pinned, pin, toBottom };
+  return { pinned, pin, hold, keepPlace };
 }

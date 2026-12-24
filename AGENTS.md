@@ -66,7 +66,7 @@ web/             the page: Vue 3 + TS, built by Vite (vite.config.ts) into dist/
   src/model/     turn_model.ts: the transcript as data, a pure reducer over stream events
                  (history replays through it too); no Vue, no DOM
   src/stores/    Pinia: session (who, can()), config, chats (sidebar), chat (the open chat,
-                 its run, queue, held input), attachments, panels (PANEL), ui, theme, admin,
+                 its run, queue, held input, a draft per chat kept by core/drafts.ts), attachments, panels (PANEL), ui, theme, admin,
                  viewer (the file open in the in-app viewer), file_processing (resumable PDF jobs)
   src/chat/      ChatView.vue (the chat screen), Markdown.vue (also used by panels), StudyBlock.vue, and
                  live/ (LiveVisual, the live voice animation),

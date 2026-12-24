@@ -19,7 +19,7 @@ const live = useLive();
 const research = useResearch();
 const log = ref<HTMLElement>();
 const wrap = ref<HTMLElement>();
-const { pinned, pin } = useStickToBottom(log, wrap);
+const { pinned, pin, hold, keepPlace } = useStickToBottom(log, wrap);
 // Which stored question each answer belongs to: edit, delete and fork name it.
 const seqs = computed(() => questionSeqs(chat.model));
 
@@ -41,7 +41,13 @@ function trimCopy(e: ClipboardEvent) {
 // A chat switch always lands on the newest message, whatever the chat before
 // it was scrolled to; so does sending, which is a clear "show me the reply".
 // A call re-reads the chat after every sentence, which must not move a reader who scrolled up.
-watch(() => chat.model, () => { if (!live.active) nextTick(pin); });
+// The same chat reloaded in place (a dropped connection, a run started elsewhere) keeps a reader's place as well.
+watch(() => chat.model, (m, before) => {
+  if (live.active) return;
+  if (m.chat.id && m.chat.id === before.chat.id && hold()) nextTick(keepPlace);
+  else nextTick(pin);
+});
+watch(() => chat.landTick, () => nextTick(pin));
 watch(() => live.lines.length, (n, before) => { if (n > before && live.lines.at(-1)?.role === 'user') pin(); });
 watch(() => chat.model.items.length, (n, before) => {
   const last = chat.model.items[n - 1];

@@ -7,6 +7,7 @@ import { t } from '../../i18n/i18n.ts';
 import { usePanel } from '../usePanel.ts';
 import AppearanceSection from './AppearanceSection.vue';
 import LanguageSection from './LanguageSection.vue';
+import SendingSection from './SendingSection.vue';
 import NotificationsSection from './NotificationsSection.vue';
 
 const theme = useTheme();
@@ -23,6 +24,7 @@ const { isOpen } = usePanel(PANEL.APPEARANCE, { onOpen: () => theme.load() });
       <AppearanceSection />
       <p v-if="!shown" class="empty">{{ t('Your administrator sets the theme.') }}</p>
       <LanguageSection />
+      <SendingSection />
       <NotificationsSection />
     </div>
   </section>

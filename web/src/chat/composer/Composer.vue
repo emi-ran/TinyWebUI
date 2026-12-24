@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The message box. While a turn runs, send becomes stop -- unless something
- * is typed, which the arrow then queues into the turn (Enter steers it,
- * Alt+Enter holds it for later). Staged files sit inside the box, above the
+ * is typed or staged, which the arrow then sends into the turn (Enter steers
+ * it or waits for its end, as set in Appearance; Alt+Enter holds it for later). Staged files sit inside the box, above the
  * text, so what goes with the message is read with it.
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -37,16 +37,18 @@ const bar = ref<InstanceType<typeof ComposerBar>>();
 const voice = ref<InstanceType<typeof VoiceRecorder>>();
 
 const researchIntercept = computed(() => !live.active && (Boolean(research.editingRunId) || Boolean(research.followUpRunId) || research.enabled));
+const steers = computed(() => ui.busySend === 'steer');
 const placeholder = computed(() => {
   if (live.active) return t('Type…');
   if (research.editingRunId) return t('Describe changes to the research plan…');
   if (research.followUpRunId) return t('Ask a follow-up question…');
   if (research.enabled) return t('What would you like to research…');
-  return chat.busy ? t('Add a message to this turn…') : t('Ask anything…');
+  if (!chat.busy) return t('Ask anything…');
+  return steers.value ? t('Steer the answer…') : t('Write the next message…');
 });
-const stop = computed(() => !voice.value?.active && chat.busy && !chat.draft.trim());
+const stop = computed(() => !voice.value?.active && chat.busy && !chat.draft.trim() && !attachments.pending.length);
 const canStartLive = computed(() => !live.active && !voice.value?.active && !chat.busy && !chat.loading && !chat.draft.trim() && !attachments.pending.length && !researchIntercept.value && session.can(FEATURE.LIVE_VOICE) && Boolean(config.cfg?.liveModel?.trim()));
-const sendLabel = computed(() => (chat.preparing || research.submitting) ? t('Preparing') : canStartLive.value ? t('Start voice conversation') : voice.value?.active ? t('Transcribe and send recording') : stop.value ? t('Stop') : chat.busy ? t('Queue message (Alt+Enter: hold for later)') : t('Send'));
+const sendLabel = computed(() => (chat.preparing || research.submitting) ? t('Preparing') : canStartLive.value ? t('Start voice conversation') : voice.value?.active ? t('Transcribe and send recording') : stop.value ? t('Stop') : chat.busy ? steers.value ? t('Steer the answer (Alt+Enter: hold for later)') : t('Send after this answer (Alt+Enter: hold for later)') : t('Send'));
 // A second tap on the same spot must not immediately stop the turn just sent.
 let stopAfter = 0;
 watch(() => attachments.pending.length, (n) => {
@@ -142,7 +144,7 @@ onMounted(async () => {
         <button class="primary composer-send live-start" type="button" :aria-label="t('End voice conversation')" @click="live.end()"><Icon name="x" /></button>
       </template>
       <button v-else id="send" class="primary composer-send" type="submit" :class="{ stop, 'live-start': canStartLive }" :aria-label="sendLabel" :aria-busy="chat.preparing || research.submitting" :disabled="chat.preparing || research.submitting || voice?.state === 'starting' || voice?.state === 'transcribing'" @mousedown="keepKeyboard"
-              :title="chat.busy && !stop && !voice?.active ? t('Enter: next step · Alt+Enter: hold for later') : ''">
+              :title="chat.busy && !stop && !voice?.active ? (steers ? t('Enter: steer the answer · Alt+Enter: hold for later') : t('Enter: send after this answer · Alt+Enter: hold for later')) : ''">
         <span v-if="chat.preparing || research.submitting" class="send-spinner" aria-hidden="true" />
         <Icon v-else :name="canStartLive ? 'waveform' : stop ? 'stop' : 'send'" />
       </button>

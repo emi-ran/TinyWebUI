@@ -409,7 +409,16 @@ async function streamTurn({ cfg, chatId, store, emit, signal, disabled, tools, e
       }
       break;
     } catch (err) {
-      if (signal?.aborted) throw err;
+      if (signal?.aborted) {
+        // Stopped part-way through an answer: what the person already read stays
+        // in the chat, and the next turn's model knows how far it got. A half-sent
+        // tool call ran nothing, and half a signed reasoning block would be refused
+        // on replay, so neither is kept.
+        if (content.trim()) {
+          store.messages.add(chatId, { role: 'assistant', content, ...(reasoning ? { reasoning } : {}), model: cfg.model } as AssistantMessage);
+        }
+        throw err;
+      }
       if (content || attempt >= STREAM_RETRIES) {
         throw new Error(`The model's reply broke off part-way (${err.message}).`
           + (content ? ' Retry to run this round again.' : ''));
